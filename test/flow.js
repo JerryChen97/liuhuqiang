@@ -23,6 +23,7 @@ const io = {
     if (T.expectHu && T.expectHu.length) viol('pengBeforeHu', { p, left: T.expectHu });
     if (T.noPeng[p].has(c)) viol('choupai-peng', { p, c });
     if (g.players[p].dead) viol('deadAskedPeng', { p });
+    if (T.mingpao[p]) viol('mingpaoAskedPeng', { p });
     if (g.cur.p === p) viol('pengOwn', {});
     if (g.players[p].hand[c] !== 2) viol('pengNoPair', {});
     const yes = Math.random() > PASS; if (!yes) T.noPeng[p].add(c); return yes;
@@ -34,6 +35,7 @@ const io = {
     if (T.dropped[p].has(c)) viol('choupai-chi-ownDropped', { p, c });
     if (T.everOut[p].has(c)) viol('choupai-chi-ownEarlier', { p, c });
     if (g.players[p].dead) viol('deadAskedChi', { p });
+    if (T.mingpao[p]) viol('mingpaoAskedChi', { p });
     const P = g.cur.p, ok = g.cur.src === 'flip' ? (p === P || p === (P + 1) % 4) : p === (P + 1) % 4;
     if (!ok) viol('chiSeat', { p, P, src: g.cur.src });
     const pl = g.players[p];
@@ -61,7 +63,7 @@ const io = {
     let n = g.deck.length + (g.cur ? 1 : 0);
     for (const pl of g.players) n += E.total(pl) + pl.discards.length;
     if (type !== 'win' && type !== 'huang' && type !== 'deal' && n !== 80) viol('conservation', { type, n });
-    if (type === 'deal') { T = { passedHu: [0, 0, 0, 0], noPeng: [0, 1, 2, 3].map(() => new Set()), noChi: [0, 1, 2, 3].map(() => new Set()), dropped: [0, 1, 2, 3].map(() => new Set()), everOut: [0, 1, 2, 3].map(() => new Set()), next: null, expectHu: null, dealDone: false, dealer: d.dealer };
+    if (type === 'deal') { T = { passedHu: [0, 0, 0, 0], noPeng: [0, 1, 2, 3].map(() => new Set()), noChi: [0, 1, 2, 3].map(() => new Set()), dropped: [0, 1, 2, 3].map(() => new Set()), everOut: [0, 1, 2, 3].map(() => new Set()), mingpao: [false, false, false, false], next: null, expectHu: null, dealDone: false, dealer: d.dealer };
       if (g.players[d.dealer].hand.reduce((a, b) => a + b, 0) !== 15) viol('dealer15', {});
       for (let i = 0; i < 4; i++) if (i !== d.dealer && g.players[i].hand.reduce((a, b) => a + b, 0) !== 14) viol('other14', {}); }
     if (type === 'flip' || type === 'discard') {
@@ -76,6 +78,7 @@ const io = {
       T.expectHu = exp; T.huTaken = false; T.lastOut = { P, c, type };
       // forced-claim expectations
       T.expClaim = null;
+      T.weiBefore = g.players.some((pl) => pl.melds.some((m) => m.kind === 'wei' && m.t === c));
       if (forcedSelf) T.expClaim = { p: P, kind: (plP.hand[c] === 3 || plP.melds.some(m => m.kind === 'wei' && m.t === c)) ? 'ti' : 'wei' };
       else for (const p of (type === 'flip' ? [0, 1, 2, 3] : [1, 2, 3]).map(k => (P + k) % 4)) {
         const pl = g.players[p];
@@ -88,6 +91,7 @@ const io = {
       if (!T.expClaim && (d.kind === 'ti' || d.kind === 'pao' || d.kind === 'wei')) viol('unexpectedForced', { d });
       inc('meld:' + d.kind);
       if (d.p !== T.lastOut.P) T.everOut[T.lastOut.P].add(T.lastOut.c);
+      if (d.kind === 'pao' && T.lastOut.type === 'discard' && T.weiBefore) { T.mingpao[T.lastOut.P] = true; inc('mingpao'); }
       const pl = g.players[d.p]; T.next = (d.p + 1) % 4; T.expectHu = null;
     }
     if (type === 'drop') {

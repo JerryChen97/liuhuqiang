@@ -18,7 +18,17 @@ function meldHtml(m, mine) {
   if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
   return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + ' 胡' : '') + '</div></div>';
 }
-const discHtml = (pl) => '<div class="ds">' + pl.discards.slice(-9).map((t) => S(t)).join('') + '</div>';
+// every discard stays visible: two rows of short strips, squeezed closer when a seat has many
+function discHtml(i, right) {
+  const d = G.players[i].discards, W = 250, per = Math.max(9, Math.ceil(d.length / 2));
+  const step = Math.min(28, (W - 28) / (per - 1)), ml = (step - 28).toFixed(1);
+  let h = '';
+  for (let r = 0; r < 2; r++) {
+    const row = d.slice(r * per, (r + 1) * per); if (!row.length && r) break;
+    h += '<div class="ds" style="height:36px' + (right ? ';justify-content:flex-end' : '') + '">' + row.map((t, k) => S(t, { cls: U.lastDrop && U.lastDrop.p === i && r * per + k === d.length - 1 ? 'new' : '', style: k ? 'margin-left:' + ml + 'px' : '' })).join('') + '</div>';
+  }
+  return '<div style="width:' + W + 'px" role="group" aria-label="' + NAMES[i] + '的弃牌，共 ' + d.length + ' 张">' + h + '</div>';
+}
 function backs(n) {
   const nb = Math.ceil(n / 3); let h = '';
   for (let i = 0; i < n; i++) h += S(-1, { style: 'transform:rotate(' + ((Math.floor(i / 3) - (nb - 1) / 2) * 11).toFixed(1) + 'deg) translateY(' + ((i % 3) * 9) + 'px)' });
@@ -27,7 +37,7 @@ function backs(n) {
 function pill(i, style) {
   const pl = G.players[i], on = G.cur && G.cur.p === i;
   return '<div class="pill' + (on ? ' on' : '') + '" style="' + style + '"><div class="av">' + AVA[i] + '</div><div><b>' + NAMES[i] + '</b>' + (G.dealer === i ? ' <span class="zh">庄</span>' : '') +
-    '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
+    '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + (pl.mingpao ? '明跑 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
 }
 function stacksOf(hand) {
   const gs = arrange(hand).groups.map((g) => g.slice().sort((a, b) => a - b));
@@ -78,7 +88,24 @@ function chooserHtml() {
     p.plans.map((pl, i) => '<button class="plan" data-plan="' + i + '">' + pl.map((g) => '<div class="md">' + g.map((t) => S(t)).join('') + '</div>').join('') + '</button>').join('') +
     '</div><div style="margin-top:18px;display:flex;justify-content:flex-end;gap:14px;align-items:center"><button class="chip" data-act="back" style="border:0;cursor:pointer;height:44px;padding:0 18px;font-size:14px">返回</button><button class="seal" data-act="pass">过</button></div></div></div>';
 }
+// Rebuilds the stage, then puts keyboard focus back on the same control. If that control is gone or
+// disabled, focus goes to the main available action; if nothing is available yet (the computers are
+// playing), it is given back as soon as the next prompt appears.
 function render() {
+  const st = document.getElementById('stage'), a = document.activeElement;
+  let key = null;
+  if (a && a !== document.body && st.contains(a)) {
+    U.wantFocus = true;
+    key = a.dataset.act ? '[data-act="' + a.dataset.act + '"]' : a.dataset.plan != null ? '[data-plan="' + a.dataset.plan + '"]' : a.dataset.g != null ? '.fan [data-g="' + a.dataset.g + '"][data-k="' + a.dataset.k + '"]' : null;
+  }
+  draw();
+  if (!U.wantFocus) return;
+  let e = key && st.querySelector(key);
+  if (e && e.disabled) e = null;
+  for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
+  if (e) e.focus({ preventScroll: true });
+}
+function draw() {
   const st = document.getElementById('stage');
   if (!U.started) { st.innerHTML = startHtml(); return; }
   const P = G.players, me = P[0], p = U.pending, t = p ? p.type : '';
@@ -95,13 +122,13 @@ function render() {
     '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',serif;letter-spacing:2px">祁东六胡抢</h1><span class="chip">第 ' + G.round + ' 局</span><span class="chip">6 胡起胡</span><span class="chip">可放炮</span><span class="chip">翻醒</span><div style="flex-grow:1"></div><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:32px">' + (U.fast ? '速度：快' : '速度：正常') + '</button></div>' +
     // top
     '<div class="of" style="left:560px;top:30px;transform:rotate(180deg)">' + backs(handSize(P[2])) + '</div>' + pill(2, 'left:730px;top:56px') +
-    '<div class="row" style="right:660px;top:122px;flex-direction:row-reverse">' + P[2].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;left:640px;top:122px">' + discHtml(P[2]) + '</div>' +
+    '<div class="row" style="right:660px;top:122px;flex-direction:row-reverse">' + P[2].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;left:640px;top:122px">' + discHtml(2) + '</div>' +
     // left
     '<div class="of" style="left:-34px;top:330px;transform:rotate(90deg)">' + backs(handSize(P[3])) + '</div>' + pill(3, 'left:20px;top:196px') +
-    '<div class="row" style="left:130px;top:250px">' + P[3].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;left:130px;top:424px">' + discHtml(P[3]) + '</div>' +
+    '<div class="row" style="left:130px;top:250px">' + P[3].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;left:130px;top:424px">' + discHtml(3) + '</div>' +
     // right
     '<div class="of" style="left:1154px;top:330px;transform:rotate(-90deg)">' + backs(handSize(P[1])) + '</div>' + pill(1, 'right:20px;top:196px') +
-    '<div class="row" style="right:130px;top:250px;flex-direction:row-reverse">' + P[1].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;right:130px;top:424px">' + discHtml(P[1]) + '</div>' +
+    '<div class="row" style="right:130px;top:250px;flex-direction:row-reverse">' + P[1].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;right:130px;top:424px">' + discHtml(1, true) + '</div>' +
     // center
     '<div style="position:absolute;left:400px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
     '<div style="position:absolute;left:690px;top:300px;width:200px"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
@@ -109,7 +136,7 @@ function render() {
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
     '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span><span class="mut">起胡 6 · ' + (me.score > 0 ? '+' : '') + me.score + ' 分' + (G.dealer === 0 ? ' · 庄' : '') + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 6" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
-    '<div style="position:absolute;right:48px;top:520px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(me) + '</div>' +
+    '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
     '<div class="fan">' + fanHtml() + '</div>' +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
     '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button></div>' +
@@ -123,14 +150,18 @@ const io = {
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
+    if (type === 'deal') U.lastDrop = null;
     if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
     else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + cname(d.c) + '</b>';
     else if (type === 'discard') U.msg = n + '打出 <b>' + cname(d.c) + '</b>';
     else if (type === 'meld') U.msg = n + ' <b class="gold">' + KIND[d.kind] + '</b> ' + cname(d.c);
     else if (type === 'buzhang') U.msg = n + '补张';
+    else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + cname(d.c) + '</b>，落到' + n + '的弃牌'; }
+    else if (type === 'win') U.msg = NAMES[d.winner] + ' <b class="gold">胡</b> ' + cname(d.h.card);
+    else if (type === 'huang') U.msg = '牌墩摸完，黄牌';
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     render();
-    await sleep(type === 'drop' ? 200 : type === 'win' || type === 'huang' ? 0 : 800);
+    await sleep(type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800);
   }
 };
 async function loop() {

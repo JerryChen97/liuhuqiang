@@ -176,6 +176,8 @@ class Game {
     this.io = io; this.xingBonus = (opts && opts.xingBonus != null) ? opts.xingBonus : 1;
     // dealer dealt two 提: false = no extra card and no discard (default); true = draw one, then discard
     this.dealerDoubleTiDraw = !!(opts && opts.dealerDoubleTiDraw);
+    // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
+    this.mingPao = !(opts && opts.mingPao === false);
     this.players = [0, 1, 2, 3].map(() => ({ score: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
     this.dealer = Math.floor(Math.random() * 4); this.round = 0; this.deck = []; this.cur = null;
   }
@@ -238,7 +240,7 @@ class Game {
     for (const p of order) {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));
-      if (m) { m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
+      if (m) { if (m.kind === 'wei' && src === 'discard' && this.mingPao) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
       else if (p !== P && pl.hand[c] === 3) { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
       else continue;
       stink(p); this.cur = null; await this.emit('meld', { p, kind: 'pao', c });
@@ -246,7 +248,7 @@ class Game {
     }
     for (const p of order) {
       const pl = P_[p];
-      if (p === P || pl.dead || pl.hand[c] !== 2 || pl.noPeng.has(c)) continue;
+      if (p === P || pl.dead || pl.mingpao || pl.hand[c] !== 2 || pl.noPeng.has(c)) continue;
       if (!discardable(pl).some((t) => t !== c)) continue;
       if (await this.io.askPeng(p, c)) {
         pl.hand[c] = 0; this.addMeld(p, 'peng', c, [c, c, c]);
@@ -257,7 +259,7 @@ class Game {
     }
     for (const p of (src === 'flip' ? [P, (P + 1) % 4] : [(P + 1) % 4])) {
       const pl = P_[p];
-      if (pl.dead || pl.noChi.has(c)) continue;
+      if (pl.dead || pl.mingpao || pl.noChi.has(c)) continue;
       const plans = chiPlans(pl, c);
       if (!plans.length) continue;
       const plan = await this.io.askChi(p, c, plans);
@@ -278,7 +280,7 @@ class Game {
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
     this.deck = deck; this.cur = null;
-    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; }
+    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
     for (let k = 0; k < 14; k++) for (let i = 0; i < 4; i++) this.players[i].hand[deck.pop()]++;
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
