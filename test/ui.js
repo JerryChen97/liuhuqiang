@@ -14,52 +14,68 @@ const ROUNDS = 2;
 const fails = [];
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
 
-// ---- deep stacks (4 and 5 cards). stacks.js lets a loose card join a stack, so a hand has stacks that reach down toward the bottom bar
-// (on a phone they are drawn 40 apart and lifted, more toward the ends of the fan: stackGeo in ui.js). Checks on every rule set, every phone size and the desktop:
+// ---- deep stacks (4 cards, the most a stack has). stacks.js lets a loose card join a stack up to 4 cards, so a hand has stacks that reach down toward the bottom
+// bar (on a phone a 4-card stack is lifted, more toward the ends of the fan: stackGeo in ui.js). Checks on every rule set, every phone size and the desktop:
 //  - real random hands from a fixed seed (the dealer is written out here, so the hands never change): every enabled hand card keeps DEEP_MIN px² that a finger
-//    can hit and none is fully covered. Hands are deal and deal + 1 cards, the dealer's one more: 14/15 four players, 20/21 冷江.
-//    DEEP_FIVE of them are dealt on until they hold a 5-card stack, which random hands rarely do.
-//    KNOWN LIMIT: two 5-card stacks side by side (0.01 to 0.04% of deals) cannot keep DEEP_MIN with the stacks 40 apart and lifted no higher than the discards
-//    above allow: the two stacks hide each other's lower cards and the bottom bar the rest. Such a hand is held to DEEP_ADJ5 and printed as adj5, not skipped.
-//    The area is counted with elementFromPoint on a grid that starts at whole pixels (so it does not depend on where the engine puts a card's box to a
-//    fraction of a pixel): 4 px apart, and for the cards that come out under DEEP_REFINE the smaller of two 2 px grids, started one pixel apart (one grid
-//    alone moves by up to 50 px² with where it starts).
+//    can hit and none is fully covered, and no stack on the page has more than 4 cards. Hands are deal and deal + 1 cards, the dealer's one more: 14/15 four
+//    players, 20/21 冷江. The area is counted with elementFromPoint on a grid that starts at whole pixels (so it does not depend on where the engine puts a
+//    card's box to a fraction of a pixel): 4 px apart, and for the cards that come out under DEEP_REFINE the smaller of two 2 px grids, started one pixel apart
+//    (one grid alone moves by up to 50 px² with where it starts).
 //  - the cards of a stack stay at least DEEP_STEP apart along the stack, so no card's head character (it reaches 40.5 px down) is covered by the next one;
 //    a card that is lifted by being selected is left out. The desktop keeps 42 and stackGeo answers [42, 0] there.
-//  - the STRESS table with a hand that has a 5-card stack in the middle, at the far right and at the far left of the fan, and a 4-card stack beside it:
-//    nothing of the table may overlap it or reach below the top of the fan. Three players have 7 more cards, as in STRESS.
+//  - on the full table (20 discards and 5 melds a seat), on a phone, the head character of every card of a 4-card stack, taken as the box 7..41 x 13..40.5 stage px
+//    of the card, is hit-tested on a grid: at most DEEP_COVER percent of it may lie under the bottom bar (or off the screen), under a tile or label of the table,
+//    or under the next card of its own stack. Cards of the neighbouring columns are not counted: the fan overlaps them everywhere, as it always did.
+//  - the STRESS table with a 4-card stack in the middle (a 4-card stack beside it), at the far left and at the far right of the fan: nothing of the table may
+//    overlap it or reach below the top of the fan, and no card of it is painted over a discard or meld tile. Three players have 7 more cards.
 const ENGINE_MODES = require('../engine.js').MODES, { stacksOf } = require('../stacks.js'), CARD_NAMES = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
-const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_FIVE = 10, DEEP_MIN = 600, DEEP_ADJ5 = 300, DEEP_REFINE = 760, DEEP_STEP = 40;   // 60 random hands, then 10 more with a 5-card stack (only about 1 hand in 20 has one)
-const DEEP_STRESS = { base: [0, 1, 2, 3, 4, 6, 7, 9, 12, 15, 17, 18, 18, 19], more: [0, 1, 4, 6, 9, 15, 19] };   // 二七十 三叁四五 八捌玖玖拾 一 陆 (+ 21 cards: 一一 二七十 二七十 三叁四五五 八捌玖拾 陆陆 玖拾)
-function dealHands(seed, sizes, count, withFive) {
+const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_MIN = 600, DEEP_REFINE = 760, DEEP_STEP = 40, DEEP_COVER = 12;   // 60 random hands (about 4 in 10 have a 4-card stack)
+function dealHands(seed, sizes, count) {
   const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  const hands = [], five = [];
-  while (hands.length < count || five.length < withFive) {
+  const hands = [];
+  while (hands.length < count) {
     const deck = []; for (let t = 0; t < 20; t++) for (let j = 0; j < 4; j++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-    const hand = Array(20).fill(0); deck.slice(0, sizes[(hands.length + five.length) % sizes.length]).forEach((t) => hand[t]++);
+    const hand = Array(20).fill(0); deck.slice(0, sizes[hands.length % sizes.length]).forEach((t) => hand[t]++);
     if (hand.some((n) => n >= 4)) continue;                  // four of a card is melded before it reaches the hand: deal again
-    if (hands.length < count) hands.push(hand);
-    else if (stacksOf(hand).some((g) => g.length === 5)) five.push(hand);
+    hands.push(hand);
   }
-  return hands.concat(five);
+  return hands;
 }
-// per hand: smallest hittable area of an enabled card, cards with nothing to hit, the stack sizes left to right, and how far apart the cards of a stack are
-// drawn (the smallest and the largest distance between two neighbours of one stack, in stage px along the stack; a card lifted by being selected is left out).
-// The grid starts at whole pixels (x, y = 2, 6, 10 ... then both 0, 2, 4 ... and 1, 3, 5 ... for the fine pass), whatever fraction of a pixel the engine gives a card's box.
+// per hand: smallest hittable area of an enabled card, cards with nothing to hit, the most cards in one stack on the page, the stack sizes left to right, and how
+// far apart the cards of a stack are drawn (the smallest and the largest distance between two neighbours of one stack, in stage px along the stack; a card lifted
+// by being selected is left out). The grid starts at whole pixels (x, y = 2, 6, 10 ... then both 0, 2, 4 ... and 1, 3, 5 ... for the fine pass), whatever
+// fraction of a pixel the engine gives a card's box.
 const TAPS = (hands) => `(()=>{const out=[];const hit=(e,x,y)=>{if(y>innerHeight-1||x<0||x>innerWidth-1||y<0)return 0;const h=document.elementFromPoint(x,y);return h&&(h===e||e.contains(h))?1:0};
 const area=(e,s,o)=>{const r=e.getBoundingClientRect();let n=0;for(let x=Math.ceil(r.left/s)*s+o;x<r.right;x+=s)for(let y=Math.ceil(r.top/s)*s+o;y<r.bottom;y+=s)n+=hit(e,x,y);return n*s*s};
 for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();
 let min=1e9,hidden=0;for(const e of document.querySelectorAll('.fan button:not([disabled])')){let a=area(e,4,2);if(a<${DEEP_REFINE})a=Math.min(area(e,2,0),area(e,2,1));if(!a)hidden++;min=Math.min(min,a)}
-const by={};for(const e of document.querySelectorAll('.fan button')){(by[e.dataset.g]=by[e.dataset.g]||[]).push(e)}let smin=1e9,smax=0;
-for(const g of Object.values(by)){g.sort((p,q)=>p.dataset.k-q.dataset.k);for(let i=1;i<g.length;i++){if(g[i].classList.contains('hl')||g[i-1].classList.contains('hl'))continue;const a=g[i-1].getBoundingClientRect(),b=g[i].getBoundingClientRect();const d=Math.hypot((a.left+a.right-b.left-b.right)/2,(a.top+a.bottom-b.top-b.bottom)/2)/U.k;smin=Math.min(smin,d);smax=Math.max(smax,d)}}
-out.push({min,hidden,smin,smax,stacks:stacksOf(me.hand).map((g)=>g.length).join('')})}return out})()`;
+const by={};for(const e of document.querySelectorAll('.fan button')){(by[e.dataset.g]=by[e.dataset.g]||[]).push(e)}let smin=1e9,smax=0,maxg=0;
+for(const g of Object.values(by)){maxg=Math.max(maxg,g.length);g.sort((p,q)=>p.dataset.k-q.dataset.k);for(let i=1;i<g.length;i++){if(g[i].classList.contains('hl')||g[i-1].classList.contains('hl'))continue;const a=g[i-1].getBoundingClientRect(),b=g[i].getBoundingClientRect();const d=Math.hypot((a.left+a.right-b.left-b.right)/2,(a.top+a.bottom-b.top-b.bottom)/2)/U.k;smin=Math.min(smin,d);smax=Math.max(smax,d)}}
+out.push({min,hidden,smin,smax,maxg,stacks:stacksOf(me.hand).map((g)=>g.length).join('')})}return out})()`;
+// the head character of each card of a 4-card stack, taken as the box 7..41 x 13..40.5 (card-local stage px): percent of it (9 x 9 points, hit-tested) under the
+// bottom bar (the bar itself, the score chip and the buttons on it) or off the screen, and under a tile or label of the table; and percent of its height (13..40.5) under the next card of the stack, from where the
+// browser puts that card's top edge (a hit test cannot tell a pixel: the next card answers about a pixel above its edge). The worst card of all the hands. A
+// card's local points are placed on the page by zero-size probes inside it, so the browser does the rotation.
+const GLYPH = (hands) => `(()=>{const st=document.getElementById('stage'),barsNow=()=>[...st.children].filter((e)=>/z-index:[56](;|$)/.test((e.getAttribute('style')||'').replace(/\\s/g,'')));
+const worst={bar:0,table:0,next:0,cards:0,maxg:0};
+const at=(e)=>{const mk=(u,v)=>{const p=document.createElement('i');p.style.cssText='position:absolute;display:block;width:0;height:0;left:'+u+'px;top:'+v+'px';e.appendChild(p);const r=p.getBoundingClientRect();p.remove();return [r.left,r.top]};const o=mk(0,0),a=mk(48,0),b=mk(0,200);return (u,v)=>[o[0]+(a[0]-o[0])*u/48+(b[0]-o[0])*v/200,o[1]+(a[1]-o[1])*u/48+(b[1]-o[1])*v/200]};
+for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();const bars=barsNow();
+const by={};for(const e of document.querySelectorAll('.fan button'))(by[e.dataset.g]=by[e.dataset.g]||[]).push(e);
+for(const g of Object.values(by)){worst.maxg=Math.max(worst.maxg,g.length);if(g.length!==4)continue;for(const e of g){const P=at(e),k=+e.dataset.k;let n=0,cb=0,ct=0,cn=0;
+if(k<3){const nx=g.find((x)=>+x.dataset.k===k+1),o=P(0,0),d=P(0,200),m=at(nx)(0,0),bx=(d[0]-o[0])/200,by2=(d[1]-o[1])/200,vN=((m[0]-o[0])*bx+(m[1]-o[1])*by2)/(bx*bx+by2*by2);cn=100*Math.max(0,40.5-vN)/27.7}
+for(let u=7;u<=41;u+=4)for(const v of [13,16.5,20,23.5,27,30.5,34,37.5,40]){n++;const [x,y]=P(u,v);if(y>innerHeight-1||x<0||x>innerWidth-1||y<0){cb++;continue}const h=document.elementFromPoint(x,y);if(!h||h===e||e.contains(h))continue;
+if(bars.some((b)=>b.contains(h)))cb++;else if(!h.closest('.fan button')&&st.contains(h)&&h!==st)ct++}
+worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n);worst.next=Math.max(worst.next,cn);worst.cards++}}}
+return worst})()`;
 // area (px²) of the table's small tiles and meld labels that a hand card is painted over, on a 3 px grid
 const TOUCH = `(()=>{let n=0;for(const e of document.querySelectorAll('#stage .t, #stage .lab2')){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9})()`;
-// the cards of the STRESS hands are named as in CARD_NAMES; a 5-card stack in the middle, then at the far left and at the right end of the fan
+// the cards of the STRESS hands are named as in CARD_NAMES: [where, hand by number of players, the stack sizes the hand must have]. In the middle: 4 cards, with another
+// 4-card stack beside it; at the far left and at the far right of the fan: a 4-card stack, with at least 6 (8 with three players) columns
 const DEEP_EDGES = [
-  ['at the far left', { 4: '五六七七九十壹贰贰贰肆伍伍陆', 3: '一二二三四五六六八壹贰贰肆陆陆陆柒柒玖拾拾' }, (l) => l[0] === 5],
-  ['at the right end', { 4: '二二四六六九贰叁肆肆捌捌玖拾', 3: '一一三五五六六八八九壹壹叁叁肆陆柒捌捌玖拾' }, (l) => l.lastIndexOf(5) >= l.length - 3 && l.lastIndexOf(5) > 0]];
+  ['in the middle', { 4: '一三七七八八九九十叁叁伍伍捌', 3: '一二三四四六八九十十壹贰肆肆伍伍陆柒捌玖拾' }, (l) => l.length % 2 === 1 && l[(l.length - 1) / 2] === 4 && (l[(l.length - 1) / 2 - 1] === 4 || l[(l.length + 1) / 2] === 4)],
+  ['at the far left', { 4: '一一二三六六十肆伍柒柒捌玖玖', 3: '二二三三四四五五七八壹叁叁叁伍伍柒捌捌拾拾' }, (l) => l[0] === 4 && l.length >= 6],
+  ['at the far right', { 4: '一三三六六九十十壹肆伍陆柒玖', 3: '一一二四四五六七八十壹壹壹贰贰陆陆捌玖玖拾' }, (l) => l[l.length - 1] === 4 && l.length >= 6]];
 const toHand = (names) => { const h = Array(20).fill(0); for (const c of names) h[CARD_NAMES.indexOf(c)]++; return h; };
 async function deepGate(browser, name, w, h, mode) {
   const desk = w === 1280, three = mode.n === 3, sfx = mode.id === 'qidong' ? '' : '-' + mode.id;
@@ -70,46 +86,53 @@ async function deepGate(browser, name, w, h, mode) {
   await pg.goto(URL); await pg.waitForTimeout(300);
   if ((await pg.evaluate('U.phone')) === desk) fail(tag, desk ? 'phone layout active on a desktop window' : 'portrait layout not active');
   await pg.evaluate(`setSeats(${mode.n});U.started=true;G=new Game(io,{mode:'${mode.id}',huDiscard:true,xingBonus:1})`);
-  const hands = dealHands(w * 197 + h * 11 + mode.n, [mode.deal, mode.deal + 1], DEEP_HANDS, DEEP_FIVE);
+  const hands = dealHands(w * 197 + h * 11 + mode.n, [mode.deal, mode.deal + 1], DEEP_HANDS);
   const res = await pg.evaluate(TAPS(hands));
-  const adj5 = res.filter((r) => r.stacks.indexOf('55') >= 0), rest = res.filter((r) => r.stacks.indexOf('55') < 0);
-  const lowest = (a) => a.reduce((x, y) => (y.min < x.min ? y : x));
-  const low = rest.filter((r) => r.min < DEEP_MIN), lowAdj = adj5.filter((r) => r.min < DEEP_ADJ5), hid = res.filter((r) => r.hidden), worst = lowest(rest);
-  const with4 = res.filter((r) => r.stacks.indexOf('4') >= 0).length, with5 = res.filter((r) => r.stacks.indexOf('5') >= 0).length;
+  const low = res.filter((r) => r.min < DEEP_MIN), hid = res.filter((r) => r.hidden), worst = res.reduce((a, b) => (b.min < a.min ? b : a));
+  const with4 = res.filter((r) => r.stacks.indexOf('4') >= 0).length, tall = res.filter((r) => r.maxg > 4 || r.stacks.split('').some((c) => +c > 4));
   const names = (r) => { const hand = hands[res.indexOf(r)], c = []; hand.forEach((n, t) => { for (let i = 0; i < n; i++) c.push(CARD_NAMES[t]); }); return c.join('') + ' (stacks ' + r.stacks.split('').join(' ') + ')'; };
   if (low.length) fail(tag, low.length + ' of ' + res.length + ' hands leave a hand card under ' + DEEP_MIN + ' px² to hit; worst ' + worst.min + ' px²: ' + names(worst));
-  if (lowAdj.length) fail(tag, lowAdj.length + ' hand(s) with two 5-card stacks side by side leave a hand card under ' + DEEP_ADJ5 + ' px² to hit; worst ' + lowest(lowAdj).min + ' px²: ' + names(lowest(lowAdj)));
   if (hid.length) fail(tag, hid.length + ' hand(s) have a card nothing of which can be hit, e.g. ' + names(hid[0]));
-  if (!with4 || !with5) fail(tag, 'the ' + res.length + ' hands have ' + with4 + ' 4-card and ' + with5 + ' 5-card stacks: the gate would not test deep stacks');
+  if (tall.length) fail(tag, tall.length + ' hand(s) have a stack of more than 4 cards on the page, e.g. ' + names(tall[0]) + ': ' + tall[0].maxg + ' cards in one stack');
+  if (!with4) fail(tag, 'the ' + res.length + ' hands have no 4-card stack: the gate would not test deep stacks');
   // the head character of a card reaches 40.5 px down: the next card of the stack must start at least DEEP_STEP below. The desktop keeps 42, with no lift.
   const smin = Math.min(...res.map((r) => r.smin)), smax = Math.max(...res.map((r) => r.smax));
   if (desk ? Math.abs(smin - 42) > 0.05 || Math.abs(smax - 42) > 0.05 : smin < DEEP_STEP - 0.05) fail(tag, 'cards of a stack are ' + smin.toFixed(2) + ' to ' + smax.toFixed(2) + ' stage px apart, ' + (desk ? 'the desktop table draws them 42 apart' : 'less than ' + DEEP_STEP + ' hides the foot of a head character'));
-  const geo = await pg.evaluate('[1,2,3,4,5].map((n)=>[0,9.5,19,28.5].map((a)=>JSON.stringify(stackGeo(n,a))).join(""))');
+  const geo = await pg.evaluate('[1,2,3,4].map((n)=>[0,9.5,19,28.5].map((a)=>JSON.stringify(stackGeo(n,a))).join(""))');
   if (desk && geo.some((x) => x !== '[42,0]'.repeat(4))) fail(tag, 'on the desktop stackGeo must answer [42,0] for every stack, it answers ' + geo.join(' / '));
-  // the table around a 5-card stack in the middle of the fan
+  // the table around the stacks: the stress table, with the hands of DEEP_EDGES in turn
   await pg.evaluate(STRESS);
-  await pg.evaluate(`(()=>{const me=G.players[0];me.hand=Array(20).fill(0);${JSON.stringify(DEEP_STRESS.base.concat(three ? DEEP_STRESS.more : []))}.forEach((t)=>me.hand[t]++);render()})()`);
-  const lens = await pg.evaluate('stacksOf(G.players[0].hand).map((g)=>g.length)');
-  if (lens.length % 2 === 0 || lens[(lens.length - 1) / 2] !== 5 || lens.indexOf(4) < 0) fail(tag, 'the STRESS hand should have a 5-card stack in the middle and a 4-card one; its stacks are ' + lens.join(' '));
-  const m = await pg.evaluate(desk ? MEASURE.replace("q('.mt')", "q('.row')") : MEASURE);
-  await pg.screenshot({ path: path.join(OUT, name + '-' + (desk ? 'desktop' : w + 'x' + h) + sfx + '-deep.png') });
-  const ov = desk ? m.overlaps.filter((x) => x.indexOf('below fan top') < 0) : m.overlaps;   // on the desktop table the player's melds and discards sit beside the fan
-  if (ov.length) fail(tag, 'with a 5-card stack in the middle of the fan, overlaps: ' + ov.join(', '));
-  if (m.off.length) fail(tag, 'with a 5-card stack in the middle of the fan, outside the stage: ' + m.off.join(', '));
-  // selecting a card lifts it by 28 stage px, as before; the cards that are not lifted keep their distance
-  const lift = await pg.evaluate(`(()=>{const st=stacksOf(G.players[0].hand),g=(st.length-1)/2,k=st[g].length-1,at=()=>{const r=document.querySelector('.fan button[data-g="'+g+'"][data-k="'+k+'"]').getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]};
-    U.sel=null;render();const a=at();U.sel={g,k,t:st[g][k]};render();const b=at();U.sel=null;render();return Math.hypot(a[0]-b[0],a[1]-b[1])/U.k})()`);
-  if (Math.abs(lift - 28) > 0.2) fail(tag, 'a selected card should rise 28 stage px, it rises ' + lift.toFixed(2));
-  const touch = [['in the middle', await pg.evaluate(TOUCH)]];
-  for (const [where, hs, shape] of DEEP_EDGES) {
-    await pg.evaluate(`(()=>{const me=G.players[0];me.hand=Array(20).fill(0);for(const c of ${JSON.stringify(hs[mode.n])})me.hand['${CARD_NAMES}'.indexOf(c)]++;render()})()`);
-    const l = await pg.evaluate('stacksOf(G.players[0].hand).map((g)=>g.length)');
-    if (!shape(l)) fail(tag, 'the STRESS hand ' + where + ' should have its 5-card stack there; its stacks are ' + l.join(' '));
-    touch.push([where, await pg.evaluate(TOUCH)]);
-    if (!desk) { const e = await pg.evaluate(MEASURE); if (e.off.length) fail(tag, 'with a 5-card stack ' + where + ', outside the stage: ' + e.off.join(', ')); }
+  const edges = DEEP_EDGES.map(([where, hs, shape]) => [where, toHand(hs[mode.n]), shape]);
+  for (const [where, hand, shape] of edges) {
+    const l = stacksOf(hand).map((g) => g.length);
+    if (!shape(l)) fail(tag, 'the STRESS hand ' + where + ' should have its 4-card stack there; its stacks are ' + l.join(' '));
   }
-  if (!desk) touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 5-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
-  console.log(tag, JSON.stringify({ hands: res.length, with4, with5, minTapArea: worst.min, below: low.length, adj5: adj5.length ? adj5.length + '@' + lowest(adj5).min : 0, hidden: hid.length, stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), stressStacks: lens.join('') }));
+  const glyph = desk ? null : await pg.evaluate(GLYPH(hands.concat(edges.map((e) => e[1]))));
+  if (glyph) {
+    for (const [what, label] of [['bar', 'the bottom bar'], ['table', 'a discard, meld or label above it'], ['next', 'the next card of its stack']])
+      if (glyph[what] > DEEP_COVER) fail(tag, 'the head character of a card in a 4-card stack is ' + glyph[what].toFixed(0) + '% under ' + label + ' (more than ' + DEEP_COVER + '%)');
+    if (glyph.maxg > 4) fail(tag, 'a stack of ' + glyph.maxg + ' cards on the full table');
+    if (!glyph.cards) fail(tag, 'no card of a 4-card stack was tested for its head character');
+  }
+  const touch = [];
+  for (const [where, hand] of edges) {
+    await pg.evaluate(`(()=>{const me=G.players[0];me.hand=${JSON.stringify(hand)};U.sel=null;render()})()`);
+    if (where === 'in the middle') {
+      const m = await pg.evaluate(desk ? MEASURE.replace("q('.mt')", "q('.row')") : MEASURE);
+      await pg.screenshot({ path: path.join(OUT, name + '-' + (desk ? 'desktop' : w + 'x' + h) + sfx + '-deep.png') });
+      const ov = desk ? m.overlaps.filter((x) => x.indexOf('below fan top') < 0) : m.overlaps;   // on the desktop table the player's melds and discards sit beside the fan
+      if (ov.length) fail(tag, 'with a 4-card stack in the middle of the fan, overlaps: ' + ov.join(', '));
+      if (m.off.length) fail(tag, 'with a 4-card stack in the middle of the fan, outside the stage: ' + m.off.join(', '));
+      // selecting a card lifts it by 28 stage px, as before; the cards that are not lifted keep their distance
+      var lift = await pg.evaluate(`(()=>{const st=stacksOf(G.players[0].hand),g=(st.length-1)/2,k=st[g].length-1,at=()=>{const r=document.querySelector('.fan button[data-g="'+g+'"][data-k="'+k+'"]').getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]};
+        U.sel=null;render();const a=at();U.sel={g,k,t:st[g][k]};render();const b=at();U.sel=null;render();return Math.hypot(a[0]-b[0],a[1]-b[1])/U.k})()`);
+      if (Math.abs(lift - 28) > 0.2) fail(tag, 'a selected card should rise 28 stage px, it rises ' + lift.toFixed(2));
+    } else if (!desk) { const e = await pg.evaluate(MEASURE); if (e.off.length) fail(tag, 'with a 4-card stack ' + where + ', outside the stage: ' + e.off.join(', ')); }
+    touch.push([where, await pg.evaluate(TOUCH)]);
+  }
+  if (!desk) touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 4-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
+  const pct = (x) => Math.round(x);
+  console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: glyph ? 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% (' + glyph.cards + ' cards)' : '-' }));
   await ctx.close();
 }
 async function deepGates(browser, name) {
