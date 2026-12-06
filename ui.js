@@ -20,8 +20,8 @@ function S(t, o) {
 }
 function meldHtml(m, mine) {
   let show = m.cards;
-  if (!mine && m.kind === 'wei') show = [-1, -1, m.t];
-  if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
+  if (m.kind === 'wei') show = [-1, -1, m.t];
+  if (m.kind === 'ti') show = [-1, -1, -1, m.t];
   return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + ' 胡' : '') + '</div></div>';
 }
 // every discard stays visible: two rows of short strips, squeezed closer when a seat has many
@@ -106,8 +106,8 @@ function T(t, cls, style) {
 }
 function meldT(m, mine, dir) {
   let show = m.cards;
-  if (!mine && m.kind === 'wei') show = [-1, -1, m.t];
-  if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
+  if (m.kind === 'wei') show = [-1, -1, m.t];
+  if (m.kind === 'ti') show = [-1, -1, -1, m.t];
   return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu : '') + '</span></div>';
 }
 function discT(i, W, right, rows) {

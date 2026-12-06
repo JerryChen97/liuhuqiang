@@ -123,6 +123,33 @@ async function desktop(browser, name, mode) {
   await ctx.close();
 }
 
+// Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up.
+// The result overlay shows every card face up.
+async function melds(browser, w, h, isPhone) {
+  const tag = browser.browserType().name() + ' melds ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }];
+  await pg.evaluate((M) => { setSeats(4); U.started = true; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1; U.pending = null; U.result = null; for (const p of G.players) p.melds = JSON.parse(JSON.stringify(M)); render(); }, M);
+  // [kind, tiles drawn, tiles face down] for every meld, the player's own and the three computers'
+  const seen = await pg.evaluate((isPhone) => {
+    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length];
+    if (isPhone) return { own: [...document.querySelectorAll('#stage .mt.col')].map(info), opp: [...document.querySelectorAll('#stage .mt.hz')].map(info) };
+    const mine = [...document.querySelectorAll('#stage .mut')].find((e) => e.textContent === '我的亮牌').nextElementSibling, all = [...document.querySelectorAll('#stage .md')];
+    return { own: all.filter((m) => mine.contains(m)).map(info), opp: all.filter((m) => !mine.contains(m)).map(info) };
+  }, isPhone);
+  const want = [['偎', 3, 2], ['提', 4, 3], ['跑', 4, 0], ['碰', 3, 0], ['吃', 3, 0]];
+  if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
+  if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered) ' + JSON.stringify(seen.opp) + ', want the same three times');
+  await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 25, pays: [75, 0, 0, -75] }; render(); });
+  const ov = await pg.evaluate(() => ({ covered: document.querySelectorAll('.ov .s.bk').length, groups: [...document.querySelectorAll('.ov .res .md')].map((m) => m.querySelectorAll('.s').length) }));
+  if (ov.covered) fail(tag, 'result overlay hides ' + ov.covered + ' card(s)');
+  if (JSON.stringify(ov.groups) !== '[3,4,3,2]') fail(tag, 'result overlay draws groups of ' + JSON.stringify(ov.groups) + ' cards, want [3,4,3,2] (偎, 提, 一句话, 将)');
+  console.log(tag, JSON.stringify(seen.own), 'overlay', JSON.stringify(ov));
+  await ctx.close();
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
@@ -131,6 +158,7 @@ async function desktop(browser, name, mode) {
     await desktop(browser, name, 'qidong');
     for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, 'lengjiang');
     await desktop(browser, name, 'lengjiang');
+    await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
