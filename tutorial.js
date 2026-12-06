@@ -306,7 +306,19 @@
     const e = pick(want) || pick(key) || pick('[data-tact="next"]') || pick('.tlesson:not(.done)') || pick('.tlesson') || pick('.fan button') || pick('[data-tact="finish"]') || pick('[data-tact="press"]') || pick('.tb');
     if (e) e.focus({ preventScroll: true });
   }
-  function resetStep() { S0.sel = null; S0.wrong = 0; S0.msg = ''; S0.kind = ''; S0.shake = null; S0.solved = !!S0.ok[S0.li + ':' + S0.si]; }
+  // 要点的牌在手牌里的位置（和 sceneHtml 里高亮的是同一张）
+  function targetAt(step) {
+    const f = step.scene.find((x) => x.fan && x.target), tg = f ? t1(f.target) : null; let at = null;
+    if (f) stacksOf(f.fan).forEach((g, gi) => g.forEach((t, k) => { if (t === tg) at = { g: gi, k: k }; }));
+    return at;
+  }
+  function resetStep() {
+    S0.sel = null; S0.wrong = 0; S0.msg = ''; S0.kind = ''; S0.shake = null; S0.solved = !!S0.ok[S0.li + ':' + S0.si];
+    if (S0.solved) {      // 回到已经做完的练习步：和刚做对时一样（“对了”的话、选中的牌、“打出 X”按钮）
+      const step = cur(); S0.msg = fmt(step.ok || '对了！'); S0.kind = 'ok';
+      if (step.confirm) S0.sel = targetAt(step);
+    }
+  }
   function go(li, si) { S0.li = li; S0.si = si; S0.screen = 'step'; resetStep(); paint(); }
   function solve() {
     const step = cur(); S0.solved = true; S0.ok[S0.li + ':' + S0.si] = true; S0.msg = fmt(step.ok || '对了！'); S0.kind = 'ok'; S0.focus = '[data-tact="next"]'; S0.shake = null; paint();
@@ -384,8 +396,9 @@
     const start = st.querySelector('[data-act="start"]'), panel = st.querySelector('.panel');
     if (start && panel) {
       const row = start.parentElement; row.classList.add('tact');
-      row.insertAdjacentHTML('afterbegin', '<button class="tbtn" data-act="tutorial">' + (allDone() ? '再看教程' : '新手教程') + '</button>');
-      if (!mem.hint) panel.insertAdjacentHTML('afterbegin', '<div class="thint" role="note"><span>第一次玩？先看新手教程</span><button class="tb" data-act="tut-go">去看看</button><button class="tx" data-act="tut-x" aria-label="关闭提示">×</button></div>');
+      const label = allDone() ? '再看教程' : '新手教程', have = row.querySelector('[data-act="tutorial"]');      // 同一份 DOM 上再调一次：不再加第二个
+      if (have) have.textContent = label; else row.insertAdjacentHTML('afterbegin', '<button class="tbtn" data-act="tutorial">' + label + '</button>');
+      if (!mem.hint && !panel.querySelector('.thint')) panel.insertAdjacentHTML('afterbegin', '<div class="thint" role="note"><span>第一次玩？先看新手教程</span><button class="tb" data-act="tut-go">去看看</button><button class="tx" data-act="tut-x" aria-label="关闭提示">×</button></div>');
       if (Date.now() < S0.pulseUntil) start.classList.add('tpulse2');
     }
     if (S0.open) paint();     // 手机和电脑版面切换时，教学层跟着重画
@@ -395,6 +408,7 @@
     const a = b.dataset.act;
     if (a === 'tutorial' || a === 'tut-go') open();
     else if (a === 'tut-x') { mem.hint = true; store.save(); render(); }
+    else if (a === 'start' && !mem.hint) { mem.hint = true; store.save(); }      // 直接点“开始”也算看过提示
   });
   document.addEventListener('keydown', (e) => {
     if (!S0.open) return;

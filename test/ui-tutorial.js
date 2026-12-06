@@ -4,7 +4,9 @@
 // wrong taps get a hint and block progress, right taps move on; back / skip / list / exit / Esc; exiting leaves the
 // chosen rule set and the 放炮 switch alone; finishing everything highlights 开始; the first-visit hint and progress
 // survive a reload; the layer follows a window resize between the phone and desktop layouts; the whole tutorial can be done
-// with the keyboard alone.
+// with the keyboard alone. Also: the entry button and the first-visit hint are really visible (not faded out, not covered);
+// pressing 开始 counts as having seen the hint; decorate() can run again on the same page without a second button; coming
+// back to a finished exercise step shows the same finished state as right after solving it.
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
@@ -58,6 +60,9 @@ async function tapTile(pg, phone, t) {
   return pt;
 }
 const stateOf = (pg) => pg.evaluate('TUT.state()');
+// Everything an exercise step shows about being finished: the feedback line, the 打出 button, the raised / highlighted tile, 下一步.
+const FINISHED = `(()=>{const q=(s)=>document.querySelector(s),fb=q('.tfb'),pl=q('.tplay');return JSON.stringify({fb:fb?fb.className+'|'+fb.textContent:null,play:pl?pl.textContent+'|'+pl.disabled:null,
+  hl:[...document.querySelectorAll('.fan .hl')].map((e)=>e.dataset.g+','+e.dataset.k+','+e.style.transform+','+e.classList.contains('tpulse')),next:q('[data-tact=next]').disabled,solved:TUT.state().solved})})()`;
 async function check(pg, tag, what, shot) {
   const m = await pg.evaluate(MEASURE);
   if (m.none) return fail(tag, what + ': no tutorial layer');
@@ -88,10 +93,20 @@ async function startPage(pg, tag, phone) {
   for (const mode of ['qidong', 'lengjiang']) {
     await press(pg, phone, '[data-mode=' + mode + ']');
     const m = await pg.evaluate(`(()=>{const st=document.getElementById('stage').getBoundingClientRect(),R=(s)=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
-      return {st:{l:st.left,t:st.top,r:st.right,b:st.bottom},panel:R('#stage .panel'),tut:R('[data-act=tutorial]'),start:R('[data-act=start]'),hint:R('.thint'),hintGo:R('[data-act=tut-go]'),hintX:R('[data-act=tut-x]')}})()`);
+      // what a person can actually see: shown, visible, not faded out (own opacity times every ancestor's), and on top at its centre
+      const seen=(s)=>{const e=document.querySelector(s);if(!e)return null;const cs=getComputedStyle(e);let op=1;for(let a=e;a&&a.nodeType===1;a=a.parentElement)op*=parseFloat(getComputedStyle(a).opacity);const r=e.getBoundingClientRect(),h=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {display:cs.display,visibility:cs.visibility,opacity:op,onTop:!!h&&(h===e||e.contains(h))}};
+      return {st:{l:st.left,t:st.top,r:st.right,b:st.bottom},panel:R('#stage .panel'),tut:R('[data-act=tutorial]'),start:R('[data-act=start]'),hint:R('.thint'),hintGo:R('[data-act=tut-go]'),hintX:R('[data-act=tut-x]'),
+        seen:{tut:seen('[data-act=tutorial]'),hint:seen('.thint'),hintGo:seen('[data-act=tut-go]'),hintX:seen('[data-act=tut-x]'),start:seen('[data-act=start]')}}})()`);
     const inside = (n, r) => { if (!r) fail(tag, mode + ': missing ' + n); else if (r.l < m.st.l - 1 || r.r > m.st.r + 1 || r.t < m.st.t - 1 || r.b > m.st.b + 1) fail(tag, mode + ': ' + n + ' outside the stage'); };
     ['panel', 'tut', 'start', 'hint', 'hintGo', 'hintX'].forEach((n) => inside(n, m[n]));
     for (const n of ['tut', 'start', 'hintGo', 'hintX']) if (m[n] && Math.min(m[n].w, m[n].h) < 44) fail(tag, mode + ': ' + n + ' only ' + Math.round(Math.min(m[n].w, m[n].h)) + ' px');
+    for (const n of ['tut', 'hint', 'hintGo', 'hintX', 'start']) {
+      const v = m.seen[n]; if (!v) continue;          // a missing element was reported above
+      if (v.display === 'none') fail(tag, mode + ': ' + n + ' has display:none');
+      if (v.visibility !== 'visible') fail(tag, mode + ': ' + n + ' is ' + v.visibility);
+      if (!(v.opacity >= 0.9)) fail(tag, mode + ': ' + n + ' is faded out (opacity ' + v.opacity.toFixed(2) + '), a tap would still land on it');
+      if (!v.onTop) fail(tag, mode + ': ' + n + ' is covered at its centre by something else');
+    }
     const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
     if (m.tut && m.start && ov(m.tut, m.start) > 0) fail(tag, mode + ': the tutorial button overlaps 开始');
     if (m.hint && m.start && ov(m.hint, m.start) > 0) fail(tag, mode + ': the hint covers 开始');
@@ -147,6 +162,13 @@ async function walk(pg, tag, phone, name, w, h) {
         if (!a.solved) fail(tag, where + ': not solved after the right answer: ' + JSON.stringify(a));
         if (await nextDisabled()) fail(tag, where + ': 下一步 still disabled after the right answer');
         await check(pg, tag, where + ' solved', null);
+        // leave the finished step and come back: it must look the same as right after solving it (not a grey 先点一张牌)
+        const done0 = await pg.evaluate(FINISHED);
+        await press(pg, phone, '[data-tact=prev]'); await press(pg, phone, '[data-tact=next]');
+        const done1 = await pg.evaluate(FINISHED);
+        if (done1 !== done0) fail(tag, where + ': back on a finished step it shows ' + done1 + ', right after solving it showed ' + done0);
+        if (await pg.evaluate('(()=>{const b=document.querySelector(".tplay");return !!b&&b.textContent==="先点一张牌"})()')) fail(tag, where + ': back on a finished step the button still says 先点一张牌');
+        if (await nextDisabled()) fail(tag, where + ': back on a finished step 下一步 is disabled');
       }
       await press(pg, phone, '[data-tact=next]');
     }
@@ -213,6 +235,9 @@ async function runOne(browser, name, w, h, phone) {
 async function hintFlows(browser, name) {
   const tag = name + ' hint', { ctx, pg } = await newPage(browser, name, 390, 700, true, tag);
   if (!(await pg.evaluate('!!document.querySelector(".thint")'))) fail(tag, 'no first-visit hint');
+  // decorate() run again on the same page (it is called once per draw of the start page) must not add a second button or hint
+  const again = await pg.evaluate('(()=>{const st=document.getElementById("stage");TUT.decorate(st);TUT.decorate(st);TUT.decorate(st);return [st.querySelectorAll("[data-act=tutorial]").length,st.querySelectorAll(".thint").length,st.querySelectorAll("[data-act=tut-go]").length]})()');
+  if (JSON.stringify(again) !== '[1,1,1]') fail(tag, 'decorate() called again on the same page gives [entry buttons, hints, 去看看 buttons] = ' + JSON.stringify(again) + ', want [1,1,1]');
   await pg.tap('[data-act=tut-x]'); await pg.waitForTimeout(80);
   if (await pg.evaluate('!!document.querySelector(".thint")')) fail(tag, 'the hint did not close');
   await pg.evaluate('document.querySelector("[data-act=start]")'); // still there
@@ -224,6 +249,14 @@ async function hintFlows(browser, name) {
   await c2.pg.tap('[data-act=tut-go]'); await c2.pg.waitForTimeout(80);
   if (!(await c2.pg.evaluate('TUT.state().open'))) fail(tag, '去看看 did not open the tutorial');
   await c2.ctx.close();
+  // pressing 开始 counts as having seen the hint: it does not come back on the next visit
+  const c4 = await newPage(browser, name, 390, 700, true, tag + ' (start)');
+  if (!(await c4.pg.evaluate('!!document.querySelector(".thint")'))) fail(tag, 'no first-visit hint (start case)');
+  await c4.pg.tap('[data-act=start]'); await c4.pg.waitForTimeout(150);
+  if (!(await c4.pg.evaluate('U.started'))) fail(tag, '开始 did not start a game');
+  await c4.pg.reload(); await c4.pg.waitForTimeout(300);
+  if (await c4.pg.evaluate('!!document.querySelector(".thint")')) fail(tag, 'the hint came back after a reload, although 开始 had been pressed');
+  await c4.ctx.close();
   // storage that throws
   const ctx3 = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true });
   await ctx3.addInitScript(() => { const bad = () => { throw new Error('storage disabled'); }; Object.defineProperty(window, 'localStorage', { get: bad }); });
