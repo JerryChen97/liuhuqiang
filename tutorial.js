@@ -54,6 +54,15 @@
     pao: { text: '别人翻出或打出的牌，正好是你桌上偎的第四张，或你手里三张的第四张：跑，四张亮在桌上', engine: 'pao', ledger: 'RL-04' },
     paopeng: { text: '碰过的牌，只有从牌墩翻出的第四张才能跑，别人打出的不行', readme: '碰过的牌只能跑翻出来的第四张', engine: 'paopeng' },
     meldhu: { text: '胡息：碰 小字 1、大字 3；偎 3、6；跑 6、9；提 9、12；吃按它成的门子算', engine: 'meldhu', ledger: 'RL-03' },
+    doors: { text: '成牌有两处：手里凑成的门子（三张一组），和桌上亮出来的牌（吃、碰、偎、提、跑）；两处的胡息加在一起算', engine: 'meldsum', ledger: 'RL-03' },
+    xiajia: { text: '下家：按顺序下一个轮到的人（牌桌上在右手边）', readme: '右（下家）', engine: 'flip' },
+    anyone: { text: '胡和碰不限座位：别人翻出或打出的牌，谁手里的牌够，谁就可以胡、可以碰', engine: 'anyone', ledger: 'RL-04' },
+    afterclaim2: { text: '吃或碰之后，那个人打一张牌，没人要就落进他的弃牌，之后从他的下家翻牌（不是原来的轮次）', engine: 'afterclaim2' },
+    dealer: { text: '庄家：谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄', readme: '谁胡谁坐庄，黄牌不换庄', engine: 'dealer', ledger: 'RL-01' },
+    deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
+    discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
+    fangpao: { text: '放炮：别人打出的牌被胡；开局页的“放炮”开关关掉后，只能胡牌墩翻出的牌', readme: '关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ledger: 'RL-02', ui: 'ui.js 开局页的“放炮”开关' },
+    buttons: { text: '牌桌上问你的四个按钮：吃、碰、过、胡；过是不要这张牌', engine: 'buttons', ui: 'ui.js 的按钮 吃、碰、过、胡（test/tutorial.js 读 ui.js 核对）' },
     mjsuits: { text: '常见麻将：万、条、筒三种花色，常见的还有风、箭牌', common: true },
     mj13: { text: '常见麻将：每人 13 张，庄家 14 张', common: true },
     mjdraw: { text: '麻将：摸牌进手，再打一张', common: true },
@@ -79,7 +88,7 @@
 
   // ---------------------------------------------------------------------------------------------
   // 课程。step.type：say 说明 / look 看牌例 / tap 点对的牌 / press 按对的按钮 / recap 小结。
-  // 文字里的 {…} 在画的时候换成引擎里的值：{minHu:qidong} {deal:qidong} {deal1:qidong} {hu:A} {op}。
+  // 文字里的 {…} 在画的时候换成引擎里的值：{minHu:qidong} {deal:qidong} {deal1:qidong} {hu:A} {mh:pengS} {lesson:melds}（第几课）{op}。
   // ---------------------------------------------------------------------------------------------
   const LESSONS = [
     {
@@ -88,8 +97,8 @@
         { type: 'say', title: '一共 80 张牌', facts: ['deck80', 'red'],
           text: ['牌分小字和大字：小字 一 到 十，大字 壹 到 拾，共 20 种，每种 4 张，一共 80 张。', '二、七、十 和 贰、柒、拾 是红字，其余是黑字。'],
           scene: [{ rows: [{ label: '小字', tiles: '一二三四五六七八九十' }, { label: '大字', tiles: '壹贰叁肆伍陆柒捌玖拾' }] }] },
-        { type: 'say', title: '三张一组，叫门子', facts: ['groups3'],
-          text: ['手里的牌要一组一组凑起来，每组三张，这样的一组叫门子。', '门子有三种：一句话、绞牌、坎。'],
+        { type: 'say', title: '三张一组，叫门子', facts: ['groups3', 'doors'],
+          text: ['手里的牌要一组一组凑起来，每组三张，这样的一组叫门子。', '手里凑成的门子有三种：一句话、绞牌、坎。'],
           scene: [{ groups: [{ cards: '三四五', kind: 'seq' }, { cards: '三三叁', kind: 'jiao' }, { cards: '五五五', kind: 'kan' }] }] },
         { type: 'look', title: '一句话', facts: ['seq', 'ershi'],
           text: ['同一种字（都是小字，或都是大字）、数字连着的三张，是一句话。', '二七十（大字是 贰柒拾）也是一句话，虽然数字不连着。'],
@@ -106,18 +115,18 @@
           wrong: { 二: '二 是小字，柒、拾 是大字，一句话要同一种字。', 叁: '叁 和 柒、拾 不连着，也不是二七十。', 捌: '柒捌 是连着的，可是 拾 接不上（要 玖）。想想 二七十。' },
           hint: '再想想：柒 和 拾 是大字，数字隔着，要凑成“二七十”。',
           ok: '对！贰柒拾 是大字的二七十，是一句话。' },
-        { type: 'recap', title: '这一课学了什么', facts: ['deck80', 'groups3', 'seq', 'ershi', 'jiao', 'kan'],
-          text: ['80 张牌，大字小字各 10 种，每种 4 张。', '三张一组叫门子：一句话（连号，或二七十）、绞牌（同数字大小字混着）、坎（三张一样）。', '下一课：怎样才算胡牌。', DISCLAIMER] }
+        { type: 'recap', title: '这一课学了什么', facts: ['deck80', 'groups3', 'doors', 'seq', 'ershi', 'jiao', 'kan'],
+          text: ['80 张牌，大字小字各 10 种，每种 4 张。', '手里凑成的门子是三张一组：一句话（连号，或二七十）、绞牌（同数字大小字混着）、坎（三张一样）。', '下一课：怎样才算胡牌。', DISCLAIMER] }
       ]
     },
     {
       id: 'goal', title: '目标：胡息和起胡', blurb: '怎样才算赢',
       steps: [
-        { type: 'look', title: '目标：胡牌', facts: ['goal', 'win15'],
-          text: ['把手里的牌全部凑成门子，并且胡息够起胡线，就能胡牌。', '这手牌就胡了：{deal1:qidong} 张牌分成 5 个门子，每个门子下面的数字是它的胡息，加起来 {hu:D} 胡息。'],
+        { type: 'look', title: '目标：胡牌', facts: ['goal', 'win15', 'lowhu'],
+          text: ['把手里的牌全部凑成门子，并且胡息够起胡线（胡牌至少要有的胡息数），就能胡牌。', '这手牌就胡了：{deal1:qidong} 张牌分成 5 个门子，每个门子下面的数字是它的胡息，加起来 {hu:D} 胡息。'],
           scene: [{ win: 'D' }] },
-        { type: 'look', title: '门子的胡息', facts: ['hutable'],
-          text: ['每种门子有自己的胡息：大字比小字多。没写数字的是 0 胡息。碰、偎、提、跑也有胡息，学到它们的时候再看。'],
+        { type: 'look', title: '门子的胡息', facts: ['hutable', 'doors'],
+          text: ['每种门子有自己的胡息：大字比小字多。没写数字的是 0 胡息。碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 {lesson:melds} 课讲）。'],
           scene: [{ groups: [
             { cards: '一二三', kind: 'seq', hu: 3 }, { cards: '壹贰叁', kind: 'seq', hu: 6 }, { cards: '二七十', kind: 'seq', hu: 3 }, { cards: '贰柒拾', kind: 'seq', hu: 6 },
             { cards: '三四五', kind: 'seq', hu: 0 }, { cards: '三三叁', kind: 'jiao', hu: 0 }, { cards: '五五五', kind: 'kan', hu: 3 }, { cards: '伍伍伍', kind: 'kan', hu: 6 }] }] },
@@ -129,8 +138,8 @@
           scene: [{ win: 'B' }] },
         { type: 'say', title: '起胡线看玩法', facts: ['minhu', 'lj', 'hubar'],
           text: ['起胡线因玩法而不同：祁东六胡抢 {minHu:qidong} 胡息，冷江字牌 {minHu:lengjiang} 胡息（每人 {deal:lengjiang} 张）。开局页选玩法时能看到；教程里的例子都按祁东。', '打牌时左下角的胡息条是你已经成型的牌（亮出来的牌和手里的坎）的胡息，白线是起胡线。'] },
-        { type: 'press', title: '能胡吗？', facts: ['goal', 'minhu', 'claim'],
-          text: ['你手里 {deal:qidong} 张牌，四个门子已经成型，剩下的 一二 在等一张 三。轮到翻牌，翻出了 三。点对的按钮。'],
+        { type: 'press', title: '能胡吗？', facts: ['goal', 'minhu', 'claim', 'buttons'],
+          text: ['你手里 {deal:qidong} 张牌，四个门子已经成型，剩下的 一二 在等一张 三。轮到翻牌，翻出了 三。点对的按钮。', '胡是胡牌，过是不要这张牌，碰和吃第 {lesson:melds} 课讲。'],
           scene: [{ center: '三' }, { acts: true }, { fan: '一二|二七十|三四五|六七八|九九玖', still: true }],
           answer: 'hu',
           wrong: {
@@ -144,22 +153,22 @@
       ]
     },
     {
-      id: 'round', title: '一轮怎么走', blurb: '翻牌、抢牌、打牌，和麻将有什么不同',
+      id: 'round', title: '一轮怎么走', blurb: '翻牌、拿牌、打牌，和麻将有什么不同',
       steps: [
-        { type: 'say', title: '开局', facts: ['deal', 'lj', 'autostack'],
-          text: ['祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张）。', '庄家先打出一张牌，然后按顺序轮流。手牌会自动摆成一摞一摞的，不用自己理牌。'],
+        { type: 'say', title: '开局', facts: ['deal', 'lj', 'autostack', 'dealer', 'xiajia'],
+          text: ['祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张）。', '庄家先打出一张牌，然后按顺序轮流，下一个轮到的人叫下家。谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄。', '手牌会自动摆成一摞一摞的，不用自己理牌。'],
           scene: [{ fan: '一二|二七十|三四五|六七八|九九玖', still: true }] },
-        { type: 'say', title: '翻牌，不是摸牌', facts: ['flip'],
-          text: ['轮到你，先从牌墩翻一张牌，放到桌子中间。翻出的牌不会直接进你的手牌。'],
+        { type: 'say', title: '翻牌，不是摸牌', facts: ['flip', 'deckdef'],
+          text: ['轮到你，先从牌墩（还没翻的牌叠成的一摞）翻一张牌，放到桌子中间。翻出的牌不会直接进你的手牌。'],
           scene: [{ center: '九', deck: true }] },
-        { type: 'say', title: '谁用得上谁拿', facts: ['claim'],
-          text: ['这张牌大家都可以看看用不用得上：能胡的胡牌，能碰、能吃的把它拿走。', '没人要，就落进翻牌人的弃牌，轮到下一家翻牌。'] },
-        { type: 'tap', title: '轮到你打牌', facts: ['afterclaim', 'uidiscard'], confirm: true, guide: true,
+        { type: 'say', title: '谁用得上谁拿', facts: ['claim', 'anyone', 'chiwho', 'afterclaim2', 'discarddef', 'fangpao'],
+          text: ['胡和碰，谁都可以拿牌；吃有限制：翻出的牌，翻牌人自己和他的下家能吃，别人打出的牌，只有下家能吃。', '别人打出的牌被胡，叫放炮；开局页的“放炮”开关关掉，就只能胡牌墩翻出的牌。', '没人要，就落进翻牌人的弃牌（没人要的牌，放在各自面前），轮到下家翻牌。吃或碰之后，那个人打一张牌，没人要就从他的下家翻起。'] },
+        { type: 'tap', title: '轮到你打牌', facts: ['afterclaim', 'afterclaim2', 'discarddef', 'uidiscard'], confirm: true, guide: true,
           text: ['你刚碰了一组，要从手里打出一张牌。三四五、六七八、九九玖 已经成了门子，壹贰 在等 叁，只有 拾 是落单的。点 拾，选中它，{op}。', '真牌局里，手机上也可以把牌往上划直接打出。'],
           scene: [{ melds: [{ cards: '柒柒柒', kind: 'peng', hu: 3 }] }, { fan: '三四五|六七八|九九玖|壹贰|拾', target: '拾' }],
           wrong: {},
           hint: '先点高亮的那张 拾。',
-          ok: '打出去了！之后轮到下一家翻牌。' },
+          ok: '打出去了！没人要它，就落进你的弃牌。' },
         { type: 'look', title: '和麻将比：牌和手牌', facts: ['mjsuits', 'deck80', 'mj13', 'deal'],
           text: ['字牌和常见麻将不一样的地方，先看这两点。'],
           scene: [{ compare: [
@@ -235,6 +244,7 @@
       if (k === 'deal1') return EN.MODES[a].deal + 1;
       if (k === 'hu') return winOf(a).hu;
       if (k === 'mh') return EN.HU[a.slice(0, -1)][a.slice(-1) === 'B' ? 1 : 0];
+      if (k === 'lesson') return LESSONS.findIndex((l) => l.id === a) + 1;
       if (k === 'op') return typeof U !== 'undefined' && U.phone ? '再按「打出」' : '再点一次这张牌';
       return m;
     });
