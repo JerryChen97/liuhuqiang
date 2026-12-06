@@ -10,6 +10,12 @@
 python3 -m http.server
 ```
 
+## 界面
+
+- 电脑和横屏：1280×800 的牌桌，按窗口等比缩放。
+- 手机竖屏：单独的布局。三家对手并排在上方，下半屏是自己的扇形手牌；点牌选中后按“打出”，或把牌往上划直接打出。
+- 手牌互相压叠，手机浏览器会把不够准的点击吸附到旁边的按钮上，所以手牌的点击按实际触点坐标判定，不用浏览器自带的 click。
+
 ## 结构
 
 - `engine.js`：规则引擎和电脑出牌逻辑，不依赖浏览器，可在 Node 里直接运行。
@@ -25,7 +31,17 @@ node test/hucheck.js
 node test/flow.js
 ```
 
-三个脚本都应报告 0 处异常；后两个发现问题时以非零状态退出。
+三个脚本都应报告 0 处异常，发现问题时以非零状态退出（`npm test` 一次跑完三个）。
+
+浏览器测试（`test/ui.js`）用 Playwright 在真实浏览器内核里打牌：五种竖屏手机尺寸各打两局（点牌加“打出”、上划各半），检查点到的牌和选中的牌一致、每张手牌都有可点区域、没有元素重叠或出界、按钮和文字不小于下限；再用键盘在电脑版牌桌上打两局，检查焦点不丢。截图写到 `test-output/`。
+
+```
+npm ci
+npx playwright install chromium webkit
+BROWSERS=chromium,webkit npm run test:ui
+```
+
+GitHub Actions（`.github/workflows/ci.yml`）在每个 PR 和 `main` 的每次推送上跑以上全部，并把截图作为附件上传。
 
 ## 已实现的规则
 

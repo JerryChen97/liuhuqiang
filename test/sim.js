@@ -31,4 +31,5 @@ const E = require('../engine.js');
     }
   }
   console.log({ rounds, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, bad, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
+  if (bad) process.exit(1);
 })();
