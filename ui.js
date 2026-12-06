@@ -47,22 +47,20 @@ function pill(i, style) {
   return '<div class="pill' + (on ? ' on' : '') + '" style="' + style + '"><div class="av">' + AVA[i] + '</div><div><b>' + NAMES[i] + '</b>' + dealerTag(i) +
     '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + (pl.mingpao ? '明跑 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
 }
-function stacksOf(hand) {
-  const gs = arrange(hand).groups.map((g) => g.slice().sort((a, b) => a - b));
-  const multi = gs.filter((g) => g.length > 1).sort((a, b) => a[0] - b[0]);
-  const singles = gs.filter((g) => g.length === 1).map((g) => g[0]).sort((a, b) => a - b);
-  for (let i = 0; i < singles.length; i += 3) multi.push(singles.slice(i, i + 3));
-  return multi;
-}
+// How far apart the cards of one stack are drawn and how far the whole stack starts higher: [step, lift] in stage px, from the number of cards n and
+// a = how many degrees the stack stands off the middle of the fan. On a phone the bottom bar hides the foot of a 4- or 5-card stack, so those are drawn
+// a little tighter and lifted, the more the further out they stand (the fan sits lower there, so they still clear the discards above it).
+// The numbers are set by the deep stack gate in test/ui.js; the desktop table keeps 42 and no lift.
+const stackGeo = (n, a) => (U.phone && n > 3 ? (n > 4 ? [36, 14 + a] : [36, 0.6 * a]) : [42, 0]);
 function fanHtml() {
   const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
   const canPick = U.pending && U.pending.type === 'discard';
   let h = '';
   st.forEach((g, gi) => {
-    const ang = ((gi - (n - 1) / 2) * step).toFixed(1);
+    const ang = ((gi - (n - 1) / 2) * step).toFixed(1), geo = stackGeo(g.length, Math.abs(ang));
     g.forEach((t, k) => {
       const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * 42 - (sel ? 28 : 0)) + 'px)' });
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
     });
   });
   return h;

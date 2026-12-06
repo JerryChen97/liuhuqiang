@@ -1,6 +1,7 @@
 // Browser tests: plays the game in real browser engines and checks the layout.
 // Usage: node test/ui.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui.js
+//        DEEP_ONLY=1 DEEP_HANDS=300 node test/ui.js     (only the deep stack gates, with more random hands than the default 60)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -12,6 +13,71 @@ const PHONES_3P = [[375, 620], [390, 700], [430, 932]];
 const ROUNDS = 2;
 const fails = [];
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
+
+// ---- deep stacks (4 and 5 cards). stacks.js lets a loose card join a stack, so a hand has stacks that reach down toward the bottom bar
+// (on a phone they are drawn a little tighter and lifted, more toward the ends of the fan: stackGeo in ui.js). Two checks, on every rule set and
+// phone size and on the desktop:
+//  - real random hands from a fixed seed (the dealer is written out here, so the hands never change): every enabled hand card keeps DEEP_MIN px²
+//    that a finger can hit and none is fully covered. Hands are deal and deal + 1 cards, the dealer's one more: 14/15 four players, 20/21 冷江.
+//    DEEP_FIVE of them are dealt on until they hold a 5-card stack, which random hands rarely do.
+//  - the STRESS table with a hand that has a 5-card stack in the middle of the fan (where it rises highest) and a 4-card stack beside it:
+//    nothing of the table may overlap it or reach below the top of the fan. Three players have 7 more cards, as in STRESS.
+const ENGINE_MODES = require('../engine.js').MODES, { stacksOf } = require('../stacks.js'), CARD_NAMES = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
+const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_FIVE = 10, DEEP_MIN = 600;   // 60 random hands, then 10 more with a 5-card stack (only about 1 hand in 20 has one)
+const DEEP_STRESS = { base: [0, 1, 2, 3, 4, 6, 7, 9, 12, 15, 17, 18, 18, 19], more: [0, 1, 4, 6, 9, 15, 19] };   // 二七十 三叁四五 八捌玖玖拾 一 陆 (+ 21 cards: 一一 二七十 二七十 三叁四五五 八捌玖拾 陆陆 玖拾)
+function dealHands(seed, sizes, count, withFive) {
+  const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const hands = [], five = [];
+  while (hands.length < count || five.length < withFive) {
+    const deck = []; for (let t = 0; t < 20; t++) for (let j = 0; j < 4; j++) deck.push(t);
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+    const hand = Array(20).fill(0); deck.slice(0, sizes[(hands.length + five.length) % sizes.length]).forEach((t) => hand[t]++);
+    if (hand.some((n) => n >= 4)) continue;                  // four of a card is melded before it reaches the hand: deal again
+    if (hands.length < count) hands.push(hand);
+    else if (stacksOf(hand).some((g) => g.length === 5)) five.push(hand);
+  }
+  return hands.concat(five);
+}
+// per hand: smallest hittable area of an enabled card (4 px grid, as VIS), cards with nothing to hit, and the stack sizes left to right
+const TAPS = (hands) => `(()=>{const out=[];for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();
+let min=1e9,hidden=0;for(const e of document.querySelectorAll('.fan button:not([disabled])')){const r=e.getBoundingClientRect();let n=0;for(let x=r.left+2;x<r.right;x+=4)for(let y=r.top+2;y<r.bottom;y+=4){if(y>innerHeight-1||x<0||x>innerWidth-1)continue;const h=document.elementFromPoint(x,y);if(h&&(h===e||e.contains(h)))n++}if(!n)hidden++;min=Math.min(min,n*16)}
+out.push({min,hidden,stacks:stacksOf(me.hand).map((g)=>g.length).join('')})}return out})()`;
+async function deepGate(browser, name, w, h, mode) {
+  const desk = w === 1280, three = mode.n === 3, sfx = mode.id === 'qidong' ? '' : '-' + mode.id;
+  const tag = name + ' ' + (desk ? 'desktop' : w + 'x' + h) + ' deep stacks' + (mode.id === 'qidong' ? '' : ' ' + mode.id);
+  const ctx = await browser.newContext(desk ? { viewport: { width: w, height: h } } : { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  if ((await pg.evaluate('U.phone')) === desk) fail(tag, desk ? 'phone layout active on a desktop window' : 'portrait layout not active');
+  await pg.evaluate(`setSeats(${mode.n});U.started=true;G=new Game(io,{mode:'${mode.id}',huDiscard:true,xingBonus:1})`);
+  const hands = dealHands(w * 197 + h * 11 + mode.n, [mode.deal, mode.deal + 1], DEEP_HANDS, DEEP_FIVE);
+  const res = await pg.evaluate(TAPS(hands));
+  const low = res.filter((r) => r.min < DEEP_MIN), hid = res.filter((r) => r.hidden), worst = res.reduce((a, b) => (b.min < a.min ? b : a));
+  const with4 = res.filter((r) => r.stacks.indexOf('4') >= 0).length, with5 = res.filter((r) => r.stacks.indexOf('5') >= 0).length;
+  const names = (r) => { const hand = hands[res.indexOf(r)], c = []; hand.forEach((n, t) => { for (let i = 0; i < n; i++) c.push(CARD_NAMES[t]); }); return c.join('') + ' (stacks ' + r.stacks.split('').join(' ') + ')'; };
+  if (low.length) fail(tag, low.length + ' of ' + res.length + ' hands leave a hand card under ' + DEEP_MIN + ' px² to hit; worst ' + worst.min + ' px²: ' + names(worst));
+  if (hid.length) fail(tag, hid.length + ' hand(s) have a card nothing of which can be hit, e.g. ' + names(hid[0]));
+  if (!with4 || !with5) fail(tag, 'the ' + res.length + ' hands have ' + with4 + ' 4-card and ' + with5 + ' 5-card stacks: the gate would not test deep stacks');
+  // the table around a 5-card stack in the middle of the fan
+  await pg.evaluate(STRESS);
+  await pg.evaluate(`(()=>{const me=G.players[0];me.hand=Array(20).fill(0);${JSON.stringify(DEEP_STRESS.base.concat(three ? DEEP_STRESS.more : []))}.forEach((t)=>me.hand[t]++);render()})()`);
+  const lens = await pg.evaluate('stacksOf(G.players[0].hand).map((g)=>g.length)');
+  if (lens.length % 2 === 0 || lens[(lens.length - 1) / 2] !== 5 || lens.indexOf(4) < 0) fail(tag, 'the STRESS hand should have a 5-card stack in the middle and a 4-card one; its stacks are ' + lens.join(' '));
+  const m = await pg.evaluate(desk ? MEASURE.replace("q('.mt')", "q('.row')") : MEASURE);
+  await pg.screenshot({ path: path.join(OUT, name + '-' + (desk ? 'desktop' : w + 'x' + h) + sfx + '-deep.png') });
+  const ov = desk ? m.overlaps.filter((x) => x.indexOf('below fan top') < 0) : m.overlaps;   // on the desktop table the player's melds and discards sit beside the fan
+  if (ov.length) fail(tag, 'with a 5-card stack in the middle of the fan, overlaps: ' + ov.join(', '));
+  if (m.off.length) fail(tag, 'with a 5-card stack in the middle of the fan, outside the stage: ' + m.off.join(', '));
+  console.log(tag, JSON.stringify({ hands: res.length, with4, with5, minTapArea: worst.min, below: low.length, hidden: hid.length, stressStacks: lens.join('') }));
+  await ctx.close();
+}
+async function deepGates(browser, name) {
+  for (const mode of Object.values(ENGINE_MODES)) {
+    for (const [w, h] of mode.n === 3 ? PHONES_3P : PHONES) await deepGate(browser, name, w, h, mode);
+    await deepGate(browser, name, 1280, 800, mode);
+  }
+}
 
 // For every enabled hand card: how much of it can actually be hit, plus one safely tappable point on PICK
 // (or on a card from the middle of the hand).
@@ -245,6 +311,10 @@ async function melds(browser, w, h, isPhone) {
 
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
+  if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await deepGates(browser, name); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ndeep stack gates passed'); process.exit(fails.length ? 1 : 0);
+  }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
     for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
@@ -252,6 +322,7 @@ async function melds(browser, w, h, isPhone) {
     for (const [w, h] of PHONES_3P) await dealer(browser, 'lengjiang', w, h, true);
     await dealer(browser, 'lengjiang', 1280, 800, false);
     for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
+    await deepGates(browser, name);
     await desktop(browser, name, 'qidong');
     await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false);
     for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, 'lengjiang');
