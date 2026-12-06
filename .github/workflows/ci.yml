@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+# Nothing in these jobs writes to the repository or the pull request.
+permissions:
+  contents: read
 jobs:
   # The rules engine checks (no browser) and each browser's checks run as separate jobs, side by side.
   # One job running everything took 17 to 20 minutes against a 20 minute limit, and hit the limit on a slow runner.
@@ -11,8 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -27,8 +30,8 @@ jobs:
       matrix:
         browser: [chromium, webkit]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -38,7 +41,7 @@ jobs:
         run: npm run test:ui
         env:
           BROWSERS: ${{ matrix.browser }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: screenshots-${{ matrix.browser }}
