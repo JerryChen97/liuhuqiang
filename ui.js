@@ -253,7 +253,7 @@ function render() {
 }
 function draw() {
   const st = document.getElementById('stage');
-  if (!U.started) { st.innerHTML = startHtml(); return; }
+  if (!U.started) { st.innerHTML = startHtml(); if (window.TUT) TUT.decorate(st); return; }
   const P = G.players, N = G.n, me = P[0], p = U.pending, t = p ? p.type : '';
   const hu = shownHu(me), pct = Math.min(100, hu / (2 * G.minHu) * 100); // the marker at 50% is the 起胡 line
   let cur = '';
