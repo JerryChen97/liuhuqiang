@@ -212,7 +212,7 @@ class Game {
   // Cards of which p holds all four copies are left out. The rule-set fields (minHu, huDiscard, deal) are used when
   // the game has them, so the hint follows the rule set in play.
   ting(p, drop) {
-    const pl = this.players[p], minHu = this.minHu == null ? MIN_HU : this.minHu;
+    const pl = this.players[p], minHu = this.minHu;
     const srcs = this.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'], out = [];
     if (drop != null) pl.hand[drop]--;
     if (total(pl) === target(pl, this.deal) && !pl.dead) {
