@@ -66,11 +66,11 @@ function groupsHtml(groups, mark) {
 function resultHtml() {
   const r = U.result; if (!r) return '';
   let body;
-  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px \'Noto Serif SC\',serif">黄牌</h2><p class="mut" style="margin:0 0 24px">牌墩摸完没有人胡，庄家不变。</p>';
+  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif">黄牌</h2><p class="mut" style="margin:0 0 24px">牌墩摸完没有人胡，庄家不变。</p>';
   else {
     const w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付三份' : (r.from === w ? '自己翻出' : NAMES[r.from] + ' 翻出') + '，三家各付一份';
-    body = '<div style="display:flex;align-items:baseline;gap:18px;margin-bottom:20px"><h2 style="margin:0;font:900 56px \'Noto Serif SC\',serif;color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2><span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
-      '<div style="display:flex;gap:40px;align-items:flex-start"><div><div class="row" style="position:static;gap:18px">' + groupsHtml(r.h.groups, r.h.card) + '</div>' +
+    body = '<div style="display:flex;align-items:baseline;gap:18px;margin-bottom:20px"><h2 style="margin:0;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2><span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
+      '<div class="res" style="display:flex;gap:40px;align-items:flex-start"><div><div class="row" style="position:static;gap:18px">' + groupsHtml(r.h.groups, r.h.card) + '</div>' +
       '<div style="margin-top:18px;font-size:15px">合计 <b class="gold" style="font-size:26px">' + r.h.hu + '</b> 胡息　翻醒 <b>' + cname(r.xing.card) + '</b> <span class="gold">' + r.xing.count + ' 醒</span>　' + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + (3 * r.unit) + '</b> 分（' + r.unit + ' × 3）' : '每家付 <b class="gold">' + r.unit + '</b> 分') + '</div></div>' +
       '<table style="border-collapse:collapse;min-width:260px"><thead><tr><th>玩家</th><th>本局</th><th>累计</th></tr></thead><tbody>' +
       [0, 1, 2, 3].map((i) => '<tr><td>' + NAMES[i] + (i === w ? ' <span class="zh">下局庄</span>' : '') + '</td><td' + (r.pays[i] > 0 ? ' class="gold"' : '') + '>' + (r.pays[i] > 0 ? '+' : '') + r.pays[i] + '</td><td>' + G.players[i].score + '</td></tr>').join('') + '</tbody></table></div>';
@@ -78,7 +78,7 @@ function resultHtml() {
   return '<div class="ov"><div class="panel">' + body + '<div style="margin-top:28px;text-align:right"><button class="big" data-act="next">下一局</button></div></div></div>';
 }
 function startHtml() {
-  return '<div class="ov"><div class="panel" style="max-width:640px"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',serif;letter-spacing:6px">祁东六胡抢</h1><p class="mut" style="margin:0 0 18px">四人字牌 · 你对三个电脑</p>' +
+  return '<div class="ov"><div class="panel" style="max-width:640px"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">祁东六胡抢</h1><p class="mut" style="margin:0 0 18px">四人字牌 · 你对三个电脑 · v0.1</p>' +
     '<ul style="margin:0 0 22px;padding-left:20px;line-height:1.9;font-size:15px"><li>每人 14 张，庄家 15 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">6</b> 且全部成牌就能胡，别人打出的牌也能胡（放炮）。</li><li>偎、提、跑自动进行；吃、碰、胡由你决定。</li><li>打牌：点一张牌选中，再点一次打出。</li><li>算分：几胡几分，胡后翻醒，每醒加 1 分（暂定）。</li></ul>' +
     '<button class="big" data-act="start">开始</button></div></div>';
 }
@@ -87,6 +87,51 @@ function chooserHtml() {
   return '<div class="ov" style="background:rgba(10,20,17,.75)"><div class="panel"><div style="font-size:15px;margin-bottom:14px">选一种吃法（手里还有同一张时要一起比牌）</div><div style="display:flex;gap:16px;flex-wrap:wrap">' +
     p.plans.map((pl, i) => '<button class="plan" data-plan="' + i + '">' + pl.map((g) => '<div class="md">' + g.map((t) => S(t)).join('') + '</div>').join('') + '</button>').join('') +
     '</div><div style="margin-top:18px;display:flex;justify-content:flex-end;gap:14px;align-items:center"><button class="chip" data-act="back" style="border:0;cursor:pointer;height:44px;padding:0 18px;font-size:14px">返回</button><button class="seal" data-act="pass">过</button></div></div></div>';
+}
+// ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
+function T(t, cls, style) {
+  const back = t == null || t < 0;
+  return '<div class="t' + (back ? ' bk' : red(t) ? ' r' : '') + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') + '>' + (back ? '' : cname(t)) + '</div>';
+}
+function meldT(m, mine, dir) {
+  let show = m.cards;
+  if (!mine && m.kind === 'wei') show = [-1, -1, m.t];
+  if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
+  return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu : '') + '</span></div>';
+}
+function discT(i, W, right, rows) {
+  const d = G.players[i].discards, per = Math.max(Math.floor(W / 26), Math.ceil(d.length / rows));
+  const step = Math.min(26, (W - 26) / (per - 1)), ml = (step - 26).toFixed(1);
+  let h = '';
+  for (let r = 0; r < rows; r++) {
+    const row = d.slice(r * per, (r + 1) * per);
+    h += '<div class="ds2"' + (right ? ' style="justify-content:flex-end"' : '') + '>' + row.map((t, k) => T(t, U.lastDrop && U.lastDrop.p === i && r * per + k === d.length - 1 ? 'new' : '', k ? 'margin-left:' + ml + 'px' : '')).join('') + '</div>';
+  }
+  return '<div style="width:' + W + 'px" role="group" aria-label="' + NAMES[i] + '的弃牌，共 ' + d.length + ' 张">' + h + '</div>';
+}
+// Three opponents sit side by side across the top (上家, 对家, 下家); the lower half is the player's own hand.
+function phoneHtml(P, me, t, hu, pct, hint) {
+  const H = U.H, maxRows = Math.max(1, P[1].melds.length, P[2].melds.length, P[3].melds.length), dRows = maxRows >= 5 ? 1 : 2;
+  const cTop = 40 + 50 + maxRows * 32 + 6 + dRows * 34 + 6;
+  const opp = (i, left) => '<div style="position:absolute;left:' + left + 'px;top:40px;width:152px">' + pill(i, 'position:static;margin-bottom:6px') +
+    '<div style="display:flex;flex-direction:column;gap:2px;align-items:flex-start;height:' + (maxRows * 32) + 'px">' + P[i].melds.map((m) => meldT(m, false, 'hz')).join('') + '</div>' +
+    '<div style="margin-top:6px">' + discT(i, 152, false, dRows) + '</div></div>';
+  const acts = t === 'discard'
+    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
+    : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">祁东六胡抢</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:34px">' + (U.fast ? '快' : '正常') + '</button></div>' +
+    opp(3, 6) + opp(2, 164) + opp(1, 322) +
+    '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>' +
+    (G.cur ? S(G.cur.c, { two: true, cls: 'hl', style: 'left:206px;top:' + (cTop + 3) + 'px;width:52px;height:118px;font-size:34px;padding:6px 0;transform:rotate(-4deg)' }) : '') +
+    '<div style="position:absolute;left:280px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:6px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
+    '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
+    '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' +
+    '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
+    '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> <span class="mut">/ 起胡 6</span></div>' +
+    '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 6" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
+    '<div class="mut">' + (me.score > 0 ? '+' : '') + me.score + ' 分' + (G.dealer === 0 ? ' · 庄' : '') + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + '</div></div>' +
+    '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
 // Rebuilds the stage, then puts keyboard focus back on the same control. If that control is gone or
 // disabled, focus goes to the main available action; if nothing is available yet (the computers are
@@ -116,10 +161,11 @@ function draw() {
   if (t === 'hu') hint = '可以胡，<b class="gold">' + p.h.hu + ' 胡息</b>';
   else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
-  else if (t === 'discard') hint = U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
+  else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
+  if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
-    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',serif;letter-spacing:2px">祁东六胡抢</h1><span class="chip">第 ' + G.round + ' 局</span><span class="chip">6 胡起胡</span><span class="chip">可放炮</span><span class="chip">翻醒</span><div style="flex-grow:1"></div><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:32px">' + (U.fast ? '速度：快' : '速度：正常') + '</button></div>' +
+    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">祁东六胡抢</h1><span class="chip">第 ' + G.round + ' 局</span><span class="chip">6 胡起胡</span><span class="chip">可放炮</span><span class="chip">翻醒</span><div style="flex-grow:1"></div><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:32px">' + (U.fast ? '速度：快' : '速度：正常') + '</button></div>' +
     // top
     '<div class="of" style="left:560px;top:30px;transform:rotate(180deg)">' + backs(handSize(P[2])) + '</div>' + pill(2, 'left:730px;top:56px') +
     '<div class="row" style="right:660px;top:122px;flex-direction:row-reverse">' + P[2].melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;left:640px;top:122px">' + discHtml(2) + '</div>' +
@@ -168,24 +214,62 @@ async function loop() {
   for (;;) { U.result = await G.playRound(); render(); await new Promise((r) => { U.next = r; }); U.result = null; }
 }
 document.addEventListener('click', (e) => {
+  if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
   const act = b.dataset.act, p = U.pending;
   if (act === 'start') { U.started = true; G = new Game(io, { xingBonus: 1 }); loop(); return; }
   if (act === 'next') { if (U.next) U.next(); return; }
   if (act === 'fast') { U.fast = !U.fast; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
+  if (act === 'play') { if (p && p.type === 'discard' && U.sel) p.resolve(U.sel.t); return; }
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
-  if (b.dataset.t != null && p && p.type === 'discard') {
-    const t = +b.dataset.t, g = +b.dataset.g, k = +b.dataset.k;
-    if (p.opts.indexOf(t) < 0) return;
-    if (U.sel && U.sel.g === g && U.sel.k === k) p.resolve(t); else { U.sel = { g, k, t }; render(); }
-    return;
-  }
+  if (b.dataset.t != null && p && p.type === 'discard') { pickCard(b); return; }
   if (!p) return;
   if (act === 'hu' && p.type === 'hu') p.resolve(true);
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
   else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
-function fit() { const k = Math.min(innerWidth / 1280, innerHeight / 800), w = document.getElementById('wrap'); w.style.transform = 'translate(' + (-640 * k) + 'px,' + (-400 * k) + 'px) scale(' + k + ')'; }
-addEventListener('resize', fit); fit(); render();
+// Desktop and landscape: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen.
+// Selecting a hand card. On a phone the card is then played with the 打出 button or by swiping it up;
+// with a mouse or keyboard a second click on the same card plays it.
+function pickCard(b) {
+  const p = U.pending, t = +b.dataset.t, g = +b.dataset.g, k = +b.dataset.k;
+  if (!p || p.type !== 'discard' || p.opts.indexOf(t) < 0) return;
+  if (!U.phone && U.sel && U.sel.g === g && U.sel.k === k) p.resolve(t); else { U.sel = { g, k, t }; render(); }
+}
+// Hand cards overlap, and phone browsers retarget an imprecise tap to a nearby button, which picks the
+// wrong card. So pointer events on the fan are resolved by the exact touch point, and the browser's own
+// click on the fan is ignored. Dragging a card upwards plays it straight away.
+let drag = null, swallowUntil = 0;
+const cardAt = (x, y) => { const h = document.elementFromPoint(x, y); return h && h.closest ? h.closest('.fan button:not(:disabled)') : null; };
+document.addEventListener('pointerdown', (e) => {
+  const b = U.pending && U.pending.type === 'discard' ? cardAt(e.clientX, e.clientY) : null;
+  drag = b ? { el: b, t: +b.dataset.t, y: e.clientY, base: b.style.transform, dy: 0 } : null;
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  drag.dy = Math.min(0, e.clientY - drag.y);
+  if (drag.dy < -6) { drag.el.style.transition = 'none'; drag.el.style.transform = drag.base + ' translateY(' + (drag.dy / U.k) + 'px)'; }
+});
+const endDrag = (e) => {
+  if (!drag) return;
+  const d = drag, p = U.pending; drag = null; swallowUntil = Date.now() + 500;
+  if (e.type !== 'pointerup' || !p || p.type !== 'discard') { d.el.style.transform = d.base; return; }
+  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) p.resolve(d.t); }
+  else if (d.dy < -6) d.el.style.transform = d.base;
+  else pickCard(d.el);
+};
+document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
+function fit() {
+  const iw = innerWidth, ih = innerHeight, phone = iw < ih && iw < 720;
+  const W = phone ? 480 : 1280, H = phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
+  const k = Math.min(iw / W, ih / H), w = document.getElementById('wrap'), st = document.getElementById('stage');
+  w.style.width = st.style.width = W + 'px'; w.style.height = st.style.height = H + 'px';
+  w.style.transform = 'translate(' + (-W / 2 * k) + 'px,' + (-H / 2 * k) + 'px) scale(' + k + ')';
+  const changed = U.phone !== phone || U.H !== H;
+  U.k = k; U.phone = phone; U.H = H; st.className = phone ? 'ph' : '';
+  if (changed && U.fitted) render();
+  U.fitted = true;
+}
+addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit); fit(); render();
