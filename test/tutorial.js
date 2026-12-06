@@ -29,6 +29,14 @@ const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join(''
 // 写死的预期 ------------------------------------------------------------------------------------
 const MODES_WANT = { qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true }, lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false } };
 const HU_WANT = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
+// 第 4 课（简报里的调研表，没有逐页核对）：表和免责小字在测试里写死一份；课里的表和小字必须和它一样
+const NET_NOTE_WANT = '据网上几个平台和文章的规则页整理，没有和当地的打法核对；同一个玩法各家写的也常对不上。';
+const RESEARCH_HEAD_WANT = ['玩法', '人数·张数', '起胡线', '能不能胡别人打出的牌'];
+const RESEARCH_WANT = [
+  ['祁东 / 衡阳六胡抢', '4 人·14 张', '6 胡', '能'], ['衡阳十胡卡', '3 人·20 张', '10 胡', '能'], ['郴州字牌', '3 人·20 张', '9 胡（另有页面写 6 胡）', '能'],
+  ['邵阳字牌', '3 人·20 张', '10 胡', '不能'], ['常德跑胡子、怀化红拐弯', '3 人·20 张', '15 胡', '不能'], ['长沙跑胡子', '3 人·20 张', '15 胡', '不能'],
+  ['永州扯胡子', '3 人·20 张，另加 2 张王牌', '15 胡', '不能（手里有王只能自摸）'], ['娄底放炮罚', '3 人·20 张', '15 胡', '能，而且必须胡'], ['湘乡告胡子', '3 人·20 张', '15 胡', '能，而且必须胡']
+];
 // 牌例：手里 14 张 + 最后一张，用 flip（别人翻出的牌）时的胡息和分组（kind:牌:胡息，按字符串排序）
 const WINS_WANT = {
   A: { hu: 6, groups: ['jiao:九九玖:0', 'seq:一二三:3', 'seq:三四五:0', 'seq:二七十:3', 'seq:六七八:0'] },
@@ -338,6 +346,8 @@ Object.assign(CHECKS, {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);
     eq('lesson ' + l.id + ' ends with a recap', l.steps[l.steps.length - 1].type, 'recap');
+    // 用到调研档（网上规则页，没有核对）的课：每一页页首、小结页尾都有那行小字（页面怎么摆在 test/ui-tutorial.js 里查），课里存的就是简报里那句
+    if (l.steps.some((st) => (st.facts || []).some((f) => TU.FACTS[f] && TU.FACTS[f].research)) && l.note !== NET_NOTE_WANT) fail('lesson ' + l.id, 'it uses research-tier rules, so it must carry the small disclaimer line (lesson.note = ' + NET_NOTE_WANT + '), got ' + JSON.stringify(l.note));
     l.steps.forEach((s, si) => {
       const where = l.id + '#' + (si + 1);
       if (TYPES.indexOf(s.type) < 0) fail(where, 'type ' + s.type);
@@ -345,12 +355,13 @@ Object.assign(CHECKS, {
       if (!Array.isArray(s.text) || !s.text.length || s.text.some((p) => typeof p !== 'string' || !p)) fail(where, 'text');
       if (!Array.isArray(s.facts)) fail(where, 'facts must be an array (use [] when no rule is stated)');
       (s.facts || []).forEach((f) => { if (!TU.FACTS[f]) fail(where, 'unknown fact ' + f); used[f] = (used[f] || []).concat([l.id + '#' + (si + 1)]); });
+      (s.facts || []).forEach((f) => { if (TU.FACTS[f] && TU.FACTS[f].research && l.id !== 'elsewhere') fail(where, 'the research-tier fact ' + f + ' (rule pages found on the web, not checked) may only be used in the lesson "elsewhere"'); });
       // 一步里所有会显示的文字：说明卡、对比卡、点错的提示、答对的话
       const cmp = [].concat(...(s.scene || []).filter((x) => x.compare).map((x) => [].concat(...x.compare.map((r) => [r.h, r.mj, r.zp]))));
       const raw = s.text.join(''), rawAll = s.text.concat(cmp, s.ok || [], s.hint || [], Object.values(s.wrong || {})).join(''), shown = TU.fmt(raw);
       if (/[<>]/.test(rawAll)) fail(where, 'markup in text');
       if (/\{|\}/.test(TU.fmt(rawAll))) fail(where, 'unresolved {…} in ' + TU.fmt(rawAll));
-      const okNums = new Set([].concat(...(s.facts || []).map((f) => FACT_NUMS[f] || [])));
+      const okNums = new Set([].concat(...(s.facts || []).map((f) => FACT_NUMS[f] || (TU.FACTS[f] && TU.FACTS[f].research ? TU.FACTS[f].text.match(/\d+/g) || [] : []))));   // 调研档的断言自己写着数字
       for (const d of rawAll.replace(/\{[^}]*\}/g, '').match(/\d+/g) || []) if (!okNums.has(d)) fail(where, 'raw number ' + d + ' in text, and none of the rules this step uses (' + (s.facts || []).join(',') + ') lists it: use a {…} token, or wire the right rule into facts');
       if (shown.length > 150) fail(where, 'text too long for the phone card: ' + shown.length);
       // 文字和场景要一致：说“全部成了门子”，场景里每一组都得是完整门子；说“N 个门子”，场景里完整的门子正好 N 个
@@ -385,6 +396,7 @@ Object.assign(CHECKS, {
     if (!f.text) fail('fact ' + id, 'no text');
     if (!(f.readme || f.engine || f.ledger || f.ui || f.common || f.research)) fail('fact ' + id, 'no source');
     [].concat(f.ledger || []).forEach((rl) => { if (!LEDGER_STATUS[rl]) fail('fact ' + id, 'unknown ledger id ' + rl); });
+    if (f.research && !/^调研 §三/.test(f.research)) fail('fact ' + id, 'a research-tier source must start with 调研 §三 and say which row or item: ' + f.research);
     if (f.readme && README.indexOf(f.readme) < 0) fail('fact ' + id, 'README no longer contains: ' + f.readme);
     [].concat(f.engine || []).forEach((nm2) => { if (!CHECKS[nm2]) fail('fact ' + id, 'no engine check named ' + nm2); });
     if (!used[id]) fail('fact ' + id, 'not used by any step');
@@ -517,7 +529,7 @@ Object.assign(CHECKS, {
   // 8. 第二层第 2、3 课（祁东、冷江）：数字和开关跟着 MODES；暂定的话、每醒几分、娄底放炮罚的位置 ------------------------
   { const lesson = (id) => TU.LESSONS2.find((l) => l.id === id), text = (l) => l.steps.map((s) => s.text.map((p) => TU.fmt(p)).join('')).join('\n');
     const digits = (t) => [...new Set(t.match(/\d+/g) || [])].sort();
-    eq('layer 2 lessons, in order', TU.LESSONS2.map((l) => l.id).slice(0, 3), ['modes', 'qidong', 'lengjiang']);
+    eq('layer 2 lessons, in order', TU.LESSONS2.map((l) => l.id), ['modes', 'qidong', 'lengjiang', 'elsewhere']);
     // 课文里出现的数字，正好是这个玩法的人数、每人张数、庄家张数、起胡线（写死的预期；课文里手写的数字另由“raw number”检查拦住）
     eq('lesson modes: the only number in the text is how many rule sets there are', digits(text(lesson('modes'))), [String(Object.keys(MODES_WANT).length)]);
     eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6', digits(text(lesson('qidong'))), ['14', '15', '4', '6']);
@@ -544,6 +556,38 @@ Object.assign(CHECKS, {
     withMode(() => { E.MODES.qidong.minHu = 7; E.MODES.qidong.deal = 13; }, () => { E.MODES.qidong.minHu = 6; E.MODES.qidong.deal = 14; }, () => {
       eq('lesson qidong follows MODES.qidong.minHu = 7 and deal = 13', digits(text(lesson('qidong'))), ['13', '14', '4', '7']); });   // 14 = 庄家（deal + 1）
     eq('MODES restored: lesson qidong is what it was', digits(text(lesson('qidong'))), ['14', '15', '4', '6']); }
+  // 9. 第二层第 4 课（别的地方常见的差别）：表是简报里的表；只写“规则页写的是……”；没有倍数；王牌、累计到 100 只写“别的地方有” ------
+  { const l = TU.LESSONS2.find((x) => x.id === 'elsewhere'), text = (st) => st.text.map((p) => TU.fmt(p)), all = [].concat(...l.steps.map(text));
+    eq('lesson elsewhere: the small line is the one from the brief', l.note, NET_NOTE_WANT); eq('DISC_NET is that line', TU.DISC_NET, NET_NOTE_WANT);
+    eq('lesson elsewhere: the table header', TU.RESEARCH_HEAD, RESEARCH_HEAD_WANT);
+    eq('lesson elsewhere: the table is the brief\'s table (9 rows, the cells word for word)', TU.RESEARCH.map((r) => r.cells), RESEARCH_WANT);
+    eq('lesson elsewhere: the rows have different ids', new Set(TU.RESEARCH.map((r) => r.id)).size, TU.RESEARCH.length);
+    // 表放在哪几页：每一行出现一次，按原来的顺序，一页不超过三行（手机上放得下；放得下不放得下，test/ui-tutorial.js 在 360×640 和 375×620 上量）
+    const pages = [].concat(...l.steps.map((st) => (st.scene || []).filter((x) => x.table).map((x) => x.table)));
+    eq('lesson elsewhere: every row of the table is shown once, in order', [].concat(...pages), TU.RESEARCH.map((r) => r.id));
+    if (pages.some((pg) => pg.length > 3)) fail('lesson elsewhere', 'a table page with more than 3 rows will not fit a phone: ' + JSON.stringify(pages));
+    // 每一页表对应的断言：这一页的每一行都有一条 research 断言，文字里含着这一行的全部格子
+    l.steps.forEach((st) => (st.scene || []).filter((x) => x.table).forEach((x) => x.table.forEach((id) => {
+      const row = TU.RESEARCH.find((r) => r.id === id), f = TU.FACTS['r_' + id];
+      if (!row || !f) return fail('lesson elsewhere', 'no table row or no fact for ' + id);
+      if ((st.facts || []).indexOf('r_' + id) < 0) fail('lesson elsewhere', 'the page that shows ' + row.cells[0] + ' does not list its fact r_' + id);
+      row.cells.forEach((c) => { if (f.text.indexOf(c) < 0) fail('fact r_' + id, 'its text does not carry the cell ' + c); }); })));
+    // 这一课所有会显示的文字：数字、倍数、“就是这样打”、地名
+    eq('lesson elsewhere: the numbers in the text (the table is not text)', [...new Set(all.join('').match(/\d+/g) || [])].sort(), ['100', '14', '6', '9']);
+    all.forEach((p) => {
+      if (/倍|番|×/.test(p)) fail('lesson elsewhere', 'no multipliers in this lesson: ' + p);
+      if (/就是这样打|都是这样打|就是这么打|都这么打|都这样打|当地就是|就按这个打/.test(p)) fail('lesson elsewhere', 'a statement that a place plays this way (only "规则页写的是……" is allowed): ' + p);
+      if (/祁东|衡阳|郴州|邵阳|常德|怀化|长沙|永州|娄底|湘乡/.test(p) && !/写/.test(p)) fail('lesson elsewhere', 'a paragraph names a place without saying that it is what the rule pages write: ' + p);
+      if (/王牌|累计/.test(p) && !/别的地方/.test(p)) fail('lesson elsewhere', '王牌 and 累计到 100 may only be written as "别的地方有这样的规则": ' + p); });
+    // 这个游戏没有的东西不能写成有：王牌、累计到 100、折囤只在这一课、而且只作“别的地方有”
+    for (const o of TU.LESSONS2.filter((x) => x.id !== 'elsewhere')) o.steps.forEach((st) => text(st).forEach((p) => { if (/王牌|累计|折囤/.test(p)) fail('lesson ' + o.id, 'a rule this game does not have is written about outside the lesson "elsewhere": ' + p); }));
+    // 研究档的断言自己的数字
+    eq('fact net_conflict: its numbers', [...new Set(TU.FACTS.net_conflict.text.match(/\d+/g))].sort(), ['14', '6', '9']);
+    eq('fact net_extra: its numbers', TU.FACTS.net_extra.text.match(/\d+/g), ['100']);
+    // 这个游戏现在的做法（几胡几分、没有名堂）出自 README：用到它们的页要列出 score 和 no_mt
+    const gamePages = l.steps.filter((st) => /几胡几分|没有名堂/.test(text(st).join('')));
+    if (!gamePages.length) fail('lesson elsewhere', 'the lesson should say what this game does (几胡几分, 没有名堂)');
+    gamePages.forEach((st) => { if ((st.facts || []).indexOf('score') < 0 || (st.facts || []).indexOf('no_mt') < 0) fail('lesson elsewhere', 'a page that says what this game does must list score and no_mt: ' + st.title); }); }
   if (printTable) {
     console.log('| 断言 | 出处 | 用在 |\n|---|---|---|');
     for (const id of Object.keys(TU.FACTS)) {
@@ -553,6 +597,7 @@ Object.assign(CHECKS, {
       if (f.ledger) src.push('台账 ' + f.ledger);
       if (f.ui) src.push('界面：' + f.ui);
       if (f.common) src.push('常识（常见麻将，不是本游戏的规则）');
+      if (f.research) src.push('网上规则页的整理，没有核对（' + f.research + '）');
       console.log('| ' + f.text + ' | ' + src.join('；') + ' | ' + (used[id] || []).join('，') + ' |');
     }
     return;

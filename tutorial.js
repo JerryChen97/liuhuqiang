@@ -172,6 +172,20 @@
   ];
   const DISC_STD = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';      // 台账里不是“已裁定”的规则（RL-14、15、17、21、22 等）讲到的课，小结最后一段用它
   const DISC_LJ = '这个玩法的规则按网上公布的娄底放炮罚暂定，还没和冷江的实际打法核对。';      // 第 3 课（冷江）的第一段
+  const DISC_NET = '据网上几个平台和文章的规则页整理，没有和当地的打法核对；同一个玩法各家写的也常对不上。';      // 第 4 课：每一页的页首，小结的页尾
+  // 第 4 课的对照表：简报摘自调研文档（§三对照表），没有逐页核对，只用这四列。一行一个玩法：cells = [玩法, 人数·张数, 起胡线, 能不能胡别人打出的牌]
+  const RESEARCH_HEAD = ['玩法', '人数·张数', '起胡线', '能不能胡别人打出的牌'];
+  const RESEARCH = [
+    { id: 'qh6', cells: ['祁东 / 衡阳六胡抢', '4 人·14 张', '6 胡', '能'] },
+    { id: 'hy10', cells: ['衡阳十胡卡', '3 人·20 张', '10 胡', '能'] },
+    { id: 'cz', cells: ['郴州字牌', '3 人·20 张', '9 胡（另有页面写 6 胡）', '能'] },
+    { id: 'sy', cells: ['邵阳字牌', '3 人·20 张', '10 胡', '不能'] },
+    { id: 'cdhh', cells: ['常德跑胡子、怀化红拐弯', '3 人·20 张', '15 胡', '不能'] },
+    { id: 'cs', cells: ['长沙跑胡子', '3 人·20 张', '15 胡', '不能'] },
+    { id: 'yz', cells: ['永州扯胡子', '3 人·20 张，另加 2 张王牌', '15 胡', '不能（手里有王只能自摸）'] },
+    { id: 'ld', cells: ['娄底放炮罚', '3 人·20 张', '15 胡', '能，而且必须胡'] },
+    { id: 'xx', cells: ['湘乡告胡子', '3 人·20 张', '15 胡', '能，而且必须胡'] }
+  ];
   const LESSONS2 = [
     {
       id: 'modes', layer: 2, title: '玩法对照', blurb: '这个游戏里的几种玩法，各有什么不同',
@@ -221,6 +235,27 @@
         { type: 'recap', title: '这一课学了什么', facts: ['lj_shape', 'lj_rest', 'shared'],
           text: ['{name:lengjiang}（暂定）：{n:lengjiang} 人，每人 {deal:lengjiang} 张，庄家多一张，{minHu:lengjiang} 胡起胡。', '别人打出的牌{fang:lengjiang}胡；胡牌之后{xing:lengjiang}翻醒；{mingPao:lengjiang}打明跑；算分按几胡几分算。', '其余和{name:qidong}一样。', DISC_STD] }
       ]
+    },
+    {
+      // 第 4 课：别的地方的规则页写了什么。整课只写“规则页写的是……”，不写“某地就是这样打”；note 是页首（每一页）和小结页尾的那行小字
+      id: 'elsewhere', layer: 2, title: '别的地方常见的差别', blurb: '规则页上写的差别，没有核对', note: DISC_NET,
+      steps: [
+        { type: 'say', title: '各地的差别集中在五处', facts: ['net_five'],
+          text: ['各地的差别集中在五处：几个人几张牌、起胡线、能不能胡别人打出的牌、怎么算分、名堂（红胡、黑胡一类的加分牌型）。', '接下来三页是网上规则页写的，前三处列成了表。'] },
+        { type: 'look', title: '规则页写的（一）', facts: ['r_qh6', 'r_hy10', 'r_cz'],
+          text: ['一行一个玩法，是规则页上写的。'],
+          scene: [{ table: ['qh6', 'hy10', 'cz'] }] },
+        { type: 'look', title: '规则页写的（二）', facts: ['r_sy', 'r_cdhh', 'r_cs'],
+          text: ['接着三行，也是规则页上写的。看最后一列，和上一页比比。'],
+          scene: [{ table: ['sy', 'cdhh', 'cs'] }] },
+        { type: 'look', title: '规则页写的（三）', facts: ['r_yz', 'r_ld', 'r_xx', 'net_extra'],
+          text: ['最后三行。表外，规则页还写了两样：永州扯胡子加了王牌；娄底放炮罚、湘乡告胡子的胡息要累计到 100 才结算。别的地方有这样的规则，这里不展开。'],
+          scene: [{ table: ['yz', 'ld', 'xx'] }] },
+        { type: 'say', title: '算分、名堂和对不上的地方', facts: ['score', 'no_mt', 'net_conflict'],
+          text: ['算分和名堂，各地的差别最大，这里不列。', '这个游戏现在按几胡几分算，没有名堂。', '同一个玩法，各家规则页写的也常对不上。例如六胡抢的桌型：一个平台写四人每人 14 张，另一个平台写二到三人；郴州字牌的起胡线：一个页面写 9 胡，另一个页面写 6 胡。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['net_five', 'net_conflict', 'score', 'no_mt'],
+          text: ['各地的差别集中在五处：几个人几张牌、起胡线、能不能胡别人打出的牌、怎么算分、名堂。', '表里是网上规则页写的，同一个玩法各家写的也常对不上，没有和当地的打法核对。', '这个游戏现在按几胡几分算，没有名堂。', DISC_STD] }
+      ]
     }
   ];
   Object.assign(FACTS, {
@@ -234,6 +269,15 @@
     lj_shape: { text: '冷江字牌：3 人，闲家 20 张、庄家 21 张，15 胡息起胡（取自娄底放炮罚的公开规则，没有和冷江的实际打法核对）', readme: '3 人，闲家 20 张、庄家 21 张，15 胡息起胡', engine: 'modeshape', ledger: 'RL-21' },
     lj_rest: { text: '冷江字牌的其余（暂定，照娄底放炮罚的公开规则）：别人打出的牌能胡（放炮开关能关）、不翻醒、不打明跑、几胡几分', readme: '计分：暂定几胡几分，不翻醒，不打明跑', engine: ['fangpao', 'xing', 'mingpao', 'score'], ledger: 'RL-22' },
     shared: { text: '门子、胡息表、吃碰偎提跑的用法：冷江字牌和祁东六胡抢用同一套（README“共同的规则”）', readme: '偎、提、跑为强制动作；吃、碰、胡可选；吃牌时手里还有同一张必须比牌', engine: 'sharedrules', ledger: 'RL-04' }
+  });
+
+  // 第 4 课的断言：research 档（网上规则页的整理，没有核对）只许在这一课用；对照表每一行一条，文字由表里的格子拼出来
+  RESEARCH.forEach((r) => { FACTS['r_' + r.id] = { text: '规则页写的：' + r.cells[0] + '，' + r.cells.slice(1).join('，'), research: '调研 §三对照表：' + r.cells[0] }; });
+  Object.assign(FACTS, {
+    net_five: { text: '各地的差别集中在五处：几个人几张牌、起胡线、能不能胡别人打出的牌、怎么算分、名堂（红胡、黑胡一类的加分牌型）', research: '调研 §三：各地差别集中的五处（简报摘要）' },
+    net_extra: { text: '规则页写的：永州扯胡子加了王牌；娄底放炮罚、湘乡告胡子的胡息累计到 100 才结算（课里只写“别的地方有这样的规则”，不展开）', research: '调研 §三对照表后一行：永州王牌，娄底、湘乡累计到 100' },
+    net_conflict: { text: '同一个玩法，各家规则页写的常对不上：六胡抢的桌型，一个平台写四人每人 14 张，另一个平台写二到三人；郴州字牌的起胡线，一个页面写 9 胡，另一个页面写 6 胡', research: '调研 §三：同一个玩法名各家规则页对不上的例子' },
+    no_mt: { text: '名堂（红胡、黑胡等加分牌型）这个游戏还没做', readme: '未实现：三提直接天胡、一五十、红胡黑胡等名堂。', ledger: 'RL-19' }
   });
 
   // ---- 第二层的数字和开关：全部从 MODES 取，课文里不手写 ----
@@ -294,7 +338,7 @@
     });
   }
 
-  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD, DISC_LJ }; return; }
+  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD, DISC_LJ, DISC_NET, RESEARCH, RESEARCH_HEAD }; return; }
 
   // =============================================================================================
   // 以下只在浏览器里。依赖 ui.js 的 S、T、groupsHtml、U、render 和 engine.js 的 checkHu。
@@ -357,12 +401,17 @@
   const modeCardsHtml = (s) => '<div class="tmodes">' + modeCards(Array.isArray(s.modes) ? s.modes : null, s.show).map((c) => '<div class="tmc"><h3>' + c.name + '</h3><div class="tmrs">' +
     c.rows.map((r) => '<div class="tmr"><span>' + r.label + '</span><b' + (r.sw == null ? '' : r.sw ? ' class="on"' : ' class="off"') + '>' + r.value + '</b></div>').join('') + '</div></div>').join('') + '</div>';
 
+  // 第 4 课的对照表：{ table: ['qh6', …] } 取 RESEARCH 里这几行；一页放三行，手机上放得下
+  const tableHtml = (s) => '<table class="ttab"><thead><tr>' + RESEARCH_HEAD.map((h) => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    s.table.map((id) => { const r = RESEARCH.find((x) => x.id === id); return '<tr><th scope="row">' + r.cells[0] + '</th>' + r.cells.slice(1).map((c) => '<td>' + c + '</td>').join('') + '</tr>'; }).join('') + '</tbody></table>';
+
   // ---- 一步的场景 ----
   function targetOf(step) { const f = step.scene.find((x) => x.fan && x.target); return f ? t1(f.target) : null; }
   function sceneHtml(step) {
     let top = '', bottom = '';
     (step.scene || []).forEach((s) => {
       if (s.modes) { top += modeCardsHtml(s); return; }
+      if (s.table) { top += tableHtml(s); return; }
       if (s.rows) top += rowsHtml(s.rows);
       else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + (g.hu ? ' ' + g.hu : '') : KINDS[g.kind])).join('') + '</div>';
       else if (s.melds) top += '<div class="tz tgs">' + s.melds.map((g) => grp(g.cards, label(g), 'tm')).join('') + '</div>';
@@ -407,8 +456,9 @@
     if (S0.msg) fb = '<p class="tfb ' + S0.kind + '" role="status">' + S0.msg + '</p>';
     else if (step.type === 'tap' && step.confirm && S0.sel) fb = '<p class="tfb" role="status">已选中，' + fmt('{op}') + '。</p>';
     const dots = L.steps.map((s, i) => '<i class="' + (i < S0.si ? 'p' : i === S0.si ? 'c' : '') + '"></i>').join('');
-    return '<div class="tbar">' + btn('list', '课程') + '<div class="ttitle"><b>' + (layerOf(L) === 1 ? '第 ' + (S0.li + 1) + ' 课' : '第二层') + ' · ' + L.title + '</b><span>' + (S0.si + 1) + ' / ' + L.steps.length + '<em class="tdots" aria-hidden="true">' + dots + '</em></span></div>' + btn('exit', '退出') + '</div>' +
-      '<div class="tmain"><section class="tcard" aria-live="polite"><h2>' + step.title + '</h2>' + bullets + fb + '</section><div class="tscene">' + sceneHtml(step) + '</div></div>' +
+    const note = L.note ? '<p class="tnote tnh">' + L.note + '</p>' : '', foot = L.note && last ? '<p class="tnote tnf">' + L.note + '</p>' : '';      // 课的免责小字：每页页首，最后一页页尾再来一次
+    return '<div class="tbar">' + btn('list', '课程') + '<div class="ttitle"><b>' + (layerOf(L) === 1 ? '第 ' + (S0.li + 1) + ' 课' : '第二层') + ' · ' + L.title + '</b><span>' + (S0.si + 1) + ' / ' + L.steps.length + '<em class="tdots" aria-hidden="true">' + dots + '</em></span></div>' + btn('exit', '退出') + '</div>' + note +
+      '<div class="tmain' + (note ? ' hasnote' : '') + '"><section class="tcard" aria-live="polite"><h2>' + step.title + '</h2>' + bullets + fb + foot + '</section><div class="tscene">' + sceneHtml(step) + '</div></div>' +
       '<div class="tnav">' + btn('prev', '上一步', { dis: S0.si === 0 }) + btn('skip', '跳过本课') + btn('next', last ? '完成本课' : '下一步', { cls: 'tn pri', dis: interactive && !S0.solved }) + '</div>';
   }
 

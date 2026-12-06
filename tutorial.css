@@ -88,6 +88,22 @@
 .tut.ph .tmc{flex:1 1 100%;max-width:none;padding:6px 14px 8px}
 .tut.ph .tmc h3{margin-bottom:2px}
 .tut.ph .tmr{flex:1 1 calc(50% - 11px);min-width:0}
+/* 第 4 课：对照表（一页三行），和课的免责小字（每一页的页首；最后一页的页尾再来一次）。手机上字不小于 17（舞台缩到 0.74，屏幕上 12.6 px） */
+.ttab{width:100%;table-layout:fixed;border-collapse:collapse;background:rgba(0,0,0,.24);border-radius:14px;overflow:hidden;font-size:18px;line-height:1.45}
+.ttab th,.ttab td{padding:8px 12px;text-align:left;vertical-align:top;font-size:inherit;font-weight:400;color:inherit;border:0;border-top:1px solid rgba(239,234,219,.12);overflow-wrap:anywhere}      /* style.css 里有全局的 th、td 样式（12 px、15 px、下边线），这里都要盖掉 */
+.ttab thead th{border-top:0;font-size:15px;color:#C9D3CB}
+.ttab tbody th{color:#F6E3A8;font-weight:700}
+.ttab th:nth-child(1){width:27%}.ttab th:nth-child(2){width:26%}.ttab th:nth-child(3){width:21%}.ttab th:nth-child(4){width:26%}
+.tnote{font-size:14px;line-height:1.5;color:#C9D3CB}
+.tnh{position:absolute;left:48px;right:40px;top:64px}
+.tmain.hasnote{top:94px}
+.tcard p.tnf{margin-top:14px;font-size:14px;line-height:1.6}
+.tut.ph .ttab{font-size:17px;line-height:1.4}
+.tut.ph .ttab th,.tut.ph .ttab td{padding:7px 8px}
+.tut.ph .ttab thead th{font-size:17px}
+.tut.ph .tnh{left:12px;right:12px;top:68px;font-size:17px;line-height:1.4}
+.tut.ph .tmain.hasnote{top:126px}
+.tut.ph .tcard p.tnf{font-size:17px;line-height:1.5}
 /* 开局页上的入口 */
 .tact{display:flex;justify-content:flex-end;gap:12px}
 .tbtn{height:60px;padding:0 28px;border:0;border-radius:14px;background:#E8B84A;color:#1B1B1B;font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:3px;box-shadow:0 4px 0 #A9822C;cursor:pointer}
