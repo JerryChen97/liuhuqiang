@@ -199,6 +199,52 @@ class Game {
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
   addMeld(p, kind, t, cards) { const m = { kind, t, cards, hu: kind === 'chi' ? comboHu(cards) : HU[kind][big(t)] }; this.players[p].melds.push(m); return m; }
+  // 听牌 hint for seat p: every card that would complete p's hand, and what tryHu would say to it right now.
+  // drop: a hand card p is about to discard, to preview the hand without it. Returns null unless the hand (without
+  // drop) is at its waiting size, [] for a 死手, otherwise one entry per card that completes the hand in some way:
+  //   ways[src]  胡息 of the win when the card arrives by src ('self' own flip | 'flip' another player's flip | 'discard')
+  //   ok         the srcs by which the win would be offered now: 起胡 line reached and not ruled out by 过胡
+  //   all        ok covers every src; hu: the best 胡息 among ok (among all ways when ok is empty)
+  //   lack       when ok is empty because no way reaches the 起胡 line: the 胡息 still missing
+  //   passed     when ok is empty although some way reaches the line: 过胡 rules it out
+  //   left       copies p has not seen. Seen: own hand, every meld, every discard, the card on the table and the card
+  //              being dropped. The table shows which card another player's 偎 or 提 is, so those count as seen.
+  // Cards of which p holds all four copies are left out. The rule-set fields (minHu, huDiscard, deal) are used when
+  // the game has them, so the hint follows the rule set in play.
+  ting(p, drop) {
+    const pl = this.players[p], minHu = this.minHu;
+    const srcs = this.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'], out = [];
+    if (drop != null) pl.hand[drop]--;
+    if (total(pl) === target(pl, this.deal) && !pl.dead) {
+      const seen = pl.hand.slice(), own = pl.hand.slice();
+      for (const q of this.players) { for (const m of q.melds) for (const t of m.cards) { seen[t]++; if (q === pl) own[t]++; } for (const t of q.discards) seen[t]++; }
+      if (this.cur) seen[this.cur.c]++;
+      if (drop != null) seen[drop]++;
+      for (let c = 0; c < 20; c++) {
+        if (own[c] >= 4) continue;
+        const w = { c, left: Math.max(0, 4 - seen[c]), ways: {}, ok: [], all: false, hu: 0, lack: 0, passed: false };
+        let any = false, top = 0;
+        for (const src of srcs) {
+          const h = checkHu(pl, c, src); if (!h) continue;
+          any = true; w.ways[src] = h.hu; top = Math.max(top, h.hu);
+          if (h.hu >= minHu && h.hu > pl.passedHu) { w.ok.push(src); w.hu = Math.max(w.hu, h.hu); }
+        }
+        if (!any) continue;
+        w.all = w.ok.length === srcs.length;
+        if (!w.ok.length) { w.hu = top; if (top < minHu) w.lack = minHu - top; else w.passed = true; }
+        out.push(w);
+      }
+    }
+    if (drop != null) pl.hand[drop]++;
+    return total(pl) - (drop != null ? 1 : 0) === target(pl, this.deal) ? out : null;
+  }
+  // Would seat p's own flip of card c be forced into its own 偎 / 提? Then nobody else is asked about the card: react's flip branch
+  // lets p win on it by itself, otherwise takes it into p's own meld. Same condition as there: a pair or three of c in hand,
+  // or a 偎 of c already on the table. Read-only, so the 听牌 hint can ask it before the flip is played out.
+  flipForced(p, c) {
+    const pl = this.players[p];
+    return pl.hand[c] >= 2 || pl.melds.some((m) => m.kind === 'wei' && m.t === c);
+  }
   async settle(x) {
     const pl = this.players[x];
     for (;;) {

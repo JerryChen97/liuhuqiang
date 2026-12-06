@@ -57,4 +57,14 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .big:disabled{background:rgba(239,234,219,.12);color:rgba(239,234,219,.45);box-shadow:none;cursor:default;letter-spacing:1px;font-size:17px}
 .ph .panel{margin:0 14px;padding:24px 18px;max-width:none}.ph .panel h1{font-size:34px!important}.ph .panel h2{font-size:40px!important}
 .ph .res{flex-direction:column;gap:18px!important}.ph .big{width:100%}
+.tgp{position:absolute;box-sizing:border-box;background:rgba(0,0,0,.3);border-radius:12px;padding:5px 4px 4px 8px;font-size:13px;line-height:1.3;color:#D9E0D8}
+.tgh{margin-bottom:3px;line-height:1.2}.tgh b{color:#EFEADB}.tgh b.gold{color:#E8B84A;font-family:'Noto Serif SC','Songti SC','STSong','SimSun',serif;font-weight:900;font-size:15px}
+.tgw{display:flex;flex-wrap:wrap;gap:3px 0}
+.tgc{display:flex;flex-wrap:wrap;align-items:center;align-content:flex-start;width:43px}.ph .tgc{width:45px}.tgc.off{opacity:.5}.tgc.more{height:30px;color:#C9D3CB}
+.tgc b{font-size:16px;color:#E8B84A;margin-left:4px}
+.tgc.now .t{box-shadow:0 0 0 2px #E8B84A}
+.tgc small{flex-basis:100%;font-size:12px;line-height:1.15;color:#EDA963;white-space:nowrap}
+.tgo{display:flex;align-items:center;gap:5px;margin-top:3px;white-space:nowrap}
+.tgn{font-size:11px;color:#C9D3CB;margin-top:4px;white-space:nowrap}
+.fan .s.tg::before{content:'';position:absolute;left:0;right:0;top:0;height:6px;border-radius:8px 8px 0 0;background:#E8B84A}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
