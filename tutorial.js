@@ -41,7 +41,7 @@
     flip: { text: '轮到谁，谁从牌墩翻一张牌放到桌上，翻出的牌不直接进手牌', engine: 'flip', ui: '开局页说明「翻出的牌不进手」' },
     claim: { text: '翻出或打出的牌，能胡的胡，能碰、能吃的拿走；没人要就落进打牌人的弃牌，轮到下一家翻牌', readme: '吃、碰、胡可选', engine: 'claim' },
     afterclaim: { text: '吃或碰之后，要从手里打出一张牌', engine: 'afterclaim' },
-    uidiscard: { text: '打牌：点一张牌选中，再按「打出」（手机）或再点一次（电脑）', readme: '点牌选中后按“打出”，或把牌往上划直接打出', ui: '开局页说明（ui.js startHtml）' },
+    uidiscard: { text: '打牌：点一张牌选中，再按「打出」（手机）或再点一次（电脑）；手机上也可以把牌往上划直接打出', readme: '点牌选中后按“打出”，或把牌往上划直接打出', ui: '开局页说明（ui.js startHtml）；上划打出是 ui.js 的 drag/endDrag，test/ui.js 的手机局里上划和点牌各打一半' },
     forced: { text: '偎、提、跑为强制动作，吃、碰、胡可选', readme: '偎、提、跑为强制动作；吃、碰、胡可选', ledger: 'RL-04' },
     mjsuits: { text: '常见麻将：万、条、筒三种花色，常见的还有风、箭牌', common: true },
     mj13: { text: '常见麻将：每人 13 张，庄家 14 张', common: true },
@@ -91,7 +91,7 @@
           wrong: { 二: '二 是小字，柒、拾 是大字，一句话要同一种字。', 叁: '叁 和 柒、拾 不连着，也不是二七十。', 捌: '柒捌 是连着的，可是 拾 接不上（要 玖）。想想 二七十。' },
           hint: '再想想：柒 和 拾 是大字，数字隔着，要凑成“二七十”。',
           ok: '对！贰柒拾 是大字的二七十，是一句话。' },
-        { type: 'recap', title: '这一课学了什么', facts: [],
+        { type: 'recap', title: '这一课学了什么', facts: ['deck80', 'groups3', 'seq', 'ershi', 'jiao', 'kan'],
           text: ['80 张牌，大字小字各 10 种，每种 4 张。', '三张一组叫门子：一句话（连号，或二七十）、绞牌（同数字大小字混着）、坎（三张一样）。', '下一课：怎样才算胡牌。'] }
       ]
     },
@@ -115,7 +115,7 @@
         { type: 'say', title: '起胡线看玩法', facts: ['minhu', 'lj', 'hubar'],
           text: ['起胡线因玩法而不同：祁东六胡抢 {minHu:qidong} 胡息，冷江字牌 {minHu:lengjiang} 胡息（每人 {deal:lengjiang} 张）。开局页选玩法时能看到；教程里的例子都按祁东。', '打牌时左下角的胡息条是你已经成型的牌（亮出来的牌和手里的坎）的胡息，白线是起胡线。'] },
         { type: 'press', title: '能胡吗？', facts: ['goal', 'minhu', 'claim'],
-          text: ['你手里 {deal:qidong} 张牌都成了门子，只差一张。轮到翻牌，翻出了 三。点对的按钮。'],
+          text: ['你手里 {deal:qidong} 张牌，四个门子已经成型，剩下的 一二 在等一张 三。轮到翻牌，翻出了 三。点对的按钮。'],
           scene: [{ center: '三' }, { acts: true }, { fan: '一二|二七十|三四五|六七八|九九玖', still: true }],
           answer: 'hu',
           wrong: {
@@ -124,15 +124,15 @@
             pass: '过 是放弃这张牌。这张牌能胡，别放过。'
           },
           ok: '对！全部成了门子，胡息 {hu:A}，够起胡线 {minHu:qidong}，按“胡”。' },
-        { type: 'recap', title: '这一课学了什么', facts: ['pair'],
+        { type: 'recap', title: '这一课学了什么', facts: ['goal', 'minhu', 'hutable', 'pair'],
           text: ['胡牌：牌全部成门子，胡息够起胡线。', '胡息看每个门子：一二三、二七十小字 3，壹贰叁、贰柒拾大字 6，坎小字 3 大字 6，其余一句话和绞牌 0。', '有提或跑的时候，还要多一对一样的牌当将，学到提和跑再讲。'] }
       ]
     },
     {
       id: 'round', title: '一轮怎么走', blurb: '翻牌、抢牌、打牌，和麻将有什么不同',
       steps: [
-        { type: 'say', title: '开局', facts: ['deal', 'autostack'],
-          text: ['每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张。庄家先打出一张牌，然后按顺序轮流。', '手牌会自动摆成一摞一摞的，不用自己理牌。'],
+        { type: 'say', title: '开局', facts: ['deal', 'lj', 'autostack'],
+          text: ['祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张）。', '庄家先打出一张牌，然后按顺序轮流。手牌会自动摆成一摞一摞的，不用自己理牌。'],
           scene: [{ fan: '一二|二七十|三四五|六七八|九九玖', still: true }] },
         { type: 'say', title: '翻牌，不是摸牌', facts: ['flip'],
           text: ['轮到你，先从牌墩翻一张牌，放到桌子中间。翻出的牌不会直接进你的手牌。'],
@@ -140,7 +140,7 @@
         { type: 'say', title: '谁用得上谁拿', facts: ['claim'],
           text: ['这张牌大家都可以看看用不用得上：能胡的胡牌，能碰、能吃的把它拿走。', '没人要，就落进翻牌人的弃牌，轮到下一家翻牌。'] },
         { type: 'tap', title: '轮到你打牌', facts: ['afterclaim', 'uidiscard'], confirm: true, guide: true,
-          text: ['你刚碰了一组，要从手里打出一张牌。三四五、六七八、九九玖 已经成了门子，壹贰 在等 叁，只有 拾 是落单的。点 拾，选中它，{op}。'],
+          text: ['你刚碰了一组，要从手里打出一张牌。三四五、六七八、九九玖 已经成了门子，壹贰 在等 叁，只有 拾 是落单的。点 拾，选中它，{op}。', '真牌局里，手机上也可以把牌往上划直接打出。'],
           scene: [{ melds: [{ cards: '柒柒柒', kind: 'peng', hu: 3 }] }, { fan: '三四五|六七八|九九玖|壹贰|拾', target: '拾' }],
           wrong: {},
           hint: '先点高亮的那张 拾。',
@@ -150,14 +150,14 @@
           scene: [{ compare: [
             { h: '牌', mj: '万、条、筒三种花色，常见的还有风、箭牌。', zp: '只有大字和小字，一到十，共 80 张。' },
             { h: '手牌', mj: '一般每人 13 张，庄家 14 张。', zp: '祁东每人 {deal:qidong} 张，庄家 {deal1:qidong} 张。' }] }] },
-        { type: 'look', title: '和麻将比：摸牌、动作、胡牌', facts: ['mjdraw', 'flip', 'mjact', 'forced', 'mjhu', 'goal'],
+        { type: 'look', title: '和麻将比：摸牌、动作、胡牌', facts: ['mjdraw', 'flip', 'mjact', 'forced', 'mjhu', 'goal', 'pair'],
           text: ['再看这三点。'],
           scene: [{ compare: [
             { h: '摸牌', mj: '摸牌进手，再打一张。', zp: '翻出的牌放在桌上，谁用得上谁拿，不进手牌。' },
             { h: '动作', mj: '吃、碰、杠。', zp: '吃、碰、偎、提、跑，再加胡；偎、提、跑是强制的。' },
-            { h: '胡牌', mj: '凑成几组加一对将。', zp: '牌全部成门子，胡息还要够起胡线。' }] }] },
-        { type: 'recap', title: '这一课学了什么', facts: [],
-          text: ['每人 {deal:qidong} 张，庄家 {deal1:qidong} 张，庄家先打。', '轮到谁谁翻牌；没人要就落进弃牌，下家翻。吃或碰之后要打出一张。', '字牌和麻将：翻牌不摸牌，大字小字不分花色，胡牌还要胡息够起胡线。'] }
+            { h: '胡牌', mj: '凑成几组加一对将。', zp: '牌全部成门子（有提或跑时，再多一对一样的牌），胡息还要够起胡线。' }] }] },
+        { type: 'recap', title: '这一课学了什么', facts: ['deal', 'lj', 'flip', 'claim', 'afterclaim', 'seq', 'goal', 'minhu'],
+          text: ['祁东每人 {deal:qidong} 张，庄家 {deal1:qidong} 张（冷江每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张），庄家先打。', '轮到谁谁翻牌；没人要就落进弃牌，下家翻。吃或碰之后要打出一张。', '字牌和麻将：翻牌不摸牌；一句话要同一种字（小字配小字、大字配大字）；胡牌还要胡息够起胡线。'] }
       ]
     }
   ];

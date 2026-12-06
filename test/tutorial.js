@@ -1,6 +1,8 @@
 // 新手教程的内容检查（不开浏览器）：课程数据格式；场景里每种牌不超过 4 张；牌例的胡息数、门子种类、张数；
 // 每条规则断言（tutorial.js 的 FACTS）的出处：README 里要有原文，引擎里的行为用引擎跑一遍。
 // 预期值都在这里写死（独立于 tutorial.js 和引擎），胡息另用 test/hucheck.js 里独立写的暴力判胡核对。
+// 三个练习步的正确答案都由引擎现算（不是只读课程数据里写的值）；文字说“全部成了门子”“N 个门子”时，场景里的牌必须真是那样；
+// 文字里直接写的数字，必须是这一步用到的某条规则断言列出的数。
 // Usage: node test/tutorial.js            Exits 1 on any failure.
 //        node test/tutorial.js --table    打印“规则断言和出处”表（写 PR 描述用）
 const fs = require('fs'), path = require('path');
@@ -40,6 +42,20 @@ function classify(cards) {
   return null;
 }
 const comboOf = (cards) => COMBOS.find((x) => x.g.join() === cards.slice().sort((a, b) => a - b).join());
+const handOf = (ts) => { const h = Array(20).fill(0); ts.forEach((t) => h[t]++); return h; };
+// 三张牌是不是引擎认的完整门子：手里两张加翻出的一张，引擎判得成牌
+const whole = (cards) => cards.length === 3 && !!E.checkHu({ hand: handOf(cards.slice(0, 2)), melds: [] }, cards[2], 'flip');
+// 场景里“一手牌”的各组是不是完整门子：fan 的每一摞、groups 的每一组、win 牌例由引擎分出的每一组；没有这样的场景返回 null
+function sceneUnits(s) {
+  for (const sc of s.scene || []) {
+    if (sc.fan) return sc.fan.split('|').map((g) => whole(tl(g)));
+    if (sc.groups) return sc.groups.map((g) => whole(tl(g.cards)));
+    if (sc.win) { const w = TU.WINS[sc.win], r = E.checkHu(pl0(w.hand), tl(w.c)[0], w.src); return r ? r.groups.map((g) => g.cards.length === 3) : [false]; }
+  }
+  return null;
+}
+// 文字里关于门子的说法：“全部成了门子”“都成了门子”，和“N 个门子”（N 写阿拉伯数字或汉字）
+const claimsOf = (shown) => ({ all: /(都|全部|全)(凑)?成了?门子/.test(shown), counts: Array.from(shown.matchAll(/(\d+|[一二三四五六七八九十])\s*个门子/g)).map((m) => (/\d/.test(m[1]) ? +m[1] : SN.indexOf(m[1]) + 1)) });
 
 // 检查函数（FACTS 里 engine 字段指向这里的名字）-------------------------------------------------
 async function playOne(io, opts) { const g = new E.Game(io, opts); return g; }
@@ -188,7 +204,9 @@ const CHECKS = {
   // 1. 课程数据格式 --------------------------------------------------------------------------------
   const L = TU.LESSONS, TYPES = ['say', 'look', 'tap', 'press', 'recap'], used = {};
   eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round']);
-  const NUMS = new Set(['80', '20', '10', '4', '5', '3', '6', '0', '13', '14']);       // 文字里允许直接写的数字：80 张、20 种、每种 4 张、一手 5 个门子、胡息 0/3/6、常见麻将 13/14 张；其余数字走 {…} 从引擎取
+  // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
+  // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
+  const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'] };
   for (const l of L) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     eq('lesson ' + l.id + ' ends with a recap', l.steps[l.steps.length - 1].type, 'recap');
@@ -199,11 +217,18 @@ const CHECKS = {
       if (!Array.isArray(s.text) || !s.text.length || s.text.some((p) => typeof p !== 'string' || !p)) fail(where, 'text');
       if (!Array.isArray(s.facts)) fail(where, 'facts must be an array (use [] when no rule is stated)');
       (s.facts || []).forEach((f) => { if (!TU.FACTS[f]) fail(where, 'unknown fact ' + f); used[f] = (used[f] || []).concat([l.id + '#' + (si + 1)]); });
-      const raw = s.text.join(''), shown = TU.fmt(raw);
-      if (/[<>]/.test(raw)) fail(where, 'markup in text');
-      if (/\{|\}/.test(shown)) fail(where, 'unresolved {…} in ' + shown);
-      for (const d of raw.replace(/\{[^}]*\}/g, '').match(/\d+/g) || []) if (!NUMS.has(d)) fail(where, 'raw number ' + d + ' in text: use a {…} token or add it to the whitelist with a reason');
+      // 一步里所有会显示的文字：说明卡、对比卡、点错的提示、答对的话
+      const cmp = [].concat(...(s.scene || []).filter((x) => x.compare).map((x) => [].concat(...x.compare.map((r) => [r.h, r.mj, r.zp]))));
+      const raw = s.text.join(''), rawAll = s.text.concat(cmp, s.ok || [], s.hint || [], Object.values(s.wrong || {})).join(''), shown = TU.fmt(raw);
+      if (/[<>]/.test(rawAll)) fail(where, 'markup in text');
+      if (/\{|\}/.test(TU.fmt(rawAll))) fail(where, 'unresolved {…} in ' + TU.fmt(rawAll));
+      const okNums = new Set([].concat(...(s.facts || []).map((f) => FACT_NUMS[f] || [])));
+      for (const d of rawAll.replace(/\{[^}]*\}/g, '').match(/\d+/g) || []) if (!okNums.has(d)) fail(where, 'raw number ' + d + ' in text, and none of the rules this step uses (' + (s.facts || []).join(',') + ') lists it: use a {…} token, or wire the right rule into facts');
       if (shown.length > 150) fail(where, 'text too long for the phone card: ' + shown.length);
+      // 文字和场景要一致：说“全部成了门子”，场景里每一组都得是完整门子；说“N 个门子”，场景里完整的门子正好 N 个
+      { const cl = claimsOf(shown), units = sceneUnits(s);
+        if (units && cl.all && units.some((u) => !u)) fail(where, 'the text says everything is a 门子, but ' + units.filter((u) => !u).length + ' of ' + units.length + ' groups in the scene are not');
+        if (units) cl.counts.forEach((n) => { const have = units.filter(Boolean).length; if (n !== have) fail(where, 'the text says ' + n + ' 个门子, the scene has ' + have); }); }
       // 场景：牌能认出来，每种牌不超过 4 张
       const cnt = Array(20).fill(0), add = (cs) => tl(cs).forEach((t) => { if (Number.isNaN(t)) fail(where, 'unknown tile in ' + cs); else cnt[t]++; });
       (s.scene || []).forEach((sc) => {
@@ -237,15 +262,29 @@ const CHECKS = {
   }
   for (const name of [...new Set(Object.values(TU.FACTS).map((f) => f.engine).filter(Boolean))]) { try { await CHECKS[name](); } catch (e) { fail('check ' + name, e && e.stack || e); } }
   // 3. 例题：答案是对的，别的选项是错的 --------------------------------------------------------------
-  { const s = L[0].steps[5], fanS = s.scene.find((x) => x.fan).fan, cands = tl(fanS), partial = tl(s.scene.find((x) => x.partial).partial);
+  { const s = L[0].steps[5], fanS = s.scene.find((x) => x.fan).fan, cands = tl(fanS), partialS = s.scene.find((x) => x.partial).partial, partial = tl(partialS);
     const ok = cands.filter((t) => !!comboOf(partial.concat([t])));
     eq('L1 exercise: exactly one tile completes 柒拾', ok.map(nm), ['贰']); eq('L1 exercise target', s.scene.find((x) => x.fan).target, '贰');
-    eq('L1 exercise: a hint for every wrong tile', Object.keys(s.wrong).sort(), cands.filter((t) => ok.indexOf(t) < 0).map(nm).sort()); }
+    eq('L1 exercise: a hint for every wrong tile', Object.keys(s.wrong).sort(), cands.filter((t) => ok.indexOf(t) < 0).map(nm).sort());
+    // 答案由引擎推：20 种牌各试一遍。手里是 柒拾 加四个和它们无关的门子，翻出（或别人打出）x，引擎只有对一种 x 判得成牌
+    const scaffold = partialS + ' 一二三 四五六 一二三 四五六', all20 = [...Array(20).keys()];
+    const byEngine = all20.filter((x) => !!E.checkHu({ hand: hand0(scaffold), melds: [] }, x, 'flip')), bySpec = all20.filter((x) => !!comboOf(partial.concat([x])));
+    eq('L1 exercise (engine, all 20 tiles): the only tile that completes 柒拾', byEngine.map(nm), ['贰']);
+    eq('L1 exercise (independent table, all 20 tiles): the only tile that completes 柒拾', bySpec.map(nm), ['贰']);
+    eq('L1 exercise: the target is the tile the engine accepts', s.scene.find((x) => x.fan).target, nm(byEngine[0])); }
   { const s = L[1].steps[5], sc = s.scene, w = TU.WINS.A;
     eq('L2 press: hand is WINS.A', sc.find((x) => x.fan).fan, w.hand); eq('L2 press: card is WINS.A.c', sc.find((x) => x.center).center, w.c);
-    const pl = pl0(w.hand), c = tl(w.c)[0];
-    eq('L2 press: 胡 is available', (E.checkHu(pl, c, 'flip') || {}).hu >= 6, true);
-    eq('L2 press: 碰 is not (only one 三 in hand)', pl.hand[c], 1); eq('L2 press: 吃 would be possible', E.chiPlans(pl, c).length > 0, true); }
+    const pl = pl0(w.hand), c = tl(w.c)[0], minHu = E.MODES.qidong.minHu;
+    eq('L2 press: 胡 is available', (E.checkHu(pl, c, 'flip') || {}).hu >= minHu, true);
+    eq('L2 press: 碰 is not (only one 三 in hand)', pl.hand[c], 1); eq('L2 press: 吃 would be possible', E.chiPlans(pl, c).length > 0, true);
+    // 答案由引擎推：引擎自己的流程（够起胡线才会问胡）问了胡，就该按“胡”；否则看能不能碰、能不能吃
+    const a = await tryHu(w.hand, w.c), right = a.won ? 'hu' : pl.hand[c] >= 2 ? 'peng' : E.chiPlans(pl, c).length ? 'chi' : 'pass';
+    eq('L2 press: the engine asks about 胡, once, at or above the line', [a.asked.length, a.asked[0] >= minHu, a.won], [1, true, true]);
+    eq('L2 press: the right button, worked out from the engine', right, s.answer);
+    // 说明里的“四个门子成型，剩下的 一二 在等 三”：手牌里整摞的门子正好 4 摞，剩一摞，它加上翻出的牌是一句话
+    const st = sc.find((x) => x.fan).fan.split('|').map(tl), full = st.filter(whole), rest = st.filter((g) => !whole(g));
+    eq('L2 press: 4 whole 门子 in the hand, one stack waiting', [full.length, rest.length], [4, 1]);
+    eq('L2 press: the waiting stack is 一二', rest[0].map(nm).join(''), '一二'); eq('L2 press: 一二 + the flipped card is a 门子', whole(rest[0].concat([c])), true); }
   { const s = L[2].steps[3], sc = s.scene, f = sc.find((x) => x.fan), hand = tl(f.fan), meld = tl(sc.find((x) => x.melds).melds[0].cards);
     eq('L3 discard: 12 in hand + 3 melded = deal + 1', hand.length + meld.length, MODES_WANT.qidong.deal + 1);
     eq('L3 discard: one 拾 in hand', hand.filter((t) => nm(t) === f.target).length, 1);
@@ -253,7 +292,13 @@ const CHECKS = {
     eq('L3 discard: 壹贰 + 叁 would be a 门子', !!comboOf(tl('壹贰叁')), true);
     const without = hand.filter((t) => nm(t) !== f.target), tg = tl(f.target)[0];
     eq('L3 discard: 拾 fits no 门子 with the rest', COMBOS.filter((x) => x.g.indexOf(tg) >= 0).filter((x) => { const h = hand0(f.fan); return x.g.every((t) => h[t] > 0); }).length, 0);
-    eq('L3 discard: rest', without.length, 11); }
+    eq('L3 discard: rest', without.length, 11);
+    // 答案由引擎推：碰了之后手里多一张，要打；可打的牌里，打掉之后还有一张牌能让引擎判胡（够起胡线）的，只有 拾
+    const peng = { kind: 'peng', t: meld[0], cards: meld, hu: E.HU.peng[big(meld[0])] }, plD = { hand: hand0(f.fan), melds: [peng] }, minHu = E.MODES.qidong.minHu;
+    eq('L3 discard: after the 碰 the hand is one card over, so a discard is due', E.total(plD), E.target(plD, E.MODES.qidong.deal) + 1);
+    const keepsWin = E.discardable(plD).filter((t) => { const h2 = plD.hand.slice(); h2[t]--; return [...Array(20).keys()].some((c) => h2[c] <= 3 && ((E.checkHu({ hand: h2.slice(), melds: [peng] }, c, 'flip') || {}).hu >= minHu)); });
+    eq('L3 discard: the only discard that leaves a winning hand, worked out from the engine', keepsWin.map(nm), ['拾']);
+    eq('L3 discard: the target is that discard', f.target, nm(keepsWin[0])); }
   // 4. 检查本身是活的：改掉预期的一个数，检查就该报错 ---------------------------------------------------
   { const save = E.MODES.qidong.minHu; E.MODES.qidong.minHu = 7; const before = bad; quiet = true; try { CHECKS.minhu(); } catch (e) { /* */ } quiet = false; const caught = bad > before; bad = before; E.MODES.qidong.minHu = save;
     if (!caught) fail('meta', 'changing MODES.qidong.minHu was not caught'); }
