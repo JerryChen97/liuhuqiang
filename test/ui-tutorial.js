@@ -6,7 +6,8 @@
 // survive a reload; the layer follows a window resize between the phone and desktop layouts; the whole tutorial can be done
 // with the keyboard alone. Also: the entry button and the first-visit hint are really visible (not faded out, not covered);
 // pressing 开始 counts as having seen the hint; decorate() can run again on the same page without a second button; coming
-// back to a finished exercise step shows the same finished state as right after solving it.
+// back to a finished exercise step shows the same finished state as right after solving it. Text on every screen of the layer:
+// sentences not under 12 px and short labels not under 10 px as seen on the screen; the smallest sizes are printed.
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
@@ -17,6 +18,8 @@ const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
 const tid = (ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch));
 const fails = [];
+const MINS = {};          // smallest text on screen per page, over every screen that was checked
+const minsOf = (tag) => { const m = MINS[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px)' : ''; };
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
 
 // Everything about the layout of the current screen, in screen pixels.
@@ -43,8 +46,16 @@ const targets=[...tut.querySelectorAll('.fan button, .tsc button, .tsc .s.hl')].
 const sampleCover=(e)=>{const r=R(e);let n=0,c=0,tapArea=0;for(let x=r.l+2;x<r.r;x+=4)for(let y=r.t+2;y<r.b;y+=4){if(y>innerHeight-1||x<0||x>innerWidth-1)continue;n++;const h=document.elementFromPoint(x,y);if(h&&(h===e||e.contains(h)))tapArea+=16;else if(card&&h&&card.contains(h))c++;}return {n,c,tapArea}};
 for(const e of targets){const s=sampleCover(e);if(s.c>0)out.covered.push((e.dataset.tact||e.dataset.t||e.className)+':'+s.c);if(e.closest('.fan')&&!e.disabled)out.tiles.push(s.tapArea);}
 const glyph=(sel)=>{const e=tut.querySelector(sel);return e?Math.round(parseFloat(getComputedStyle(e).fontSize)*U.k*10)/10:null};
+// 6. every piece of text in the layer, in screen pixels (font size x the stage scale): running text (8 or more characters in one element)
+// is read as sentences, anything shorter as a label. The card faces are not text to read: the hand, the tile faces and the enlarged
+// scene blocks (.tz, enlarged with CSS zoom, so already well above these limits) are left out.
+const textPx={sentence:1e9,label:1e9},tooSmall=[];
+for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.tz,.fan,.s,.t'))continue;
+ const own=[...e.childNodes].filter((n)=>n.nodeType===3).map((n)=>n.textContent).join('').replace(/\s/g,'');if(!own)continue;
+ const px=parseFloat(getComputedStyle(e).fontSize)*U.k,sentence=own.length>=8,key=sentence?'sentence':'label';textPx[key]=Math.min(textPx[key],px);
+ if(px<(sentence?12:10)-0.05)tooSmall.push((e.className&&e.className.baseVal===undefined?e.tagName.toLowerCase()+'.'+e.className:e.tagName.toLowerCase())+' "'+own.slice(0,8)+'" '+Math.round(px*10)/10+' px')}
 return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,minTile:out.tiles.length?Math.min(...out.tiles):null,
- cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
+ cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),textPx:textPx,tooSmall:tooSmall,hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
 const safePoint = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();
 for(let y=r.top+3;y<r.bottom&&y<innerHeight-2;y+=3)for(let x=r.left+3;x<r.right;x+=3){const h=document.elementFromPoint(x,y),h2=document.elementFromPoint(x+5,y+5);if(h&&(h===e||e.contains(h))&&h2&&(h2===e||e.contains(h2)))return [x+2,y+2];}return null})()`;
 
@@ -74,6 +85,8 @@ async function check(pg, tag, what, shot) {
   if (m.hscroll) fail(tag, what + ': horizontal scrollbar');
   if (m.minTile != null && m.minTile < 600) fail(tag, what + ': a hand tile has only ' + m.minTile + ' px² to tap');
   if (m.cardPx != null && m.cardPx < 12) fail(tag, what + ': card text only ' + m.cardPx + ' px');
+  if (m.tooSmall.length) fail(tag, what + ': text under the limit (sentences 12 px, labels 10 px): ' + m.tooSmall.slice(0, 4).join('; '));
+  const mins = (MINS[tag] = MINS[tag] || { sentence: 1e9, label: 1e9 }); mins.sentence = Math.min(mins.sentence, m.textPx.sentence); mins.label = Math.min(mins.label, m.textPx.label);
   if (m.handPx != null && m.handPx < 20) fail(tag, what + ': hand glyph only ' + m.handPx + ' px');
   if (shot) await pg.screenshot({ path: path.join(OUT, shot + '.png') });
   return m;
@@ -96,7 +109,8 @@ async function startPage(pg, tag, phone) {
       // what a person can actually see: shown, visible, not faded out (own opacity times every ancestor's), and on top at its centre
       const seen=(s)=>{const e=document.querySelector(s);if(!e)return null;const cs=getComputedStyle(e);let op=1;for(let a=e;a&&a.nodeType===1;a=a.parentElement)op*=parseFloat(getComputedStyle(a).opacity);const r=e.getBoundingClientRect(),h=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return {display:cs.display,visibility:cs.visibility,opacity:op,onTop:!!h&&(h===e||e.contains(h))}};
       return {st:{l:st.left,t:st.top,r:st.right,b:st.bottom},panel:R('#stage .panel'),tut:R('[data-act=tutorial]'),start:R('[data-act=start]'),hint:R('.thint'),hintGo:R('[data-act=tut-go]'),hintX:R('[data-act=tut-x]'),
-        seen:{tut:seen('[data-act=tutorial]'),hint:seen('.thint'),hintGo:seen('[data-act=tut-go]'),hintX:seen('[data-act=tut-x]'),start:seen('[data-act=start]')}}})()`);
+        seen:{tut:seen('[data-act=tutorial]'),hint:seen('.thint'),hintGo:seen('[data-act=tut-go]'),hintX:seen('[data-act=tut-x]'),start:seen('[data-act=start]')},
+        hintPx:(()=>{const e=document.querySelector('.thint span');return e?parseFloat(getComputedStyle(e).fontSize)*U.k:null})()}})()`);
     const inside = (n, r) => { if (!r) fail(tag, mode + ': missing ' + n); else if (r.l < m.st.l - 1 || r.r > m.st.r + 1 || r.t < m.st.t - 1 || r.b > m.st.b + 1) fail(tag, mode + ': ' + n + ' outside the stage'); };
     ['panel', 'tut', 'start', 'hint', 'hintGo', 'hintX'].forEach((n) => inside(n, m[n]));
     for (const n of ['tut', 'start', 'hintGo', 'hintX']) if (m[n] && Math.min(m[n].w, m[n].h) < 44) fail(tag, mode + ': ' + n + ' only ' + Math.round(Math.min(m[n].w, m[n].h)) + ' px');
@@ -107,6 +121,7 @@ async function startPage(pg, tag, phone) {
       if (!(v.opacity >= 0.9)) fail(tag, mode + ': ' + n + ' is faded out (opacity ' + v.opacity.toFixed(2) + '), a tap would still land on it');
       if (!v.onTop) fail(tag, mode + ': ' + n + ' is covered at its centre by something else');
     }
+    if (m.hintPx != null && m.hintPx < 12) fail(tag, mode + ': the first-visit hint text is only ' + (Math.round(m.hintPx * 10) / 10) + ' px on the screen');
     const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
     if (m.tut && m.start && ov(m.tut, m.start) > 0) fail(tag, mode + ': the tutorial button overlaps 开始');
     if (m.hint && m.start && ov(m.hint, m.start) > 0) fail(tag, mode + ': the hint covers 开始');
@@ -227,7 +242,7 @@ async function runOne(browser, name, w, h, phone) {
   // the game still starts, and the tutorial button is gone from the table
   await press(pg, phone, '[data-act=start]');
   if (await pg.evaluate('!!document.querySelector("[data-act=tutorial]")') || !(await pg.evaluate('U.started'))) fail(tag, 'starting a game after the tutorial did not work');
-  console.log(tag, 'ok');
+  console.log(tag, 'ok' + minsOf(tag));
   await ctx.close();
 }
 

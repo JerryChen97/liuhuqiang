@@ -97,7 +97,7 @@
 .tut.ph .tfanbox .fan{left:calc(50% - 300px);top:-10px}
 .tut.ph .tz{zoom:1.45}
 .tut.ph .tcmp{gap:10px}
-.tut.ph .tcr{padding:10px 14px}.tut.ph .tcr p{font-size:15px;line-height:1.5}.tut.ph .tcr p span{display:block;min-width:0;margin:0}
+.tut.ph .tcr{padding:10px 14px}.tut.ph .tcr p{font-size:17px;line-height:1.5}.tut.ph .tcr p span{display:block;min-width:0;margin:0;font-size:14px}
 .tut.ph .tnav{left:0;right:0;bottom:0;height:108px;padding:0 12px;box-sizing:border-box;justify-content:space-between;gap:10px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5}
 .tut.ph .tn{height:64px;min-width:0;padding:0 14px;font-size:17px}
 .tut.ph .tn.pri{flex:1;font-size:19px;letter-spacing:2px}
@@ -106,8 +106,11 @@
 .tut.ph .tlist{left:0;margin:0;width:100%;padding:0 12px;box-sizing:border-box;top:84px}
 .tut.ph .tlesson{min-height:84px}
 .tut.ph .tdone{top:130px}
+/* 手机上的小字：成句的字不小于 12 px，短标签不小于 10 px（屏幕上的实际大小；最小的手机是 360×640 和 375×620，舞台缩到 0.74） */
+.tut.ph .ttitle span,.tut.ph .tsoon span{font-size:14px}
+.tut.ph .ttl small,.tut.ph .tsoon div,.tut.ph .tfoot{font-size:17px}
 .ph .tact{flex-direction:row}.ph .tact .big{flex:1;width:auto}.ph .tbtn{flex:1}
-.ph .thint{font-size:13px;padding:4px 4px 4px 12px}.ph .thint .tb{height:60px}.ph .thint .tx{width:60px;height:60px}
+.ph .thint{font-size:17px;padding:4px 4px 4px 12px}.ph .thint .tb{height:60px}.ph .thint .tx{width:60px;height:60px}
 /* 必须放在手机样式之后：手机上 .tn.pri 会撑满一行，打出按钮不能 */
 .tut.ph .tn.pri.tplay{flex:none;width:230px;height:68px}
 @media (prefers-reduced-motion:reduce){.tpulse2,.tfanbox .fan .s.tpulse,.tfanbox .fan .s.tshake{animation:none!important}}
