@@ -133,7 +133,7 @@ async function startPage(pg, tag, phone) {
 async function walk(pg, tag, phone, name, w, h) {
   const sfx = name + '-' + w + 'x' + h;
   await check(pg, tag, 'list', sfx + '-tutorial-list');
-  const nLessons = await pg.evaluate('TUT.lessons.length');
+  const nLessons = await pg.evaluate('TUT.lessons.length'), ids = await pg.evaluate('TUT.lessons.map(l=>l.id)');
   for (let li = 0; li < nLessons; li++) {
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
     const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{})}))');
@@ -165,7 +165,8 @@ async function walk(pg, tag, phone, name, w, h) {
         }
       } else if (s.type === 'press') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
-        await press(pg, phone, '[data-tact=press][data-v=chi]');
+        const wrongBtn = ['chi', 'peng', 'pass', 'hu'].find((b) => b !== s.answer);          // 任何一个不是答案的按钮
+        await press(pg, phone, '[data-tact=press][data-v=' + wrongBtn + ']');
         const a = await stateOf(pg);
         if (a.solved) fail(tag, where + ': the wrong button was accepted');
         if (!(await pg.evaluate('!!document.querySelector(".tfb.bad")'))) fail(tag, where + ': no hint after a wrong button');
@@ -188,7 +189,7 @@ async function walk(pg, tag, phone, name, w, h) {
       await press(pg, phone, '[data-tact=next]');
     }
     const a = await stateOf(pg);
-    if (li < nLessons - 1 && (a.screen !== 'list' || !a.done[['tiles', 'goal', 'round'][li]])) fail(tag, 'lesson ' + (li + 1) + ' finished but the state is ' + JSON.stringify(a));
+    if (li < nLessons - 1 && (a.screen !== 'list' || !a.done[ids[li]])) fail(tag, 'lesson ' + (li + 1) + ' finished but the state is ' + JSON.stringify(a));
   }
 }
 
@@ -237,8 +238,8 @@ async function runOne(browser, name, w, h, phone) {
   if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'finishing changed the start page');
   // progress and the hint survive a reload
   await pg.reload(); await pg.waitForTimeout(300);
-  const persisted = await pg.evaluate('({done:TUT.state().done,hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent})');
-  if (!persisted.done.tiles || !persisted.done.goal || !persisted.done.round || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
+  const persisted = await pg.evaluate('({done:TUT.state().done,hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent,all:TUT.lessons.every(l=>TUT.state().done[l.id])})');
+  if (!persisted.all || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
   // the game still starts, and the tutorial button is gone from the table
   await press(pg, phone, '[data-act=start]');
   if (await pg.evaluate('!!document.querySelector("[data-act=tutorial]")') || !(await pg.evaluate('U.started'))) fail(tag, 'starting a game after the tutorial did not work');

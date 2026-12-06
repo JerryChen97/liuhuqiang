@@ -3,6 +3,9 @@
 // 预期值都在这里写死（独立于 tutorial.js 和引擎），胡息另用 test/hucheck.js 里独立写的暴力判胡核对。
 // 三个练习步的正确答案都由引擎现算（不是只读课程数据里写的值）；文字说“全部成了门子”“N 个门子”时，场景里的牌必须真是那样；
 // 文字里直接写的数字，必须是这一步用到的某条规则断言列出的数。
+// 第 4 课（亮出来的牌）：每种亮牌（吃、碰、偎、提、跑）的生成条件、强制还是可选、谁能吃、胡息，都用脚本化的牌局让引擎真走一步（react），
+// 看它问了谁、生成了什么；场景里“手里 ＋ 翻出 → 亮出来的”每一行也让引擎真走一遍，和画的对一遍；课文里“一对”“三张一样”“N 种”“翻出了 X”
+// 这类说法和场景对一遍；每条规则断言配“该有”“不该有”的短语；台账里不是“已裁定”的规则，这一课的小结最后一段必须有免责句。
 // Usage: node test/tutorial.js            Exits 1 on any failure.
 //        node test/tutorial.js --table    打印“规则断言和出处”表（写 PR 描述用）
 const fs = require('fs'), path = require('path');
@@ -57,6 +60,57 @@ function sceneUnits(s) {
 // 文字里关于门子的说法：“全部成了门子”“都成了门子”，和“N 个门子”（N 写阿拉伯数字或汉字）
 const claimsOf = (shown) => ({ all: /(都|全部|全)(凑)?成了?门子/.test(shown), counts: Array.from(shown.matchAll(/(\d+|[一二三四五六七八九十])\s*个门子/g)).map((m) => (/\d/.test(m[1]) ? +m[1] : SN.indexOf(m[1]) + 1)) });
 
+// 场景里所有的牌组：手里的（hand 摞、plain 手里或翻出的牌）、亮在桌上的（meld）、桌子中间的牌（center）
+function sceneGroups(s) {
+  const gs = [], T = (str) => tl(str);
+  for (const sc of s.scene || []) {
+    if (sc.fan) sc.fan.split('|').forEach((g) => gs.push({ role: 'hand', cards: T(g) }));
+    (sc.groups || []).forEach((g) => gs.push({ role: 'group', kind: g.kind, cards: T(g.cards) }));
+    (sc.melds || []).forEach((g) => gs.push({ role: 'meld', kind: g.kind, cards: T(g.cards) }));
+    (sc.table || []).forEach((m) => gs.push({ role: 'meld', kind: m.kind, cards: T(m.cards) }));
+    (sc.flow || []).forEach((it) => { if (typeof it === 'string') return; if (it.meld) gs.push({ role: 'meld', kind: it.meld.kind, cards: T(it.meld.cards) }); else gs.push({ role: 'plain', cards: T(it.cards) }); });
+    if (sc.partial) gs.push({ role: 'plain', cards: T(sc.partial) });
+    if (sc.center) gs.push({ role: 'center', cards: T(sc.center) });
+  }
+  return gs;
+}
+const allSame = (cs) => cs.every((t) => t === cs[0]);
+const TILE = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
+// 台账里 Jerry 已裁定的三条（台账不在仓库里；状态抄自 2026-12-06 版）。别的条目都不是“已裁定”，用到它们的课，小结最后一段要有免责句
+const LEDGER_RULED = ['RL-11', 'RL-12', 'RL-13'];
+const DISCLAIMER = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';
+// 每条规则断言配“课文里该有的说法”和“不该有的说法”（短语，不是逐字比对）：用到这条断言的步骤合起来，每个 must 至少出现一次，not 一次也不能出现
+const PHRASES = {
+  peng: { must: [/一对/, /不想碰/], not: [/必须碰|强制碰/] },
+  chi: { must: [/凑成一句话/, /吃也是可选的/], not: [/必须吃|强制吃/] },
+  chiwho: { must: [/翻牌人自己和他的下家/, /别人打出的牌，只有下家/], not: [/(每一?家|所有人|大家|谁都)[^。；]{0,4}(能|可以)吃/] },
+  wei: { must: [/必须偎/, /不能把这一对拆开/], not: [/可以不偎|不想偎/] },
+  ti: { must: [/四张一样的牌是提/], not: [/可以不提|不想提/] },
+  pao: { must: [/是你桌上偎或碰的第四张，或是你手里三张的第四张/, /自动进行/], not: [/可以不跑|不想跑/] },
+  paopeng: { must: [/碰过的牌，只有从牌墩翻出的第四张才能跑/], not: [/碰过的牌[^。]{0,12}打出的牌?也?能跑/] },
+  meldhu: { must: [/碰：小字 1，大字 3；偎：3，6；跑：6，9；提：9，12/, /吃按它成的门子算：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0/], not: [] },
+  forced: { must: [/偎、提、跑是强制的/, /吃、碰、胡可选/], not: [/吃、碰、偎、提、跑[^。]{0,6}强制/] }
+};
+// 一个“手里 ＋ 翻出 → 亮出来的”场景让引擎真走一遍：生成的亮牌（种类、牌、胡息）必须和画的一样；“自己翻出”只在自己翻时才写
+async function flowByEngine(where, fl) {
+  eq(where + ' flow shape', fl.map((x) => (typeof x === 'string' ? x : x.meld ? 'meld' : 'cards')), [fl[0].meld ? 'meld' : 'cards', '＋', 'cards', '→', 'meld']);
+  const X = fl[0], B = fl[2], M = fl[4].meld, t = tl(B.cards)[0], own = /自己/.test(B.cap), want = tl(M.cards).sort((a, b) => a - b);
+  eq(where + ' flow: one card is flipped', tl(B.cards).length, 1);
+  const seat = X.meld ? { hand: junk(14 - KIND_N[X.meld.kind], t), melds: [mk(X.meld.kind, X.meld.cards[0])] } : { hand: X.cards + junk(14 - tl(X.cards).length, t) };
+  const r = rig({ 0: seat }, { peng: () => true, chi: (p, pl) => pl[0] });
+  await r.g.react(own ? 0 : 3, t, 'flip');
+  const ms = r.g.players[0].melds, got = ms[ms.length - 1];
+  eq(where + ' flow: what the engine makes of it', got && [got.kind, got.cards.slice().sort((a, b) => a - b), got.hu], [M.kind, want, TU.meldOf(M).hu]);
+  eq(where + ' flow: 自己翻出 is written exactly when the player flips (偎, 提)', own, M.kind === 'wei' || M.kind === 'ti');
+}
+// 亮牌的数据：种类、牌数、胡息都对（碰和偎三张、提和跑四张，同一张牌；吃是一句话、二七十或绞牌，胡息和独立的表一致）
+function meldSpec(where, m) {
+  const t = tl(m.cards), n = KIND_N[m.kind];
+  if (['chi', 'peng', 'wei', 'ti', 'pao'].indexOf(m.kind) < 0) return fail(where, 'meld kind ' + m.kind);
+  if (m.kind === 'chi') { const c = classify(t), x = comboOf(t); if (!c || c.kind === 'kan' || !x) return fail(where, m.cards + ' is not a 吃'); eq(where + ' 吃 ' + m.cards + ' 胡息', m.hu, x.hu); eq(where + ' 吃 ' + m.cards + ' 胡息 (classify)', m.hu, c.hu); }
+  else { eq(where + ' ' + m.kind + ' ' + m.cards, [t.length, allSame(t), m.hu === undefined], [n, true, true]); eq(where + ' ' + m.kind + ' ' + m.cards + ' 胡息', TU.meldOf(m).hu, HU_WANT[m.kind][big(t[0])]); }
+}
+
 // 检查函数（FACTS 里 engine 字段指向这里的名字）-------------------------------------------------
 async function playOne(io, opts) { const g = new E.Game(io, opts); return g; }
 const noop = { askHu: async () => false, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0] };
@@ -66,6 +120,32 @@ async function tryHu(handStr, c, mode) {          // 用引擎自己的 tryHu：
   const r = await g.tryHu(0, tl(c)[0], 'flip', 1);
   return { asked, won: !!(r && r.win), hu: r && r.win ? r.win.h.hu : null };
 }
+// ---- 脚本化的牌局：给座位摆好手牌和亮牌，让引擎走一步（react），记录它问了谁、问了什么（回答默认都是“不要”）----
+const KIND_N = { peng: 3, wei: 3, ti: 4, pao: 4 };
+const mk = (kind, ch) => { const t = tl(ch)[0]; return { kind, t, cards: Array(KIND_N[kind]).fill(t), hu: HU_WANT[kind][big(t)] }; };      // 亮着的牌，胡息用上面写死的表
+const NEIGH = (c) => { const r = new Set([c]); COMBOS.forEach((x) => { if (x.g.indexOf(c) >= 0) x.g.forEach((t) => r.add(t)); }); return r; };       // 能和 c 凑成门子的牌（独立的表）
+const junk = (n, c) => { const bad = NEIGH(c), out = []; for (let t = 0; t < 20 && out.length < n; t++) if (!bad.has(t)) out.push(nm(t)); if (out.length < n) throw new Error('not enough unrelated cards'); return out.join(''); };      // n 张互不相同、和 c 凑不成任何门子的牌
+function rig(seats, o) {
+  o = o || {}; const asked = [];
+  const io = {
+    askHu: async (p, h, c) => { asked.push({ q: 'hu', p, c }); return !!(o.hu && o.hu(p)); },
+    askPeng: async (p, c) => { asked.push({ q: 'peng', p, c }); return !!(o.peng && o.peng(p)); },
+    askChi: async (p, c, plans) => { asked.push({ q: 'chi', p, c }); return o.chi ? o.chi(p, plans) : null; },
+    askDiscard: async (p, opts) => opts[0]
+  };
+  const g = new E.Game(io, { mode: o.mode || 'qidong', huDiscard: o.huDiscard });
+  g.deck = Array(40).fill(0).map((_, i) => i % 20);          // 谁也不该补张；真补了，手牌张数的检查会看到
+  for (let i = 0; i < g.n; i++) { const p = g.players[i], x = seats[i] || {}; p.hand = hand0(x.hand || ''); p.melds = (x.melds || []).map((m) => Object.assign({}, m, { cards: m.cards.slice() })); p.discards = []; p.noChi = new Set(); p.noPeng = new Set(); p.passedHu = 0; p.dead = false; p.mingpao = false; }
+  return { g, asked, q: (kind) => asked.filter((a) => a.q === kind).map((a) => a.p) };
+}
+// 座位 0 是“你”；座位 3 是你的上家（你是他的下家）；座位 2 是对家。每个情形手牌都凑满 14 张（亮牌也算）
+const SC = {
+  async peng(c, src, take) { const t = tl(c)[0], r = rig({ 0: { hand: c + c + junk(12, t) } }, { peng: () => take }); return { r, t, res: await r.g.react(3, t, src) }; },
+  async chi(hand, c, take) { const t = tl(c)[0]; let plans = null, r = rig({ 0: { hand: hand + junk(12, t) } }, { chi: (p, pl) => { plans = pl; return take ? pl[0] : null; } }); const res = await r.g.react(3, t, 'flip'); return { r, t, res, plans }; },
+  async wei(c) { const t = tl(c)[0], r = rig({ 0: { hand: c + c + junk(12, t) } }); return { r, t, res: await r.g.react(0, t, 'flip') }; },
+  async ti(c, how) { const t = tl(c)[0], r = rig({ 0: how === 'hand' ? { hand: c + c + c + junk(11, t) } : { hand: junk(11, t), melds: [mk('wei', c)] } }); return { r, t, res: await r.g.react(0, t, 'flip') }; },
+  async pao(c, how, src, P) { const t = tl(c)[0], r = rig({ 0: how === 'hand' ? { hand: c + c + c + junk(11, t) } : { hand: junk(11, t), melds: [mk(how, c)] } }); return { r, t, res: await r.g.react(P == null ? 2 : P, t, src) }; }
+};
 const CHECKS = {
   async deck80() {
     let snap = null; const STOP = new Error('stop');
@@ -196,14 +276,117 @@ const CHECKS = {
       } }, { mode: 'qidong' });
     for (let i = 0; i < 200; i++) { pending = null; await g.playRound(); }
     if (seen < 100) fail('afterclaim', 'too few claims seen: ' + seen);
+  },
+  // ---- 第 4 课：亮出来的牌 ----------------------------------------------------------------------
+  async melds5() {        // 亮出来的牌就这五种：脚本化的每种情形都出现过，随机对局里也只出现这五种
+    const seen = new Set(); let g;
+    for (const r of [await SC.peng('五', 'flip', true), await SC.chi('四五', '三', true), await SC.wei('七'), await SC.ti('九', 'hand'), await SC.pao('三', 'hand', 'flip')]) r.r.g.players.forEach((p) => p.melds.forEach((m) => seen.add(m.kind)));
+    eq('melds5 (scripted)', [...seen].sort(), ['chi', 'pao', 'peng', 'ti', 'wei']);
+    const rnd = new Set();
+    g = new E.Game({ askHu: async () => false, askPeng: async () => true, askChi: async (p, c, plans) => plans[0], askDiscard: async (p, o) => E.AI.discard(g.players[p], o), event: async (type, d) => { if (type === 'meld') rnd.add(d.kind); } }, { mode: 'qidong' });
+    for (let i = 0; i < 300; i++) await g.playRound();
+    eq('melds5 (random games: the only kinds that ever get shown)', [...rnd].sort(), ['chi', 'pao', 'peng', 'ti', 'wei']);
+  },
+  meldsum() {             // 亮出来的牌的胡息和手里凑成的门子的胡息加在一起：碰 七 1 + 吃 二七十 3 + 偎 伍 6 在桌上，手里 一二 四五六 等 三
+    const melds = [mk('peng', '七'), { kind: 'chi', t: -1, cards: tl('二七十'), hu: 3 }, mk('wei', '伍')], pl = { hand: hand0('一二 四五六'), melds };
+    eq('meldsum: the table part', E.shownHu(pl), 10);
+    const r = E.checkHu(pl, tl('三')[0], 'flip');
+    eq('meldsum: whole hand = table 10 + 一二三 3 + 四五六 0', r && r.hu, 13); eq('meldsum: 5 groups, 3 of them shown', r && r.groups.map((g) => g.kind).sort(), ['chi', 'peng', 'seq', 'seq', 'wei']);
+  },
+  async peng() {          // 碰：手里一对 + 别人翻出或打出同一张；可选；三张亮在桌上；小字 1、大字 3
+    for (const [c, hu] of [['五', 1], ['伍', 3]]) for (const src of ['flip', 'discard']) {
+      const w = await SC.peng(c, src, true), t = w.t, m = w.r.g.players[0].melds;
+      eq('peng ' + c + ' ' + src + ': asked only seat 0, only about 碰', w.r.asked.map((a) => a.q + a.p), ['peng0']);
+      eq('peng ' + c + ' ' + src + ': the meld', m.map((x) => [x.kind, x.cards.join(), x.hu]), [['peng', [t, t, t].join(), hu]]);
+      eq('peng ' + c + ' ' + src + ': the pair left the hand', w.r.g.players[0].hand[t], 0); eq('peng ' + c + ' ' + src + ': then a discard is due', [w.res.type, w.res.p], ['discard', 0]);
+      const n = await SC.peng(c, src, false);          // 可选：不碰就什么也不发生
+      eq('peng ' + c + ' ' + src + ': declined, no meld', n.r.g.players[0].melds.length, 0); eq('peng ' + c + ' ' + src + ': declined, the pair stays', n.r.g.players[0].hand[n.t], 2);
+    }
+  },
+  async chi() {           // 吃：手里两张 + 桌上那张，一句话、二七十、绞牌；可选；胡息按成的门子
+    const cases = [['四五', '三', '三四五', 0], ['一二', '三', '一二三', 3], ['壹贰', '叁', '壹贰叁', 6], ['二十', '七', '二七十', 3], ['贰拾', '柒', '贰柒拾', 6], ['三叁', '三', '三三叁', 0]];
+    for (const [hand, c, group, hu] of cases) {
+      const w = await SC.chi(hand, c, true), m = w.r.g.players[0].melds, want = tl(group).sort((a, b) => a - b);
+      eq('chi ' + group + ': one plan of one group (no 比牌)', w.plans.map((pl) => pl.map((g) => g.slice().sort((a, b) => a - b).join())), [[want.join()]]);
+      eq('chi ' + group + ': asked only seat 0, only about 吃', w.r.asked.map((a) => a.q + a.p), ['chi0']);
+      eq('chi ' + group + ': the meld', m.map((x) => [x.kind, x.cards.slice().sort((a, b) => a - b).join(), x.hu]), [['chi', want.join(), hu]]);
+      eq('chi ' + group + ': then a discard is due', [w.res.type, w.res.p], ['discard', 0]);
+      const n = await SC.chi(hand, c, false);
+      eq('chi ' + group + ': declined, no meld', n.r.g.players[0].melds.length, 0); eq('chi ' + group + ': declined, the hand stays', n.r.g.players[0].hand.reduce((a, b) => a + b, 0), 14);
+    }
+  },
+  async chiwho() {        // 谁能吃：翻出的牌——翻牌人自己和他的下家；打出的牌——只有下家。四人局和三人局
+    for (const mode of ['qidong', 'lengjiang']) { const n = MODES_WANT[mode].n;
+      for (let P = 0; P < n; P++) for (const src of ['flip', 'discard']) {
+        const seats = {}; for (let i = 0; i < n; i++) seats[i] = { hand: '四五 九 十 壹 贰 叁' };      // 每个座位都有 四五，三 来了都能吃
+        const r = rig(seats, { mode }); await r.g.react(P, tl('三')[0], src);
+        eq('chiwho ' + mode + ' ' + src + ' by seat ' + P + ': who was asked about 吃', r.q('chi'), src === 'flip' ? [P, (P + 1) % n] : [(P + 1) % n]);
+        eq('chiwho ' + mode + ' ' + src + ' by seat ' + P + ': nothing else was asked', r.asked.every((a) => a.q === 'chi'), true);
+      } }
+  },
+  async wei() {           // 偎：自己翻出的牌，手里正好一对 → 必须偎，不问任何人；小字 3、大字 6；不能把这一对拆开去凑别的
+    for (const [c, hu] of [['七', 3], ['柒', 6]]) {
+      const w = await SC.wei(c), t = w.t, m = w.r.g.players[0].melds;
+      eq('wei ' + c + ': nobody was asked anything', w.r.asked, []); eq('wei ' + c + ': the meld', m.map((x) => [x.kind, x.cards.join(), x.hu]), [['wei', [t, t, t].join(), hu]]);
+      eq('wei ' + c + ': the pair left the hand', w.r.g.players[0].hand[t], 0); eq('wei ' + c + ': then a discard is due', [w.res.type, w.res.p], ['discard', 0]);
+    }
+    // 不能拆：七七 可以分别用在 六七八 和 七八九 里，别人翻出 七 就能胡（五六七 六七八 七八九 一二三 壹贰叁，9 胡息）；自己翻出 七 就不行，必须偎
+    const split = '六七八 七八九 五六 一二三 壹贰叁', t = tl('七')[0];
+    let r = rig({ 0: { hand: split } }, { hu: () => true }); const win = await r.g.react(1, t, 'flip');
+    eq('wei: the same hand wins when ANOTHER seat flips 七', [r.asked.map((a) => a.q + a.p), win.win && win.win.type, win.win && win.win.h.hu], [['hu0'], 'win', 9]);
+    r = rig({ 0: { hand: split } }, { hu: () => true }); const own = await r.g.react(0, t, 'flip');
+    eq('wei: when seat 0 flips 七 itself the pair cannot be split: forced 偎, nobody asked', [r.asked, r.g.players[0].melds.map((x) => x.kind), own.type], [[], ['wei'], 'discard']);
+  },
+  async ti() {            // 提：四张一样；手里三张 + 自己翻出，或桌上偎着的 + 自己翻出；强制；小字 9、大字 12
+    for (const [c, hu] of [['九', 9], ['玖', 12]]) for (const how of ['hand', 'wei']) {
+      const w = await SC.ti(c, how), t = w.t, m = w.r.g.players[0].melds;
+      eq('ti ' + c + ' ' + how + ': nobody was asked anything', w.r.asked, []);
+      eq('ti ' + c + ' ' + how + ': the meld', m.map((x) => [x.kind, x.cards.join(), x.hu]), [['ti', [t, t, t, t].join(), hu]]);
+      eq('ti ' + c + ' ' + how + ': none left in the hand, then a discard is due', [w.r.g.players[0].hand[t], w.res.type, w.res.p], [0, 'discard', 0]);
+    }
+  },
+  async pao() {           // 跑：别人翻出或打出的牌，正好是你桌上偎的第四张，或你手里三张的第四张；强制；小字 6、大字 9
+    for (const [c, hu] of [['七', 6], ['柒', 9]]) for (const how of ['hand', 'wei']) for (const src of ['flip', 'discard']) {
+      const w = await SC.pao(c, how, src), t = w.t, m = w.r.g.players[0].melds;
+      eq('pao ' + c + ' ' + how + ' ' + src + ': nobody was asked anything', w.r.asked, []);
+      eq('pao ' + c + ' ' + how + ' ' + src + ': the meld', m.map((x) => [x.kind, x.cards.join(), x.hu]), [['pao', [t, t, t, t].join(), hu]]);
+      eq('pao ' + c + ' ' + how + ' ' + src + ': none left in the hand, then a discard is due', [w.r.g.players[0].hand[t], w.res.type, w.res.p], [0, 'discard', 0]);
+    }
+  },
+  async paopeng() {       // 碰过的牌：别人从牌墩翻出的第四张能跑，自己翻出的也能跑；别人打出的第四张不能跑
+    for (const [c, hu] of [['七', 6], ['柒', 9]]) {
+      for (const [P, label] of [[2, 'flipped by another seat'], [0, 'flipped by the player itself']]) {
+        const w = await SC.pao(c, 'peng', 'flip', P), t = w.t;
+        eq('paopeng ' + c + ' ' + label + ': nobody was asked, the 碰 became a 跑', [w.r.asked, w.r.g.players[0].melds.map((x) => [x.kind, x.cards.length, x.hu])], [[], [['pao', 4, hu]]]);
+      }
+      const d = await SC.pao(c, 'peng', 'discard', 2), t = d.t;
+      eq('paopeng ' + c + ' discarded by another seat: still a 碰, no question, the card lands in the discarder\'s discards', [d.r.asked, d.r.g.players[0].melds.map((x) => [x.kind, x.cards.length]), d.r.g.players[2].discards], [[], [['peng', 3]], [t]]);
+    }
+  },
+  async meldhu() {        // 亮出来的牌的胡息（预期值写死）：碰 1/3，偎 3/6，跑 6/9，提 9/12；吃按成的门子：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0
+    eq('meldhu: HU table', E.HU, HU_WANT);
+    const got = {};
+    for (const [k, w] of [['peng', await SC.peng('五', 'flip', true)], ['wei', await SC.wei('七')], ['ti', await SC.ti('九', 'hand')], ['pao', await SC.pao('三', 'hand', 'flip')]]) { got[k] = [w.r.g.players[0].melds[0].hu]; }
+    for (const [k, w] of [['peng', await SC.peng('伍', 'flip', true)], ['wei', await SC.wei('柒')], ['ti', await SC.ti('玖', 'hand')], ['pao', await SC.pao('叁', 'hand', 'flip')]]) got[k].push(w.r.g.players[0].melds[0].hu);
+    eq('meldhu: the melds the engine really made (小字, 大字)', got, { peng: [1, 3], wei: [3, 6], ti: [9, 12], pao: [6, 9] });
+    for (const [hand, c, group, hu] of [['一二', '三', '一二三', 3], ['壹贰', '叁', '壹贰叁', 6], ['二十', '七', '二七十', 3], ['贰拾', '柒', '贰柒拾', 6], ['四五', '三', '三四五', 0], ['三叁', '三', '三三叁', 0]]) eq('meldhu: 吃 ' + group, (await SC.chi(hand, c, true)).r.g.players[0].melds[0].hu, hu);
+  },
+  async forced() {        // 偎、提、跑强制：发生时引擎一个人也没问；吃、碰、胡可选：引擎问了，回答“不要”就什么也不发生
+    for (const [name, w] of [['偎', await SC.wei('七')], ['提', await SC.ti('九', 'hand')], ['提（桌上偎着的）', await SC.ti('九', 'wei')], ['跑（手里三张）', await SC.pao('三', 'hand', 'flip')], ['跑（桌上偎着的）', await SC.pao('三', 'wei', 'discard')], ['跑（桌上碰着的）', await SC.pao('三', 'peng', 'flip')]])
+      eq('forced ' + name + ': nobody was asked', w.r.asked, []);
+    const p = await SC.peng('五', 'flip', false), c = await SC.chi('四五', '三', false);
+    eq('forced: 碰 is asked (and can be refused)', [p.r.asked.map((a) => a.q + a.p), p.r.g.players[0].melds.length], [['peng0'], 0]);
+    eq('forced: 吃 is asked (and can be refused)', [c.r.asked.map((a) => a.q + a.p), c.r.g.players[0].melds.length], [['chi0'], 0]);
+    const h = rig({ 0: { hand: TU.WINS.A.hand } }, { hu: () => false }), res = await h.g.react(1, tl(TU.WINS.A.c)[0], 'flip');
+    eq('forced: 胡 is asked (and can be refused)', [h.asked.filter((a) => a.q === 'hu').map((a) => a.q + a.p), res.type === 'win'], [['hu0'], false]);
   }
 };
 
 (async () => {
   const printTable = process.argv.includes('--table');
   // 1. 课程数据格式 --------------------------------------------------------------------------------
-  const L = TU.LESSONS, TYPES = ['say', 'look', 'tap', 'press', 'recap'], used = {};
-  eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round']);
+  const L = TU.LESSONS, TYPES = ['say', 'look', 'tap', 'press', 'recap'], used = {}, stepText = {};
+  eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round', 'melds']);
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'] };
@@ -229,6 +412,26 @@ const CHECKS = {
       { const cl = claimsOf(shown), units = sceneUnits(s);
         if (units && cl.all && units.some((u) => !u)) fail(where, 'the text says everything is a 门子, but ' + units.filter((u) => !u).length + ' of ' + units.length + ' groups in the scene are not');
         if (units) cl.counts.forEach((n) => { const have = units.filter(Boolean).length; if (n !== have) fail(where, 'the text says ' + n + ' 个门子, the scene has ' + have); }); }
+      // 文字里关于牌的说法，场景里必须有：“一对”“三张一样”“四张一样”“手里有三张”“N 种”“翻出了 X”“一对 X”“手里有 XY”
+      { const gs = sceneGroups(s), has = (n, roles) => gs.some((g) => g.cards.length === n && allSame(g.cards) && (!roles || roles.indexOf(g.role) >= 0));
+        stepText[where] = TU.fmt(rawAll); const shownAll = TU.fmt(rawAll);
+        if (gs.length) {
+          if (/手里(正好)?有一对/.test(shown) && !has(2, ['hand', 'plain'])) fail(where, 'the text says 手里有一对, but the scene has no pair in the hand');
+          if (/三张一样/.test(shown) && !has(3)) fail(where, 'the text says 三张一样, but the scene has no such three');
+          if (/四张一样/.test(shown) && !has(4)) fail(where, 'the text says 四张一样, but the scene has no such four');
+          if (/手里有三张/.test(shown) && !has(3, ['hand', 'plain', 'group'])) fail(where, 'the text says 手里有三张, but the scene has no three in the hand');
+          const kinds = new Set(gs.filter((g) => g.kind).map((g) => g.kind));
+          for (const m of shown.matchAll(/([二三四五六七八九十])种/g)) if (kinds.size && SN.indexOf(m[1]) + 1 !== kinds.size) fail(where, 'the text says ' + m[1] + ' 种, the scene shows ' + kinds.size + ' kinds');
+          const fanS = (s.scene.find((x) => x.fan) || {}).fan, ctr = (s.scene.find((x) => x.center) || {}).center, one = (re) => { const m = shown.match(re); return m && m[1]; };
+          const oneAll = (re) => { const m = shownAll.match(re); return m && m[1]; }, cntIn = (ch) => tl(fanS).filter((t) => nm(t) === ch).length;
+          const flipped = oneAll(new RegExp('翻出了\\s*([' + TILE + '])')), have = oneAll(new RegExp('手里有\\s*([' + TILE + ']{2})(?![' + TILE + '])'));
+          if (flipped && ctr && flipped !== ctr) fail(where, 'the text says 翻出了 ' + flipped + ', the card on the table is ' + ctr);
+          const allOf = (re) => Array.from(shownAll.matchAll(re)).map((m) => m[1]);
+          if (fanS) allOf(new RegExp('(?<!没有)一对\\s+([' + TILE + '])', 'g')).forEach((x) => { if (cntIn(x) !== 2) fail(where, 'the text says 一对 ' + x + ', the hand has ' + cntIn(x) + ' of it'); });
+          if (fanS) allOf(new RegExp('没有一对\\s+([' + TILE + '])', 'g')).forEach((x) => { if (cntIn(x) === 2) fail(where, 'the text says 没有一对 ' + x + ', but the hand has a pair of it'); });
+          if (fanS && ctr) for (const m of shownAll.matchAll(new RegExp('([' + TILE + ']{2}) 加上 ([' + TILE + '])', 'g'))) { if (!fanS.split('|').some((st) => st.indexOf(m[1]) >= 0)) fail(where, 'the text says ' + m[1] + ' 加上 ' + m[2] + ', but no stack of the hand is ' + m[1]); if (m[2] !== ctr) fail(where, 'the text says ' + m[1] + ' 加上 ' + m[2] + ', the card on the table is ' + ctr); }
+          if (have && fanS && !fanS.split('|').some((st) => st.indexOf(have) >= 0)) fail(where, 'the text says 手里有 ' + have + ', but no stack of the hand is ' + have);
+        } }
       // 场景：牌能认出来，每种牌不超过 4 张
       const cnt = Array(20).fill(0), add = (cs) => tl(cs).forEach((t) => { if (Number.isNaN(t)) fail(where, 'unknown tile in ' + cs); else cnt[t]++; });
       (s.scene || []).forEach((sc) => {
@@ -245,11 +448,30 @@ const CHECKS = {
         if (sc.win) { const w = TU.WINS[sc.win]; add(w.hand); add(w.c); }
         if (sc.center) add(sc.center);
         if (sc.fan) add(sc.fan);
+        if (sc.table) sc.table.forEach((m) => { add(m.cards); meldSpec(where, m); });
+        if (sc.flow) {            // “手里 ＋ 翻出 → 亮出来的”：箭头前面的牌才算（后面是同一批牌换了个样子），前后的牌必须一样
+          const bef = [], aft = []; let side = bef;
+          sc.flow.forEach((it) => { if (it === '→') side = aft; else if (typeof it !== 'string') side.push(it.cards || it.meld.cards); });
+          bef.forEach(add); eq(where + ' flow keeps the cards', tl(bef.join('')).sort((a, b) => a - b), tl(aft.join('')).sort((a, b) => a - b));
+          sc.flow.forEach((it) => { if (it.meld) meldSpec(where, it.meld); });
+        }
       });
       cnt.forEach((v, t) => { if (v > 4) fail(where, nm(t) + ' appears ' + v + ' times in one scene'); });
       if (s.type === 'tap') { if (!s.scene.some((x) => x.fan && x.target)) fail(where, 'tap step without a target'); if (!s.hint) fail(where, 'tap step without a hint'); }
-      if (s.type === 'press') { eq(where + ' answer', s.answer, 'hu'); ['chi', 'peng', 'pass'].forEach((k) => { if (!s.wrong || !s.wrong[k]) fail(where, 'no hint for the wrong button ' + k); }); }
+      if (s.type === 'press') { const BTN = ['chi', 'peng', 'pass', 'hu']; if (BTN.indexOf(s.answer) < 0) fail(where, 'press step with answer ' + s.answer); BTN.filter((k) => k !== s.answer).forEach((k) => { if (!s.wrong || !s.wrong[k]) fail(where, 'no hint for the wrong button ' + k); }); if (s.wrong && s.wrong[s.answer]) fail(where, 'a hint for the right button'); }
     });
+  }
+  // 台账状态：用到“不是已裁定”的规则断言的课，小结最后一段必须是免责句
+  for (const l of L) {
+    const unruled = [...new Set([].concat(...l.steps.map((s) => (s.facts || []).map((f) => TU.FACTS[f] && TU.FACTS[f].ledger).filter((x) => x && LEDGER_RULED.indexOf(x) < 0))))];
+    const recap = l.steps[l.steps.length - 1];
+    if (unruled.length && recap.text[recap.text.length - 1] !== DISCLAIMER) fail('lesson ' + l.id, 'uses rules whose ledger status is not 已裁定 (' + unruled.join(',') + '), so the last paragraph of the recap must be the disclaimer');
+  }
+  for (const id of Object.keys(PHRASES)) {
+    const texts = (used[id] || []).map((k) => stepText[k]);
+    if (!texts.length) fail('phrases ' + id, 'no step uses this fact');
+    PHRASES[id].must.forEach((re) => { if (!texts.some((t) => re.test(t))) fail('phrases ' + id, 'no step that uses this fact says ' + re); });
+    PHRASES[id].not.forEach((re) => { (used[id] || []).forEach((k) => { if (re.test(stepText[k])) fail('phrases ' + id, k + ' says something this fact rules out: ' + re); }); });
   }
   // 2. 规则断言的出处 -----------------------------------------------------------------------------
   for (const id of Object.keys(TU.FACTS)) {
@@ -299,6 +521,19 @@ const CHECKS = {
     const keepsWin = E.discardable(plD).filter((t) => { const h2 = plD.hand.slice(); h2[t]--; return [...Array(20).keys()].some((c) => h2[c] <= 3 && ((E.checkHu({ hand: h2.slice(), melds: [peng] }, c, 'flip') || {}).hu >= minHu)); });
     eq('L3 discard: the only discard that leaves a winning hand, worked out from the engine', keepsWin.map(nm), ['拾']);
     eq('L3 discard: the target is that discard', f.target, nm(keepsWin[0])); }
+  // 第 4 课：每一行“手里 ＋ 翻出 → 亮出来的”让引擎真走一遍；练习步的答案由引擎推（座位 0 手里是场景里的手牌，上家翻出场景里那张牌，引擎问座位 0 什么，答案就是什么）
+  for (const l of L) for (let si = 0; si < l.steps.length; si++) {
+    const st = l.steps[si], where = l.id + '#' + (si + 1);
+    for (const sc of st.scene || []) if (sc.flow) await flowByEngine(where, sc.flow);
+    if (st.type === 'press' && st.answer !== 'hu') {
+      const f = st.scene.find((x) => x.fan).fan, c = tl(st.scene.find((x) => x.center).center)[0]; let plans = null;
+      const r = rig({ 0: { hand: f } }, { chi: (p, pl) => { plans = pl; return null; } });
+      await r.g.react(3, c, 'flip');
+      eq(where + ' press: the hand has 14 cards', tl(f).length, 14);
+      eq(where + ' press: the engine asks seat 0 about exactly one thing, the answer', [...new Set(r.asked.filter((a) => a.p === 0).map((a) => a.q))], [st.answer]);
+      if (st.answer === 'chi') eq(where + ' press: one way to 吃, one group', plans && plans.map((pl) => pl.map((g) => g.slice().sort((a, b) => a - b).join())), [['2,3,4']]);
+    }
+  }
   // 4. 检查本身是活的：改掉预期的一个数，检查就该报错 ---------------------------------------------------
   { const save = E.MODES.qidong.minHu; E.MODES.qidong.minHu = 7; const before = bad; quiet = true; try { CHECKS.minhu(); } catch (e) { /* */ } quiet = false; const caught = bad > before; bad = before; E.MODES.qidong.minHu = save;
     if (!caught) fail('meta', 'changing MODES.qidong.minHu was not caught'); }

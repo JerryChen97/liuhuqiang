@@ -53,6 +53,11 @@
 .tcr p{font-size:16px;line-height:1.6;margin-top:6px}
 .tcr p span{display:inline-block;min-width:68px;margin-right:8px;font-size:12px;color:#C9D3CB}
 .tcr p.zp{color:#F6E3A8}
+/* 亮在桌上的牌（第 4 课）：“手里 ＋ 翻出 → 亮出来的”一行，和成排的亮牌 */
+.tflow{display:flex;align-items:flex-end;justify-content:center;gap:12px}
+.tflow .top{align-self:center;font:900 22px/1 'Noto Serif SC','Songti SC','STSong','SimSun',serif;color:#E8B84A}
+.ttable{align-items:flex-end}
+.tcard p.tnote{margin-top:12px;font-size:15px;line-height:1.6;color:#C9D3CB}
 /* 下方导航 */
 .tnav{position:absolute;right:40px;bottom:36px;display:flex;gap:14px;align-items:center}
 .tn{height:64px;min-width:120px;padding:0 24px;border:2px solid rgba(239,234,219,.45);border-radius:14px;background:transparent;font:700 18px 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif}
@@ -97,6 +102,8 @@
 .tut.ph .tfanbox .fan{left:calc(50% - 300px);top:-10px}
 .tut.ph .tz{zoom:1.45}
 .tut.ph .tcmp{gap:10px}
+.tut.ph .tflow{gap:8px}
+.tut.ph .tcard p.tnote{font-size:17px;line-height:1.5;margin-top:8px}
 .tut.ph .tcr{padding:10px 14px}.tut.ph .tcr p{font-size:17px;line-height:1.5}.tut.ph .tcr p span{display:block;min-width:0;margin:0;font-size:14px}
 .tut.ph .tnav{left:0;right:0;bottom:0;height:108px;padding:0 12px;box-sizing:border-box;justify-content:space-between;gap:10px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5}
 .tut.ph .tn{height:64px;min-width:0;padding:0 14px;font-size:17px}
