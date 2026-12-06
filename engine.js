@@ -5,12 +5,18 @@ const big = (t) => (t >= 10 ? 1 : 0), num = (t) => t % 10, twin = (t) => (t < 10
 const red = (t) => num(t) === 1 || num(t) === 6 || num(t) === 9;
 const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // Rule sets. n = players; deal = cards dealt to each player (the dealer gets one more, shown); minHu = 起胡 line;
-// huDiscard = a card discarded by another player may be won on (放炮); xing = 翻醒 after a win;
-// mingPao = 打明跑 bars the discarder from 吃/碰. 冷江 values follow the 娄底放炮罚 rules published by 白金岛
-// (three players, 21/20 cards, 15 胡息, discards can be won on); 冷江's own details are not confirmed.
+// huDiscard = a card discarded by another player may be won on (放炮); mustHuDiscard = then the player must win;
+// xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰.
+// scoring 'share': 几胡几分, every other player pays one share (the discarder pays all of them).
+// scoring 'fangpao': 娄底放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
+// 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
+// and the match is settled once somebody reaches `matchTarget`.
+// loudi = 娄底放炮罚 as the 多乐 and 白金岛 rule pages publish it (and a Zhihu write-up for the final settlement). 冷水江 belongs
+// to 娄底, but no page about 冷江 itself was found, so 冷江 is not assumed to be the same: it keeps its own entry.
 const MODES = {
-  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false }
+  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, scoring: 'share' },
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, scoring: 'share' },
+  loudi: { id: 'loudi', name: '娄底放炮罚', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: true, xing: false, mingPao: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10 }
 };
 
 function comboHu(g) {
@@ -151,6 +157,28 @@ function arrange(hand) {
   const r = f();
   return { v: r.v + base, groups: fixed.concat(r.g) };
 }
+// 名堂 of a winning hand h (as returned by checkHu) in the 娄底放炮罚. ctx: src of the winning card, deckLeft (cards left
+// in the deck after it), tian (the dealer's opening hand), di (a player wins on the dealer's first discard).
+// 'x2' names double the 胡息; 'hundred' names make the win count as 100. Returns { names, reds, base, x }.
+function mingtang(h, ctx, cap) {
+  const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
+  const add = (id, name, kind) => names.push({ id, name, kind });
+  if (ctx.tian) add('tian', '天胡', 'hundred');
+  if (ctx.di) add('di', '地胡', 'hundred');
+  if (reds >= 13) add('shisanhong', '十三红', 'hundred'); else if (reds >= 10) add('honghu', '红胡', 'x2');
+  if (reds === 0) add('wuhu', '乌胡', 'hundred');
+  if (reds === 1) add('yidianhong', '一点红', 'x2');
+  // 一块匾: every red card sits in one 门子, and that 门子 is red from end to end
+  const rg = h.groups.filter((g) => g.cards.some(red));
+  if (rg.length === 1 && rg[0].kind !== 'pair' && rg[0].cards.every(red)) add('yikuaibian', '一块匾', 'x2');
+  if (h.hu === 30) add('sanshihu', '三十胡', 'hundred');
+  if (h.hu === 20) add('kahu', '卡胡', 'x2');
+  if (ctx.src !== 'discard' && ctx.deckLeft === 0) add('haidi', '海底胡', 'x2');
+  if (ctx.src === 'self' && !ctx.tian) add('zimo', '自摸', 'x2');
+  let x = h.hu; if (names.some((n) => n.kind === 'hundred')) x = Math.max(x, 100);
+  for (const n of names) if (n.kind === 'x2') x *= 2;
+  return { names, reds, base: h.hu, x: Math.min(x, cap) };
+}
 const discardable = (pl) => { const r = []; for (let t = 0; t < 20; t++) if (pl.hand[t] > 0 && pl.hand[t] < 3) r.push(t); return r; };
 const handSize = (pl) => pl.hand.reduce((a, b) => a + b, 0);
 const total = (pl) => handSize(pl) + pl.melds.reduce((a, m) => a + m.cards.length, 0);
@@ -179,7 +207,7 @@ const AI = {
 };
 
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). Any of huDiscard / xing / mingPao may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / scoring may be overridden per game.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
@@ -191,11 +219,15 @@ class Game {
     // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
     this.mingPao = !!pick('mingPao', base.mingPao);
     this.huDiscard = !!pick('huDiscard', base.huDiscard);
-    this.xing = !!pick('xing', base.xing);
-    this.mode = Object.assign({}, base, { mingPao: this.mingPao, huDiscard: this.huDiscard, xing: this.xing });
+    this.mustHuDiscard = !!pick('mustHuDiscard', base.mustHuDiscard);
+    this.scoring = pick('scoring', base.scoring || 'share');
+    this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
+    this.mode = Object.assign({}, base, { mingPao: this.mingPao, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
-    this.players = Array.from({ length: this.n }, () => ({ score: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
-    this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.deck = []; this.cur = null;
+    this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = base.huangPenalty || 0;
+    // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
+    this.players = Array.from({ length: this.n }, () => ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
+    this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
   addMeld(p, kind, t, cards) { const m = { kind, t, cards, hu: kind === 'chi' ? comboHu(cards) : HU[kind][big(t)] }; this.players[p].melds.push(m); return m; }
@@ -212,30 +244,52 @@ class Game {
     const pl = this.players[x];
     return total(pl) > target(pl, this.deal) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % this.n };
   }
-  async win(w, h, src, from) {
-    const N = this.n;
-    let xing = null;
+  async win(w, h, src, from, extra) {
+    const N = this.n, deckLeft = this.deck.length;
+    let xing = null, mt = null;
     if (this.xing) {
       let xc, fromDeck = false;
       if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = h.card;
       let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
       xing = { card: xc, count: cnt, fromDeck };
     }
-    const unit = h.hu + (xing ? xing.count * this.xingBonus : 0), pays = Array(N).fill(0);
-    if (src === 'discard') { pays[from] -= (N - 1) * unit; pays[w] += (N - 1) * unit; }
+    let unit = h.hu + (xing ? xing.count * this.xingBonus : 0);
+    const pays = Array(N).fill(0);
+    if (this.scoring === 'fangpao') {
+      const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
+      mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di }, this.cap);
+      unit = mt.x; pays[w] += unit;
+      if (src === 'discard') pays[from] -= Math.min(unit, this.loss);
+    } else if (src === 'discard') { pays[from] -= (N - 1) * unit; pays[w] += (N - 1) * unit; }
     else for (let i = 0; i < N; i++) if (i !== w) { pays[i] -= unit; pays[w] += unit; }
     for (let i = 0; i < N; i++) this.players[i].score += pays[i];
     this.dealer = w; this.cur = null;
-    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays };
+    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays, mingtang: mt };
     await this.emit('win', res);
     return res;
   }
-  async huang() { this.cur = null; const res = { type: 'huang' }; await this.emit('huang', res); return res; }
+  async huang() {
+    this.cur = null;
+    const pays = Array(this.n).fill(0);
+    if (this.scoring === 'fangpao' && this.huangPenalty) { pays[this.dealer] -= this.huangPenalty; this.players[this.dealer].score += pays[this.dealer]; }
+    const res = { type: 'huang', pays }; await this.emit('huang', res); return res;
+  }
+  // 满100胡 ends a match under 'fangpao'
+  matchOver() { return this.scoring === 'fangpao' && this.players.some((p) => p.score >= this.matchTarget); }
+  // Settlement (the method written up on Zhihu): every player's 胡息 rounded to tens, minus the lowest one, then
+  // result = players x own - everybody's sum, so the results cancel out.
+  settleMatch() {
+    const N = this.n, r10 = (v) => Math.floor(v / 10 + 0.5) * 10, hu = this.players.map((p) => p.score);
+    const base = Math.min(...hu.map(r10)), a = hu.map((v) => r10(v) - base), sum = a.reduce((x, y) => x + y, 0);
+    return { hu, a, final: a.map((v) => N * v - sum) };
+  }
+  newMatch() { const m = this.settleMatch(); this.players.forEach((p, i) => { p.total += m.final[i]; p.score = 0; }); this.matches++; return m; }
   async tryHu(p, c, src, from) {
     const pl = this.players[p];
     if (pl.dead) return null;
     const h = checkHu(pl, c, src);
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
+    if (src === 'discard' && this.mustHuDiscard) return { win: await this.win(p, h, src, from) };
     if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
     pl.passedHu = h.hu; return null;
   }
@@ -300,14 +354,14 @@ class Game {
     this.round++;
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-    this.deck = deck; this.cur = null;
+    this.deck = deck; this.cur = null; this.nDiscards = 0;
     const N = this.n;
     for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
     for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D); pl.passedHu = h.hu; } }
+      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
@@ -322,7 +376,7 @@ class Game {
         const opts = discardable(pl);
         // 死手: must discard but has nothing to discard; cannot win or claim for the rest of the round
         if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % N }; continue; }
-        const t = await this.io.askDiscard(p, opts); pl.hand[t]--; this.cur = { p, c: t, src: 'discard' };
+        const t = await this.io.askDiscard(p, opts); pl.hand[t]--; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
         await this.emit('discard', { p, c: t }); r = await this.react(p, t, 'discard');
       }
       if (r.win) return r.win;
@@ -331,4 +385,4 @@ class Game {
     }
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
+if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mingtang, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
