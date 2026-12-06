@@ -95,14 +95,16 @@ const LEDGER_RULED = ['RL-11', 'RL-12', 'RL-13'];
 const DISCLAIMER = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';
 // 每条规则断言配“课文里该有的说法”和“不该有的说法”（短语，不是逐字比对）：用到这条断言的步骤合起来，每个 must 至少出现一次，not 一次也不能出现
 const PHRASES = {
-  peng: { must: [/一对/, /不想碰/], not: [/必须碰|强制碰/] },
+  peng: { must: [/一对/, /不想碰/], not: [/必须碰|强制碰/, /碰：三张加/] },
   chi: { must: [/凑成一句话/, /吃也是可选的/], not: [/必须吃|强制吃/] },
   chiwho: { must: [/翻牌人自己和他的下家/, /别人打出的牌，只有下家/], not: [/(每一?家|所有人|大家|谁都)[^。；]{0,4}(能|可以)吃/] },
-  wei: { must: [/必须偎/, /不能把这一对拆开/], not: [/可以不偎|不想偎/] },
-  ti: { must: [/四张一样的牌是提/], not: [/可以不提|不想提/] },
-  pao: { must: [/是你桌上偎或碰的第四张，或是你手里三张的第四张/, /自动进行/], not: [/可以不跑|不想跑/] },
+  wei: { must: [/必须偎：三张亮在桌上，自动进行/, /不能把这一对拆开/], not: [/可以不偎|不想偎/, /偎：[二两四]张亮在桌上/] },
+  ti: { must: [/四张一样的牌是提/, /手里有三张，自己再翻出第四张；或者桌上已经偎着的，自己又翻出第四张/], not: [/可以不提|不想提/, /(三张|偎着的)[^。；]{0,6}(别人|对家|上家|下家)[^。；]{0,3}翻出第四张/] },
+  pao: { must: [/别人翻出的牌，是你桌上偎或碰的第四张，或是你手里三张的第四张/, /自动进行/], not: [/可以不跑|不想跑/, /自己翻出的牌，是你桌上偎或碰的第四张/] },
   paopeng: { must: [/碰过的牌，只有从牌墩翻出的第四张才能跑/], not: [/碰过的牌[^。]{0,12}打出的牌?也?能跑/] },
   meldhu: { must: [/碰：小字 1，大字 3；偎：3，6；跑：6，9；提：9，12/, /吃按它成的门子算：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0/], not: [] },
+  pair: { must: [/有提或跑时，胡牌还要多一对一样的牌当将/], not: [/有(偎|碰|吃)[^。；]{0,8}(胡牌)?还要多一对/] },
+  cover: { must: [/偎和提亮出来时只翻开一张，其余盖着/], not: [/偎和提[^。；]{0,8}(全部翻开|都翻开)/] },
   forced: { must: [/偎、提、跑是强制的/, /吃、碰、胡可选/], not: [/吃、碰、偎、提、跑[^。]{0,6}强制/] },
   pengself: { must: [/碰着的，自己翻出第四张是跑，不是提/], not: [/碰着的[^。]{0,12}(?<!不)是提/] },
   afterwei: { must: [/偎之后，还要打一张牌/], not: [/偎之后[^。]{0,6}(不用|不必|不要)打/] },
@@ -138,9 +140,13 @@ const STEP_PHRASES = {
   'goal#2': [/碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 4 课讲）/],
   'goal#6': [/胡是胡牌，过是不要这张牌，碰和吃第 4 课讲/],
   'goal#7': [/还要多一对一样的牌当将，第 4 课讲/],
-  'melds#6': [/偎之后，还要打一张牌/],
+  'melds#1': [/偎和提亮出来时只翻开一张，其余盖着/],
+  'melds#5': [/上家（排在你前面的一位）翻出了 三/],
+  'melds#6': [/必须偎：三张亮在桌上，自动进行/, /偎之后，还要打一张牌/],
   'melds#7': [/碰着的，自己翻出第四张是跑，不是提/, /第一个提或跑之后，还要打一张牌，第二个起不用/],
   'melds#8': [/跑之后也要打一张牌（第二个提或跑起不用）/],
+  'melds#9': [/有提或跑时，胡牌还要多一对一样的牌当将/],
+  'melds#10': [/碰：一对加别人的一张/, /吃：两张加一张凑门子/, /偎：自己翻出，手里有一对/, /提、跑：四张一样/],
   'priority#6': [/平时庄家先打一张牌；起手有两个提就不一样/],
   'round#1': [/下一个轮到的人叫下家/, /谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄/],
   'round#2': [/牌墩（还没翻的牌叠成的一摞）/],
@@ -316,7 +322,6 @@ const CHECKS = {
     }
     if (firstDiscardByDealer < N / 2) fail('deal', 'dealer discarded first in only ' + firstDiscardByDealer + ' of ' + N);
   },
-  autostack() { /* 界面行为，README 原文已核对；界面测试里摆牌 */ },
   async flip() {          // 翻出的牌不进手：没人要时落进翻牌人的弃牌，手牌张数不变，下一个翻牌的是下家
     let drops = 0, g, snap = null, last = null, expect = null;
     const N = 200, sz = (p) => p.hand.reduce((a, b) => a + b, 0);
@@ -898,6 +903,7 @@ Object.assign(CHECKS, {
           if (flipped && ctr && flipped !== ctr) fail(where, 'the text says 翻出了 ' + flipped + ', the card on the table is ' + ctr);
           const allOf = (re) => Array.from(shownAll.matchAll(re)).map((m) => m[1]);
           if (fanS) allOf(new RegExp('(?<!没有)一对\\s+([' + TILE + '])', 'g')).forEach((x) => { if (cntIn(x) !== 2) fail(where, 'the text says 一对 ' + x + ', the hand has ' + cntIn(x) + ' of it'); });
+          if (fanS) allOf(new RegExp('(?:手里有|还有)一张\\s+([' + TILE + '])', 'g')).forEach((x) => { if (cntIn(x) !== 1) fail(where, 'the text says 一张 ' + x + ', the hand has ' + cntIn(x) + ' of it'); });
           if (fanS) allOf(new RegExp('没有一对\\s+([' + TILE + '])', 'g')).forEach((x) => { if (cntIn(x) === 2) fail(where, 'the text says 没有一对 ' + x + ', but the hand has a pair of it'); });
           if (fanS && ctr) for (const m of shownAll.matchAll(new RegExp('([' + TILE + ']{2}) 加上 ([' + TILE + '])', 'g'))) { if (!fanS.split('|').some((st) => st.indexOf(m[1]) >= 0)) fail(where, 'the text says ' + m[1] + ' 加上 ' + m[2] + ', but no stack of the hand is ' + m[1]); if (m[2] !== ctr) fail(where, 'the text says ' + m[1] + ' 加上 ' + m[2] + ', the card on the table is ' + ctr); }
           if (have && fanS && !fanS.split('|').some((st) => st.indexOf(have) >= 0)) fail(where, 'the text says 手里有 ' + have + ', but no stack of the hand is ' + have);
@@ -922,6 +928,7 @@ Object.assign(CHECKS, {
         if (sc.flow) {            // “手里 ＋ 翻出 → 亮出来的”：箭头前面的牌才算（后面是同一批牌换了个样子），前后的牌必须一样
           const bef = [], aft = []; let side = bef;
           sc.flow.forEach((it) => { if (it === '→') side = aft; else if (typeof it !== 'string') side.push(it.cards || it.meld.cards); });
+          { const mm = sc.flow.filter((it) => it.meld).pop(); for (const m of shown.matchAll(/([二三四])张亮在桌上/g)) if (mm && mm.meld.cards.length !== '二三四'.indexOf(m[1]) + 2) fail(where, 'the text says ' + m[1] + '张亮在桌上, the meld in the scene has ' + mm.meld.cards.length + ' cards'); }
           bef.forEach(add); eq(where + ' flow keeps the cards', tl(bef.join('')).sort((a, b) => a - b), tl(aft.join('')).sort((a, b) => a - b));
           sc.flow.forEach((it) => { if (it.meld) meldSpec(where, it.meld); });
         }
@@ -962,6 +969,14 @@ Object.assign(CHECKS, {
     [].concat(f.engine || []).forEach((nm2) => { if (!CHECKS[nm2]) fail('fact ' + id, 'no engine check named ' + nm2); });
     if (!used[id]) fail('fact ' + id, 'not used by any step');
   }
+  // FACTS 的 id 全仓库唯一：写在源文件里的每个 id 只能出现一次（对象字面量里同名的，后一条悄悄盖掉前一条，前一条的出处和引擎检查就没人跑了：B1 合并时出过事），
+  // 而且写在源文件里的 id 就是 FACTS 里的 id（r_ 开头的是从调研表生成的）；每个引擎检查（CHECKS 里的名字）至少被一条断言引用，没人引用的检查永远不会跑
+  { const src = fs.readFileSync(path.join(__dirname, '..', 'tutorial.js'), 'utf8'), ids = [];
+    for (const re of [/const FACTS = \{\n([\s\S]*?)\n  \};/g, /Object\.assign\(FACTS, \{\n([\s\S]*?)\n  \}\);/g]) for (const m of src.matchAll(re)) for (const k of m[1].matchAll(/^ {4}([A-Za-z0-9_]+): \{/gm)) ids.push(k[1]);
+    eq('FACTS source: no id is written twice', ids.filter((id, i) => ids.indexOf(id) !== i), []);
+    eq('FACTS source: the ids in the source are the ids of FACTS (except the generated r_…)', ids.slice().sort(), Object.keys(TU.FACTS).filter((k) => !/^r_/.test(k)).sort());
+    const refd = new Set([].concat(...Object.values(TU.FACTS).map((f) => [].concat(f.engine || []))));
+    eq('CHECKS: every engine check is referenced by at least one fact (an unreferenced one never runs)', Object.keys(CHECKS).filter((n) => !refd.has(n)), []); }
   for (const name of [...new Set([].concat(...Object.values(TU.FACTS).map((f) => [].concat(f.engine || []))))]) { try { await CHECKS[name](); } catch (e) { fail('check ' + name, e && e.stack || e); } }
   // 3. 例题：答案是对的，别的选项是错的 --------------------------------------------------------------
   { const s = L[0].steps[5], fanS = s.scene.find((x) => x.fan).fan, cands = tl(fanS), partialS = s.scene.find((x) => x.partial).partial, partial = tl(partialS);
@@ -1008,7 +1023,8 @@ Object.assign(CHECKS, {
     if (st.type === 'press' && st.answer !== 'hu' && !st.scene.some((x) => x.pick)) {
       const f = st.scene.find((x) => x.fan).fan, c = tl(st.scene.find((x) => x.center).center)[0]; let plans = null;
       const r = rig({ 0: { hand: f } }, { chi: (p, pl) => { plans = pl; return null; } });
-      await r.g.react(3, c, 'flip');
+      const who = (st.text.join('').match(/(上家|下家|对家)[^，。]{0,12}翻出了/) || [])[1];          // 课文里写了谁翻出，就让那个座位翻（座位 0 是“你”，3 是上家，1 是下家，2 是对家）；没写“别人”，默认上家
+      await r.g.react(who ? { 上家: 3, 下家: 1, 对家: 2 }[who] : 3, c, 'flip');
       eq(where + ' press: the hand has 14 cards', tl(f).length, 14);
       eq(where + ' press: the engine asks seat 0 about exactly one thing, the answer', [...new Set(r.asked.filter((a) => a.p === 0).map((a) => a.q))], [st.answer]);
       if (st.answer === 'chi') eq(where + ' press: one way to 吃, one group', plans && plans.map((pl) => pl.map((g) => g.slice().sort((a, b) => a - b).join())), [['2,3,4']]);
