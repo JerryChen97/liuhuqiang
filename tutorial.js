@@ -42,7 +42,27 @@
     claim: { text: '翻出或打出的牌，能胡的胡，能碰、能吃的拿走；没人要就落进打牌人的弃牌，轮到下一家翻牌', readme: '吃、碰、胡可选', engine: 'claim' },
     afterclaim: { text: '吃或碰之后，要从手里打出一张牌', engine: 'afterclaim' },
     uidiscard: { text: '打牌：点一张牌选中，再按「打出」（手机）或再点一次（电脑）；手机上也可以把牌往上划直接打出', readme: '点牌选中后按“打出”，或把牌往上划直接打出', ui: '开局页说明（ui.js startHtml）；上划打出是 ui.js 的 drag/endDrag，test/ui.js 的手机局里上划和点牌各打一半' },
-    forced: { text: '偎、提、跑为强制动作，吃、碰、胡可选', readme: '偎、提、跑为强制动作；吃、碰、胡可选', ledger: 'RL-04' },
+    forced: { text: '偎、提、跑为强制动作（引擎不问玩家，自动进行），吃、碰、胡可选（引擎问，可以不要）', readme: '偎、提、跑为强制动作；吃、碰、胡可选', engine: 'forced', ledger: 'RL-04' },
+    melds5: { text: '桌上亮出来的牌一共五种：吃、碰、偎、提、跑', engine: 'melds5', ui: 'ui.js 的 KIND 表（吃、碰、偎、提、跑）' },
+    meldsum: { text: '亮出来的牌也有胡息，和手里凑成的门子的胡息加在一起算', engine: 'meldsum', ledger: 'RL-03' },
+    cover: { text: '偎和提亮在桌上时只翻开一张，其余盖着', ui: 'ui.js meldHtml / meldT：偎 [盖 盖 翻开]、提 [盖 盖 盖 翻开]；test/ui-tutorial.js 在浏览器里对照真牌桌的画法' },
+    peng: { text: '手里有一对一样的牌，别人翻出或打出同一张，可以碰：三张亮在桌上；碰是可选的', readme: '吃、碰、胡可选', engine: 'peng', ledger: 'RL-04' },
+    chi: { text: '手里两张加桌上那张，凑成一句话、二七十或绞牌，可以吃：三张亮在桌上；吃是可选的', readme: '吃、碰、胡可选', engine: 'chi', ledger: 'RL-04' },
+    chiwho: { text: '翻出的牌，翻牌人自己和他的下家能吃；别人打出的牌，只有下家能吃', engine: 'chiwho' },
+    wei: { text: '自己翻出的牌，手里正好有一对一样的：必须偎，三张亮在桌上，不能把这一对拆开去凑别的门子', readme: '自己翻出的牌和手里一对相同时必须偎，不能拆开用来胡', engine: ['wei', 'sharedrules'], ledger: 'RL-11' },
+    ti: { text: '四张一样的牌是提：手里三张加自己翻出的第四张，或桌上已经偎着的牌自己又翻出第四张', engine: 'ti', ledger: 'RL-04' },
+    pao: { text: '别人翻出或打出的牌，正好是你桌上偎的第四张，或你手里三张的第四张：跑，四张亮在桌上', engine: 'pao', ledger: 'RL-04' },
+    paopeng: { text: '碰过的牌，只有从牌墩翻出的第四张才能跑，别人打出的不行', readme: '碰过的牌只能跑翻出来的第四张', engine: 'paopeng' },
+    meldhu: { text: '胡息：碰 小字 1、大字 3；偎 3、6；跑 6、9；提 9、12；吃按它成的门子算', engine: 'meldhu', ledger: 'RL-03' },
+    doors: { text: '成牌有两处：手里凑成的门子（三张一组），和桌上亮出来的牌（吃、碰、偎、提、跑）；两处的胡息加在一起算', engine: 'meldsum', ledger: 'RL-03' },
+    xiajia: { text: '下家：按顺序下一个轮到的人（牌桌上在右手边）', readme: '右（下家）', engine: 'flip' },
+    anyone: { text: '胡和碰不限座位：别人翻出或打出的牌，谁手里的牌够，谁就可以胡、可以碰', engine: 'anyone', ledger: 'RL-04' },
+    afterclaim2: { text: '吃或碰之后，那个人打一张牌，没人要就落进他的弃牌，之后从他的下家翻牌（不是原来的轮次）', engine: 'afterclaim2' },
+    dealer: { text: '庄家：谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄', readme: '谁胡谁坐庄，黄牌不换庄', engine: 'dealer', ledger: 'RL-01' },
+    deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
+    discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
+    fangpao: { text: '放炮：别人打出的牌被胡；开局页的“放炮”开关关掉后，只能胡牌墩翻出的牌', readme: '关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ledger: 'RL-02', ui: 'ui.js 开局页的“放炮”开关' },
+    buttons: { text: '牌桌上问你的四个按钮：吃、碰、过、胡；过是不要这张牌', engine: 'buttons', ui: 'ui.js 的按钮 吃、碰、过、胡（test/tutorial.js 读 ui.js 核对）' },
     mjsuits: { text: '常见麻将：万、条、筒三种花色，常见的还有风、箭牌', common: true },
     mj13: { text: '常见麻将：每人 13 张，庄家 14 张', common: true },
     mjdraw: { text: '麻将：摸牌进手，再打一张', common: true },
@@ -61,10 +81,14 @@
   };
   const plOf = (hand) => { const h = Array(20).fill(0); tiles(hand).forEach((t) => h[t]++); return { hand: h, melds: [] }; };
   const winOf = (id) => { const w = WINS[id]; return EN.checkHu(plOf(w.hand), t1(w.c), w.src); };
+  // 桌上亮着的牌：{kind, cards:'牌', hu?}。偎、提、跑、碰的胡息从引擎的 HU 表取；吃的胡息写在数据里（测试里另有独立的表核对）。
+  const meldOf = (m) => { const cs = tiles(m.cards); return { kind: m.kind, t: m.kind === 'chi' ? -1 : cs[0], cards: cs, hu: m.hu != null ? m.hu : EN.HU[m.kind][cs[0] >= 10 ? 1 : 0] }; };
+  // 台账里不是“已裁定”的规则，课的小结最后一段要写这一句（test/tutorial.js 里也写死了一份）
+  const DISCLAIMER = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';
 
   // ---------------------------------------------------------------------------------------------
   // 课程。step.type：say 说明 / look 看牌例 / tap 点对的牌 / press 按对的按钮 / recap 小结。
-  // 文字里的 {…} 在画的时候换成引擎里的值：{minHu:qidong} {deal:qidong} {deal1:qidong} {hu:A} {op}。
+  // 文字里的 {…} 在画的时候换成引擎里的值：{minHu:qidong} {deal:qidong} {deal1:qidong} {hu:A} {mh:pengS} {lesson:melds}（第几课）{op}。
   // ---------------------------------------------------------------------------------------------
   const LESSONS = [
     {
@@ -73,8 +97,8 @@
         { type: 'say', title: '一共 80 张牌', facts: ['deck80', 'red'],
           text: ['牌分小字和大字：小字 一 到 十，大字 壹 到 拾，共 20 种，每种 4 张，一共 80 张。', '二、七、十 和 贰、柒、拾 是红字，其余是黑字。'],
           scene: [{ rows: [{ label: '小字', tiles: '一二三四五六七八九十' }, { label: '大字', tiles: '壹贰叁肆伍陆柒捌玖拾' }] }] },
-        { type: 'say', title: '三张一组，叫门子', facts: ['groups3'],
-          text: ['手里的牌要一组一组凑起来，每组三张，这样的一组叫门子。', '门子有三种：一句话、绞牌、坎。'],
+        { type: 'say', title: '三张一组，叫门子', facts: ['groups3', 'doors'],
+          text: ['手里的牌要一组一组凑起来，每组三张，这样的一组叫门子。', '手里凑成的门子有三种：一句话、绞牌、坎。'],
           scene: [{ groups: [{ cards: '三四五', kind: 'seq' }, { cards: '三三叁', kind: 'jiao' }, { cards: '五五五', kind: 'kan' }] }] },
         { type: 'look', title: '一句话', facts: ['seq', 'ershi'],
           text: ['同一种字（都是小字，或都是大字）、数字连着的三张，是一句话。', '二七十（大字是 贰柒拾）也是一句话，虽然数字不连着。'],
@@ -91,18 +115,18 @@
           wrong: { 二: '二 是小字，柒、拾 是大字，一句话要同一种字。', 叁: '叁 和 柒、拾 不连着，也不是二七十。', 捌: '柒捌 是连着的，可是 拾 接不上（要 玖）。想想 二七十。' },
           hint: '再想想：柒 和 拾 是大字，数字隔着，要凑成“二七十”。',
           ok: '对！贰柒拾 是大字的二七十，是一句话。' },
-        { type: 'recap', title: '这一课学了什么', facts: ['deck80', 'groups3', 'seq', 'ershi', 'jiao', 'kan'],
-          text: ['80 张牌，大字小字各 10 种，每种 4 张。', '三张一组叫门子：一句话（连号，或二七十）、绞牌（同数字大小字混着）、坎（三张一样）。', '下一课：怎样才算胡牌。'] }
+        { type: 'recap', title: '这一课学了什么', facts: ['deck80', 'groups3', 'doors', 'seq', 'ershi', 'jiao', 'kan'],
+          text: ['80 张牌，大字小字各 10 种，每种 4 张。', '手里凑成的门子是三张一组：一句话（连号，或二七十）、绞牌（同数字大小字混着）、坎（三张一样）。', '下一课：怎样才算胡牌。', DISCLAIMER] }
       ]
     },
     {
       id: 'goal', title: '目标：胡息和起胡', blurb: '怎样才算赢',
       steps: [
-        { type: 'look', title: '目标：胡牌', facts: ['goal', 'win15'],
-          text: ['把手里的牌全部凑成门子，并且胡息够起胡线，就能胡牌。', '这手牌就胡了：{deal1:qidong} 张牌分成 5 个门子，每个门子下面的数字是它的胡息，加起来 {hu:D} 胡息。'],
+        { type: 'look', title: '目标：胡牌', facts: ['goal', 'win15', 'lowhu'],
+          text: ['把手里的牌全部凑成门子，并且胡息够起胡线（胡牌至少要有的胡息数），就能胡牌。', '这手牌就胡了：{deal1:qidong} 张牌分成 5 个门子，每个门子下面的数字是它的胡息，加起来 {hu:D} 胡息。'],
           scene: [{ win: 'D' }] },
-        { type: 'look', title: '门子的胡息', facts: ['hutable'],
-          text: ['每种门子有自己的胡息：大字比小字多。没写数字的是 0 胡息。碰、偎、提、跑也有胡息，学到它们的时候再看。'],
+        { type: 'look', title: '门子的胡息', facts: ['hutable', 'doors'],
+          text: ['每种门子有自己的胡息：大字比小字多。没写数字的是 0 胡息。碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 {lesson:melds} 课讲）。'],
           scene: [{ groups: [
             { cards: '一二三', kind: 'seq', hu: 3 }, { cards: '壹贰叁', kind: 'seq', hu: 6 }, { cards: '二七十', kind: 'seq', hu: 3 }, { cards: '贰柒拾', kind: 'seq', hu: 6 },
             { cards: '三四五', kind: 'seq', hu: 0 }, { cards: '三三叁', kind: 'jiao', hu: 0 }, { cards: '五五五', kind: 'kan', hu: 3 }, { cards: '伍伍伍', kind: 'kan', hu: 6 }] }] },
@@ -114,8 +138,8 @@
           scene: [{ win: 'B' }] },
         { type: 'say', title: '起胡线看玩法', facts: ['minhu', 'lj', 'hubar'],
           text: ['起胡线因玩法而不同：祁东六胡抢 {minHu:qidong} 胡息，冷江字牌 {minHu:lengjiang} 胡息（每人 {deal:lengjiang} 张）。开局页选玩法时能看到；教程里的例子都按祁东。', '打牌时左下角的胡息条是你已经成型的牌（亮出来的牌和手里的坎）的胡息，白线是起胡线。'] },
-        { type: 'press', title: '能胡吗？', facts: ['goal', 'minhu', 'claim'],
-          text: ['你手里 {deal:qidong} 张牌，四个门子已经成型，剩下的 一二 在等一张 三。轮到翻牌，翻出了 三。点对的按钮。'],
+        { type: 'press', title: '能胡吗？', facts: ['goal', 'minhu', 'claim', 'buttons'],
+          text: ['你手里 {deal:qidong} 张牌，四个门子已经成型，剩下的 一二 在等一张 三。轮到翻牌，翻出了 三。点对的按钮。', '胡是胡牌，过是不要这张牌，碰和吃第 {lesson:melds} 课讲。'],
           scene: [{ center: '三' }, { acts: true }, { fan: '一二|二七十|三四五|六七八|九九玖', still: true }],
           answer: 'hu',
           wrong: {
@@ -125,26 +149,26 @@
           },
           ok: '对！全部成了门子，胡息 {hu:A}，够起胡线 {minHu:qidong}，按“胡”。' },
         { type: 'recap', title: '这一课学了什么', facts: ['goal', 'minhu', 'hutable', 'pair'],
-          text: ['胡牌：牌全部成门子，胡息够起胡线。', '胡息看每个门子：一二三、二七十小字 3，壹贰叁、贰柒拾大字 6，坎小字 3 大字 6，其余一句话和绞牌 0。', '有提或跑的时候，还要多一对一样的牌当将，学到提和跑再讲。'] }
+          text: ['胡牌：牌全部成门子，胡息够起胡线。', '胡息看每个门子：一二三、二七十小字 3，壹贰叁、贰柒拾大字 6，坎小字 3 大字 6，其余一句话和绞牌 0。', '有提或跑的时候，还要多一对一样的牌当将，学到提和跑再讲。', DISCLAIMER] }
       ]
     },
     {
-      id: 'round', title: '一轮怎么走', blurb: '翻牌、抢牌、打牌，和麻将有什么不同',
+      id: 'round', title: '一轮怎么走', blurb: '翻牌、拿牌、打牌，和麻将有什么不同',
       steps: [
-        { type: 'say', title: '开局', facts: ['deal', 'lj', 'autostack'],
-          text: ['祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张）。', '庄家先打出一张牌，然后按顺序轮流。手牌会自动摆成一摞一摞的，不用自己理牌。'],
+        { type: 'say', title: '开局', facts: ['deal', 'lj', 'autostack', 'dealer', 'xiajia'],
+          text: ['祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张）。', '庄家先打出一张牌，然后按顺序轮流，下一个轮到的人叫下家。谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄。', '手牌会自动摆成一摞一摞的，不用自己理牌。'],
           scene: [{ fan: '一二|二七十|三四五|六七八|九九玖', still: true }] },
-        { type: 'say', title: '翻牌，不是摸牌', facts: ['flip'],
-          text: ['轮到你，先从牌墩翻一张牌，放到桌子中间。翻出的牌不会直接进你的手牌。'],
+        { type: 'say', title: '翻牌，不是摸牌', facts: ['flip', 'deckdef'],
+          text: ['轮到你，先从牌墩（还没翻的牌叠成的一摞）翻一张牌，放到桌子中间。翻出的牌不会直接进你的手牌。'],
           scene: [{ center: '九', deck: true }] },
-        { type: 'say', title: '谁用得上谁拿', facts: ['claim'],
-          text: ['这张牌大家都可以看看用不用得上：能胡的胡牌，能碰、能吃的把它拿走。', '没人要，就落进翻牌人的弃牌，轮到下一家翻牌。'] },
-        { type: 'tap', title: '轮到你打牌', facts: ['afterclaim', 'uidiscard'], confirm: true, guide: true,
+        { type: 'say', title: '谁用得上谁拿', facts: ['claim', 'anyone', 'chiwho', 'afterclaim2', 'discarddef', 'fangpao'],
+          text: ['胡和碰，谁都可以拿牌；吃有限制：翻出的牌，翻牌人自己和他的下家能吃，别人打出的牌，只有下家能吃。', '别人打出的牌被胡，叫放炮；开局页的“放炮”开关关掉，就只能胡牌墩翻出的牌。', '没人要，就落进翻牌人的弃牌（没人要的牌，放在各自面前），轮到下家翻牌。吃或碰之后，那个人打一张牌，没人要就从他的下家翻起。'] },
+        { type: 'tap', title: '轮到你打牌', facts: ['afterclaim', 'afterclaim2', 'discarddef', 'uidiscard'], confirm: true, guide: true,
           text: ['你刚碰了一组，要从手里打出一张牌。三四五、六七八、九九玖 已经成了门子，壹贰 在等 叁，只有 拾 是落单的。点 拾，选中它，{op}。', '真牌局里，手机上也可以把牌往上划直接打出。'],
           scene: [{ melds: [{ cards: '柒柒柒', kind: 'peng', hu: 3 }] }, { fan: '三四五|六七八|九九玖|壹贰|拾', target: '拾' }],
           wrong: {},
           hint: '先点高亮的那张 拾。',
-          ok: '打出去了！之后轮到下一家翻牌。' },
+          ok: '打出去了！没人要它，就落进你的弃牌。' },
         { type: 'look', title: '和麻将比：牌和手牌', facts: ['mjsuits', 'deck80', 'mj13', 'deal'],
           text: ['字牌和常见麻将不一样的地方，先看这两点。'],
           scene: [{ compare: [
@@ -157,7 +181,55 @@
             { h: '动作', mj: '吃、碰、杠。', zp: '吃、碰、偎、提、跑，再加胡；偎、提、跑是强制的。' },
             { h: '胡牌', mj: '凑成几组加一对将。', zp: '牌全部成门子（有提或跑时，再多一对一样的牌），胡息还要够起胡线。' }] }] },
         { type: 'recap', title: '这一课学了什么', facts: ['deal', 'lj', 'flip', 'claim', 'afterclaim', 'seq', 'goal', 'minhu'],
-          text: ['祁东每人 {deal:qidong} 张，庄家 {deal1:qidong} 张（冷江每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张），庄家先打。', '轮到谁谁翻牌；没人要就落进弃牌，下家翻。吃或碰之后要打出一张。', '字牌和麻将：翻牌不摸牌；一句话要同一种字（小字配小字、大字配大字）；胡牌还要胡息够起胡线。'] }
+          text: ['祁东每人 {deal:qidong} 张，庄家 {deal1:qidong} 张（冷江每人 {deal:lengjiang} 张，庄家 {deal1:lengjiang} 张），庄家先打。', '轮到谁谁翻牌；没人要就落进弃牌，下家翻。吃或碰之后要打出一张。', '字牌和麻将：翻牌不摸牌；一句话要同一种字（小字配小字、大字配大字）；胡牌还要胡息够起胡线。', DISCLAIMER] }
+      ]
+    },
+    {
+      id: 'melds', title: '亮出来的牌', blurb: '吃、碰、偎、提、跑',
+      steps: [
+        { type: 'say', title: '桌上亮出来的牌', facts: ['melds5', 'meldsum', 'cover'],
+          text: ['胡牌的牌有两处：手里凑成的门子，和桌上亮出来的牌。', '桌上亮出来的有五种：吃、碰、偎、提、跑。它们也有胡息，和手里的牌加在一起算。', '偎和提亮出来时只翻开一张，其余盖着。'],
+          scene: [{ table: [{ kind: 'chi', cards: '一二三', hu: 3 }, { kind: 'peng', cards: '五五五' }, { kind: 'wei', cards: '七七七' }, { kind: 'ti', cards: '九九九九' }, { kind: 'pao', cards: '十十十十' }] }] },
+        { type: 'look', title: '碰：一对加一张', facts: ['peng'],
+          text: ['手里有一对一样的牌，别人翻出或打出同一张，就可以碰：三张一样的牌亮在桌上。', '碰是可选的，不想碰就不碰。'],
+          scene: [{ flow: [{ cards: '五五', cap: '手里' }, '＋', { cards: '五', cap: '翻出' }, '→', { meld: { kind: 'peng', cards: '五五五' } }] }] },
+        { type: 'press', title: '这张牌，碰吗？', facts: ['peng'],
+          text: ['别人翻出了 五，你手里有一对 五，想把它碰走。点对的按钮。'],
+          scene: [{ center: '五' }, { acts: true }, { fan: '五五|一二|二十|八九|壹贰|叁肆|柒拾', still: true }],
+          answer: 'peng',
+          wrong: {
+            chi: '吃是拿手里的牌和这张凑成一句话（或二七十、绞牌）。你手里是一对 五，要碰。',
+            hu: '手里的牌还没有凑成，这张牌不能胡。想把它碰走，再看看。',
+            pass: '过是不要这张牌。你想碰走它，不要过。'
+          },
+          ok: '对！手里的一对加上这张，三张亮在桌上，按“碰”。' },
+        { type: 'look', title: '吃：两张加一张', facts: ['chi', 'chiwho'],
+          text: ['手里两张牌，加上桌上这张，凑成一句话（或二七十、绞牌），就可以吃：三张亮在桌上。吃也是可选的。', '翻出的牌，翻牌人自己和他的下家能吃；别人打出的牌，只有下家能吃。'],
+          scene: [{ flow: [{ cards: '四五', cap: '手里' }, '＋', { cards: '三', cap: '翻出' }, '→', { meld: { kind: 'chi', cards: '三四五', hu: 0 } }] }, { table: [{ kind: 'chi', cards: '二七十', hu: 3 }, { kind: 'chi', cards: '三三叁', hu: 0 }] }] },
+        { type: 'press', title: '这张牌，吃吗？', facts: ['chi'],
+          text: ['上家（排在你前面的一位）翻出了 三，你手里有 四五，想用它们凑成一句话。点对的按钮。'],
+          scene: [{ center: '三' }, { acts: true }, { fan: '四五|九十|壹贰|肆陆|柒拾|捌玖|六八', still: true }],
+          answer: 'chi',
+          wrong: {
+            peng: '碰要手里有一对一样的牌，你手里没有一对 三，碰不了。想凑成一句话，再看看。',
+            hu: '手里的牌还没有凑成，这张牌不能胡。想把它吃走，再看看。',
+            pass: '过是不要这张牌。你想吃它，不要过。'
+          },
+          ok: '对！四五 加上 三，是一句话 三四五，按“吃”。' },
+        { type: 'look', title: '偎：自己翻出的一对', facts: ['wei', 'forced'],
+          text: ['自己翻出的牌，手里正好有一对一样的，必须偎：三张亮在桌上，自动进行，不用按按钮。', '偎是强制的，不能把这一对拆开去凑别的门子。'],
+          scene: [{ flow: [{ cards: '七七', cap: '手里' }, '＋', { cards: '七', cap: '自己翻出' }, '→', { meld: { kind: 'wei', cards: '七七七' } }] }] },
+        { type: 'look', title: '提：四张一样', facts: ['ti', 'forced'],
+          text: ['四张一样的牌是提：手里有三张，自己再翻出第四张；或者桌上已经偎着的，自己又翻出第四张。', '提也是强制的，自动进行。'],
+          scene: [{ flow: [{ cards: '九九九', cap: '手里' }, '＋', { cards: '九', cap: '自己翻出' }, '→', { meld: { kind: 'ti', cards: '九九九九' } }] }] },
+        { type: 'look', title: '跑：别人翻出第四张', facts: ['pao', 'paopeng', 'forced'],
+          text: ['别人翻出的牌，是你桌上偎或碰的第四张，或是你手里三张的第四张，你就跑：四张亮在桌上，自动进行。', '别人打出的牌也能跑，只有碰过的牌不行：碰过的牌，只有从牌墩翻出的第四张才能跑。'],
+          scene: [{ flow: [{ meld: { kind: 'wei', cards: '三三三' } }, '＋', { cards: '三', cap: '别人翻出' }, '→', { meld: { kind: 'pao', cards: '三三三三' } }] }] },
+        { type: 'look', title: '亮出来的牌，几胡', facts: ['meldhu', 'hutable', 'pair'],
+          text: ['碰：小字 {mh:pengS}，大字 {mh:pengB}；偎：{mh:weiS}，{mh:weiB}；跑：{mh:paoS}，{mh:paoB}；提：{mh:tiS}，{mh:tiB}。吃按它成的门子算：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0。', '有提或跑时，胡牌还要多一对一样的牌当将。'],
+          scene: [{ table: [{ kind: 'peng', cards: '三三三' }, { kind: 'wei', cards: '四四四' }, { kind: 'pao', cards: '五五五五' }, { kind: 'ti', cards: '六六六六' }] }, { table: [{ kind: 'peng', cards: '叁叁叁' }, { kind: 'wei', cards: '肆肆肆' }, { kind: 'pao', cards: '伍伍伍伍' }, { kind: 'ti', cards: '陆陆陆陆' }] }] },
+        { type: 'recap', title: '这一课学了什么', facts: ['melds5', 'meldsum', 'forced', 'peng', 'chi', 'wei', 'ti', 'pao', 'meldhu'],
+          text: ['亮出来的牌有五种：吃、碰、偎、提、跑，胡息和手里的牌加在一起算。', '偎、提、跑是强制的，自动进行；吃、碰、胡可选，不想要就按“过”。', '碰：一对加别人的一张。吃：两张加一张凑门子。偎：自己翻出，手里有一对。提、跑：四张一样。', DISCLAIMER] }
       ]
     }
   ];
@@ -244,13 +316,13 @@
           text: ['各地的差别集中在五处：几个人几张牌、起胡线、能不能胡别人打出的牌、怎么算分、名堂（红胡、黑胡一类的加分牌型）。', '接下来三页是网上规则页写的，前三处列成了表。'] },
         { type: 'look', title: '规则页写的（一）', facts: ['r_qh6', 'r_hy10', 'r_cz'],
           text: ['一行一个玩法，是规则页上写的。'],
-          scene: [{ table: ['qh6', 'hy10', 'cz'] }] },
+          scene: [{ research: ['qh6', 'hy10', 'cz'] }] },
         { type: 'look', title: '规则页写的（二）', facts: ['r_sy', 'r_cdhh', 'r_cs'],
           text: ['接着三行，也是规则页上写的。看最后一列，和上一页比比。'],
-          scene: [{ table: ['sy', 'cdhh', 'cs'] }] },
+          scene: [{ research: ['sy', 'cdhh', 'cs'] }] },
         { type: 'look', title: '规则页写的（三）', facts: ['r_yz', 'r_ld', 'r_xx', 'net_extra'],
           text: ['最后三行。表外，规则页还写了两样：永州扯胡子加了王牌；娄底放炮罚、湘乡告胡子的胡息要累计到 100 才结算。别的地方有这样的规则，这里不展开。'],
-          scene: [{ table: ['yz', 'ld', 'xx'] }] },
+          scene: [{ research: ['yz', 'ld', 'xx'] }] },
         { type: 'say', title: '算分、名堂和对不上的地方', facts: ['score', 'no_mt', 'net_conflict'],
           text: ['算分和名堂，各地的差别最大，这里不列。', '这个游戏现在按几胡几分算，没有名堂。', '同一个玩法，各家规则页写的也常对不上。例如六胡抢的桌型：一个平台写四人每人 14 张，另一个平台写二到三人；郴州字牌的起胡线：一个页面写 9 胡，另一个页面写 6 胡。'] },
         { type: 'recap', title: '这一课学了什么', facts: ['net_five', 'net_conflict', 'score', 'no_mt'],
@@ -260,10 +332,8 @@
   ];
   Object.assign(FACTS, {
     modes: { text: '开局页上选玩法；每种玩法有自己的人数、每人几张（庄家多一张）、起胡线，以及放炮、翻醒、打明跑三个开关（MODES）', readme: '| 玩法 | 人数 | 每人张数 | 起胡 | 翻醒 | 打明跑 |', engine: 'modeshape', ui: '开局页的玩法按钮「N 人 · 每人 N 张 · N 胡起胡」（ui.js startHtml）', ledger: ['RL-01', 'RL-02', 'RL-21', 'RL-22'] },
-    fangpao: { text: '放炮：别人打出的牌也能胡；关掉放炮开关后只能胡牌墩翻出的牌', readme: '翻出的牌和别人打出的牌（放炮）都能胡；关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ui: '开局页的“别人打出的牌也能胡（放炮）”开关', ledger: 'RL-02' },
     xing: { text: '翻醒：胡牌之后从牌墩翻一张牌，胡牌的这手牌里和它一样的牌有几张就是几醒；每醒几分还没定（占位值）', readme: '胡后翻醒，每醒加 1 分（占位值，真实数值待确认）', engine: 'xing', ledger: ['RL-16', 'RL-17'] },
     mingpao: { text: '打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', readme: '打出别人已经偎了的那张牌（让对方成跑）之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', engine: 'mingpao', ledger: 'RL-14' },
-    wei: { text: '偎：自己翻出的牌和手里的一对一样时，必须偎：三张一起亮在桌上，不能拆开', readme: '自己翻出的牌和手里一对相同时必须偎，不能拆开用来胡', engine: 'sharedrules', ledger: 'RL-11' },
     qd_shape: { text: '祁东六胡抢：4 人，闲家 14 张、庄家 15 张，6 胡息起胡', readme: '4 人，闲家 14 张、庄家 15 张，6 胡息起胡', engine: 'modeshape', ledger: ['RL-01', 'RL-02'] },
     score: { text: '算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份', readme: '算分：几胡几分。翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份。', engine: 'score', ledger: 'RL-15' },
     lj_shape: { text: '冷江字牌：3 人，闲家 20 张、庄家 21 张，15 胡息起胡（取自娄底放炮罚的公开规则，没有和冷江的实际打法核对）', readme: '3 人，闲家 20 张、庄家 21 张，15 胡息起胡', engine: 'modeshape', ledger: 'RL-21' },
@@ -323,7 +393,7 @@
   }
 
   // 课程列表里还没做的条目（只是占位，不能点）
-  const COMING = ['六种动作：吃、碰、偎、提、跑、胡', '优先级和强制动作', '容易踩的坑：臭牌、比牌、过胡'];
+  const COMING = ['优先级和强制动作', '容易踩的坑：臭牌、比牌、过胡'];
 
   // 文字里的 {…}：换成引擎里的值
   function fmt(s) {
@@ -333,12 +403,14 @@
       if (k === 'deal') return EN.MODES[a].deal;
       if (k === 'deal1') return EN.MODES[a].deal + 1;
       if (k === 'hu') return winOf(a).hu;
+      if (k === 'mh') return EN.HU[a.slice(0, -1)][a.slice(-1) === 'B' ? 1 : 0];
+      if (k === 'lesson') return LESSONS.findIndex((l) => l.id === a) + 1;
       if (k === 'op') return typeof U !== 'undefined' && U.phone ? '再按「打出」' : '再点一次这张牌';
       return m;
     });
   }
 
-  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD, DISC_LJ, DISC_NET, RESEARCH, RESEARCH_HEAD }; return; }
+  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, meldOf, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD, DISC_LJ, DISC_NET, RESEARCH, RESEARCH_HEAD }; return; }
 
   // =============================================================================================
   // 以下只在浏览器里。依赖 ui.js 的 S、T、groupsHtml、U、render 和 engine.js 的 checkHu。
@@ -351,7 +423,7 @@
   };
   store.load();
   const S0 = { open: false, screen: 'list', li: 0, si: 0, sel: null, wrong: 0, solved: false, msg: '', kind: '', shake: null, focus: null, ok: {}, finishedAll: false, pulseUntil: 0, from: null };
-  const KINDS = { seq: '一句话', jiao: '绞牌', kan: '坎', peng: '碰' };
+  const KINDS = { seq: '一句话', jiao: '绞牌', kan: '坎', peng: '碰', chi: '吃', wei: '偎', ti: '提', pao: '跑' };
   const ALL = LESSONS.concat(LESSONS2);                          // 两层的课排成一排，S0.li 是它在这一排里的位置
   const allDone = () => layer1Done(mem.done);                  // “全部学完”只指第一层
   const cur = () => ALL[S0.li].steps[S0.si];
@@ -390,6 +462,11 @@
   };
   const actsHtml = () => '<div class="tacts">' + [['chi', '吃'], ['peng', '碰'], ['pass', '过']].map((a) => '<button class="seal" data-tact="press" data-v="' + a[0] + '">' + a[1] + '</button>').join('') +
     '<button class="seal hu" data-tact="press" data-v="hu" aria-label="胡">胡</button></div>';
+  // 桌上亮着的牌：直接用 ui.js 画牌桌的函数（meldHtml 电脑、meldT 手机），和牌桌上一模一样（偎、提只翻开一张）
+  const meldBox = (m) => '<div class="tg tm">' + (U.phone ? meldT(meldOf(m), true, 'col') : meldHtml(meldOf(m), true)) + '</div>';
+  const tableHtml = (ms) => '<div class="tz tgs ttable">' + ms.map(meldBox).join('') + '</div>';
+  // “手里的牌 ＋ 翻出的牌 → 亮在桌上的牌”
+  const flowHtml = (items) => '<div class="tz tflow">' + items.map((it) => (typeof it === 'string' ? '<span class="top" aria-hidden="true">' + it + '</span>' : it.meld ? meldBox(it.meld) : grp(it.cards, it.cap))).join('') + '</div>';
   const cmpHtml = (rows) => '<div class="tcmp">' + rows.map((r) => '<div class="tcr"><b>' + r.h + '</b><p><span>常见麻将</span>' + fmt(r.mj) + '</p><p class="zp"><span>字牌</span>' + fmt(r.zp) + '</p></div>').join('') + '</div>';
   function winHtml(id) {
     const w = WINS[id], r = winOf(id), minHu = EN.MODES.qidong.minHu, ok = r.hu >= minHu;
@@ -401,9 +478,9 @@
   const modeCardsHtml = (s) => '<div class="tmodes">' + modeCards(Array.isArray(s.modes) ? s.modes : null, s.show).map((c) => '<div class="tmc"><h3>' + c.name + '</h3><div class="tmrs">' +
     c.rows.map((r) => '<div class="tmr"><span>' + r.label + '</span><b' + (r.sw == null ? '' : r.sw ? ' class="on"' : ' class="off"') + '>' + r.value + '</b></div>').join('') + '</div></div>').join('') + '</div>';
 
-  // 第 4 课的对照表：{ table: ['qh6', …] } 取 RESEARCH 里这几行；一页放三行，手机上放得下
-  const tableHtml = (s) => '<table class="ttab"><thead><tr>' + RESEARCH_HEAD.map((h) => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' +
-    s.table.map((id) => { const r = RESEARCH.find((x) => x.id === id); return '<tr><th scope="row">' + r.cells[0] + '</th>' + r.cells.slice(1).map((c) => '<td>' + c + '</td>').join('') + '</tr>'; }).join('') + '</tbody></table>';
+  // 第二层第 4 课的对照表：{ research: ['qh6', …] } 取 RESEARCH 里这几行；一页放三行，手机上放得下（不要和 { table: [亮牌…] }（一排亮着的牌）、{ compare: [一行行“常见麻将 / 字牌”] }（第一层第 3 课）混了）
+  const researchHtml = (s) => '<table class="ttab"><thead><tr>' + RESEARCH_HEAD.map((h) => '<th scope="col">' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    s.research.map((id) => { const r = RESEARCH.find((x) => x.id === id); return '<tr><th scope="row">' + r.cells[0] + '</th>' + r.cells.slice(1).map((c) => '<td>' + c + '</td>').join('') + '</tr>'; }).join('') + '</tbody></table>';
 
   // ---- 一步的场景 ----
   function targetOf(step) { const f = step.scene.find((x) => x.fan && x.target); return f ? t1(f.target) : null; }
@@ -411,11 +488,13 @@
     let top = '', bottom = '';
     (step.scene || []).forEach((s) => {
       if (s.modes) { top += modeCardsHtml(s); return; }
-      if (s.table) { top += tableHtml(s); return; }
+      if (s.research) { top += researchHtml(s); return; }
       if (s.rows) top += rowsHtml(s.rows);
       else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + (g.hu ? ' ' + g.hu : '') : KINDS[g.kind])).join('') + '</div>';
       else if (s.melds) top += '<div class="tz tgs">' + s.melds.map((g) => grp(g.cards, label(g), 'tm')).join('') + '</div>';
       else if (s.partial) top += '<div class="tz tgs">' + grp(s.partial, s.label) + '</div>';
+      else if (s.table) top += tableHtml(s.table);
+      else if (s.flow) top += flowHtml(s.flow);
       else if (s.win) top += winHtml(s.win);
       else if (s.center) top += centerHtml(s.center, s.deck);
       else if (s.acts) top += actsHtml();
@@ -445,13 +524,13 @@
       '<p class="tfoot">随时可以退出，选好的玩法和“放炮”开关不会变。</p><p class="tfoot">教程讲的是这个游戏里设的规则，有些细节还没和各地的实际打法核对，以你们家的打法为准。</p></div>';
   }
   function doneHtml() {
-    return '<div class="tbar"><h1>新手教程</h1><div class="tfill"></div></div><div class="tlist tdone"><h2>三课都学完了</h2><p>回开局页，选一种玩法，点“开始”打一局吧。</p>' + btn('finish', '回开局页', { cls: 'tn pri' }) + btn('list', '再看看课程', { cls: 'tn' }) + '</div>';
+    return '<div class="tbar"><h1>新手教程</h1><div class="tfill"></div></div><div class="tlist tdone"><h2>' + SN[LESSONS.length - 1] + '课都学完了</h2><p>回开局页，选一种玩法，点“开始”打一局吧。</p>' + btn('finish', '回开局页', { cls: 'tn pri' }) + btn('list', '再看看课程', { cls: 'tn' }) + '</div>';
   }
   function stepHtml() {
     const L = ALL[S0.li], step = cur(), last = S0.si === L.steps.length - 1;
     const interactive = step.type === 'tap' || step.type === 'press';
     const body = step.text.map((p) => '<p>' + fmt(p).replace(/\n/g, '<br>') + '</p>').join('');
-    const bullets = step.type === 'recap' ? '<ul>' + step.text.map((p) => '<li>' + fmt(p) + '</li>').join('') + '</ul>' : body;
+    const bullets = step.type === 'recap' ? '<ul>' + step.text.filter((p) => p !== DISCLAIMER).map((p) => '<li>' + fmt(p) + '</li>').join('') + '</ul>' + (step.text.indexOf(DISCLAIMER) >= 0 ? '<p class="tnote">' + DISCLAIMER + '</p>' : '') : body;
     let fb = '';
     if (S0.msg) fb = '<p class="tfb ' + S0.kind + '" role="status">' + S0.msg + '</p>';
     else if (step.type === 'tap' && step.confirm && S0.sel) fb = '<p class="tfb" role="status">已选中，' + fmt('{op}') + '。</p>';
