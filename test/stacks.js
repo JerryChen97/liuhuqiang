@@ -29,6 +29,10 @@ const CASES = [
   ['三三三四', ['三三三', '四']],
   ['一二三四', ['一二三四']],
   ['一二三五', ['一二三', '五']],
+  // a lone card that could join two stacks: the stronger tie wins, whatever the position or length of the stack (strongest first, then the stack with fewer cards)
+  ['一一三四四', ['一一', '三四四']],             // 三 is one apart from 一一 and a neighbour of 四四: the neighbour wins, though 一一 stands first
+  ['一一三贰叁', ['一一', '贰三叁']],             // 三 is one apart from 一一 and the same number as 叁: the same number wins, though 一一 stands first
+  ['一一二三壹贰', ['一二三', '一壹贰']],         // 一 is the same number in 一二三 and in 壹贰, equally strong: it goes to 壹贰, the stack with fewer cards, though 一二三 stands first
 ];
 for (const [hand, want] of CASES) {
   const got = show(stacksOf(H(hand)));
