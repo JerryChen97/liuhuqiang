@@ -161,8 +161,32 @@
       ]
     }
   ];
+  // ---------------------------------------------------------------------------------------------
+  // 第二层：各地规则的差异。第一层是上面的 LESSONS，第二层的课放在 LESSONS2，每课标 layer: 2。
+  // 两层各有各的完成标记，用同一份 localStorage（键名不变，done 里只多出第二层课的 id）。第二层不设门槛，不用先学完第一层；
+  // “学完全部课、开始按钮高亮、全部学完页”只看第一层（layer1Done）。
+  // ---------------------------------------------------------------------------------------------
+  const LAYERS = [
+    { n: 1, title: '第一层 · 字牌的基本规则' },
+    { n: 2, title: '第二层 · 各地规则的差异', hint: '建议先学第一层；不先学也能看。' }
+  ];
+  const LESSONS2 = [];
+  const layerOf = (l) => l.layer || 1;
+  const lessonsAll = () => LESSONS.concat(LESSONS2);
+  // 课程列表分成的几段；每段的课按所在层归类（没写 layer 的是第一层）
+  const sections = () => LAYERS.map((ly) => ({ layer: ly.n, title: ly.title, hint: ly.hint || '', lessons: lessonsAll().filter((l) => layerOf(l) === ly.n) }));
+  // 第一层学完了没有：只看第一层的课，第二层的课学没学、有没有，都不影响
+  const layer1Done = (done) => LESSONS.every((l) => !!(done && done[l.id]));
+  // localStorage 里存的东西读成 { done, hint }：旧数据（只有第一层课的 id）、缺字段、坏数据都读得出来，读不出就当没学过
+  function parseSaved(raw) {
+    let o = null; try { o = JSON.parse(raw); } catch (e) { o = null; }
+    const ok = o && typeof o === 'object', done = {};
+    if (ok && o.done && typeof o.done === 'object' && !Array.isArray(o.done)) for (const k of Object.keys(o.done)) if (o.done[k]) done[k] = true;
+    return { done: done, hint: !!(ok && o.hint) };
+  }
+
   // 课程列表里还没做的条目（只是占位，不能点）
-  const COMING = ['六种动作：吃、碰、偎、提、跑、胡', '优先级和强制动作', '容易踩的坑：臭牌、比牌、过胡', '第二层：各地规则的差异'];
+  const COMING = ['六种动作：吃、碰、偎、提、跑、胡', '优先级和强制动作', '容易踩的坑：臭牌、比牌、过胡'];
 
   // 文字里的 {…}：换成引擎里的值
   function fmt(s) {
@@ -176,7 +200,7 @@
     });
   }
 
-  if (NODE) { module.exports = { LESSONS, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1 }; return; }
+  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf }; return; }
 
   // =============================================================================================
   // 以下只在浏览器里。依赖 ui.js 的 S、T、groupsHtml、U、render 和 engine.js 的 checkHu。
@@ -184,17 +208,18 @@
   const KEY = 'hnzp.tutorial.v1';
   const mem = { done: {}, hint: false };          // localStorage 不可用时的内存备份
   const store = {
-    load() { try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && typeof o === 'object') { Object.assign(mem.done, o.done || {}); mem.hint = mem.hint || !!o.hint; } } catch (e) { /* 当作没看过 */ } },
+    load() { let raw = null; try { raw = localStorage.getItem(KEY); } catch (e) { /* 当作没看过 */ } const o = parseSaved(raw); Object.assign(mem.done, o.done); mem.hint = mem.hint || o.hint; },
     save() { try { localStorage.setItem(KEY, JSON.stringify({ done: mem.done, hint: mem.hint })); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
   };
   store.load();
   const S0 = { open: false, screen: 'list', li: 0, si: 0, sel: null, wrong: 0, solved: false, msg: '', kind: '', shake: null, focus: null, ok: {}, finishedAll: false, pulseUntil: 0, from: null };
   const KINDS = { seq: '一句话', jiao: '绞牌', kan: '坎', peng: '碰' };
-  const allDone = () => LESSONS.every((l) => mem.done[l.id]);
-  const cur = () => LESSONS[S0.li].steps[S0.si];
+  const ALL = LESSONS.concat(LESSONS2);                          // 两层的课排成一排，S0.li 是它在这一排里的位置
+  const allDone = () => layer1Done(mem.done);                  // “全部学完”只指第一层
+  const cur = () => ALL[S0.li].steps[S0.si];
   const root = () => document.getElementById('wrap');
   const stageEl = () => document.getElementById('stage');
-  let el = null;
+  let el = null, listTop = 0;                    // listTop：课程列表滚到哪儿（列表比屏幕长，要能滚；重画列表时保持位置）
 
   // ---- 牌的画法：电脑 S，手机 T（都是 ui.js 的）----
   const tile = (t, cls, style) => (U.phone ? T(t, cls, style) : S(t, { cls: cls, style: style }));
@@ -261,17 +286,21 @@
 
   // ---- 三个画面：课程列表 / 一步 / 全部学完 ----
   const btn = (act, text, o) => '<button class="' + ((o && o.cls) || 'tb') + '" data-tact="' + act + '"' + ((o && o.i != null) ? ' data-i="' + o.i + '"' : '') + ((o && o.dis) ? ' disabled' : '') + '>' + text + '</button>';
+  const lessonRow = (l, i, n) => '<button class="tlesson' + (mem.done[l.id] ? ' done' : '') + '" data-tact="lesson" data-i="' + i + '"><i class="tno">' + n + '</i><span class="ttl"><b>' + l.title + '</b><small>' + l.blurb + ' · ' + l.steps.length + ' 步</small></span><i class="tchk" aria-label="' + (mem.done[l.id] ? '已学完' : '') + '">' + (mem.done[l.id] ? '✓' : '') + '</i></button>';
   function listHtml() {
-    const rows = LESSONS.map((l, i) => '<button class="tlesson' + (mem.done[l.id] ? ' done' : '') + '" data-tact="lesson" data-i="' + i + '"><i class="tno">' + (i + 1) + '</i><span class="ttl"><b>' + l.title + '</b><small>' + l.blurb + ' · ' + l.steps.length + ' 步</small></span><i class="tchk" aria-label="' + (mem.done[l.id] ? '已学完' : '') + '">' + (mem.done[l.id] ? '✓' : '') + '</i></button>').join('');
+    // 分两段：第一层（后面跟还没做的占位）、第二层（有课才画）；每段的课从 1 起编号，data-i 是在 ALL 里的位置
+    const body = sections().filter((sec) => sec.lessons.length).map((sec) => '<h2' + (sec.layer > 1 ? ' class="tl2"' : '') + '>' + sec.title + '</h2>' + (sec.hint ? '<p class="tsub">' + sec.hint + '</p>' : '') +
+      sec.lessons.map((l, n) => lessonRow(l, ALL.indexOf(l), n + 1)).join('') +
+      (sec.layer === 1 && COMING.length ? '<div class="tsoon" aria-label="还没做的课">' + COMING.map((c) => '<div>' + c + '<span>敬请期待</span></div>').join('') + '</div>' : '')).join('');
     return '<div class="tbar"><h1>新手教程</h1><div class="tfill"></div>' + btn('exit', '退出教程') + '</div>' +
-      '<div class="tlist"><h2>第一层 · 字牌的基本规则</h2>' + rows + '<div class="tsoon" aria-label="还没做的课">' + COMING.map((c) => '<div>' + c + '<span>敬请期待</span></div>').join('') + '</div>' +
+      '<div class="tlist">' + body +
       '<p class="tfoot">随时可以退出，选好的玩法和“放炮”开关不会变。</p><p class="tfoot">教程讲的是这个游戏里设的规则，有些细节还没和各地的实际打法核对，以你们家的打法为准。</p></div>';
   }
   function doneHtml() {
     return '<div class="tbar"><h1>新手教程</h1><div class="tfill"></div></div><div class="tlist tdone"><h2>三课都学完了</h2><p>回开局页，选一种玩法，点“开始”打一局吧。</p>' + btn('finish', '回开局页', { cls: 'tn pri' }) + btn('list', '再看看课程', { cls: 'tn' }) + '</div>';
   }
   function stepHtml() {
-    const L = LESSONS[S0.li], step = cur(), last = S0.si === L.steps.length - 1;
+    const L = ALL[S0.li], step = cur(), last = S0.si === L.steps.length - 1;
     const interactive = step.type === 'tap' || step.type === 'press';
     const body = step.text.map((p) => '<p>' + fmt(p).replace(/\n/g, '<br>') + '</p>').join('');
     const bullets = step.type === 'recap' ? '<ul>' + step.text.map((p) => '<li>' + fmt(p) + '</li>').join('') + '</ul>' : body;
@@ -279,7 +308,7 @@
     if (S0.msg) fb = '<p class="tfb ' + S0.kind + '" role="status">' + S0.msg + '</p>';
     else if (step.type === 'tap' && step.confirm && S0.sel) fb = '<p class="tfb" role="status">已选中，' + fmt('{op}') + '。</p>';
     const dots = L.steps.map((s, i) => '<i class="' + (i < S0.si ? 'p' : i === S0.si ? 'c' : '') + '"></i>').join('');
-    return '<div class="tbar">' + btn('list', '课程') + '<div class="ttitle"><b>第 ' + (S0.li + 1) + ' 课 · ' + L.title + '</b><span>' + (S0.si + 1) + ' / ' + L.steps.length + '<em class="tdots" aria-hidden="true">' + dots + '</em></span></div>' + btn('exit', '退出') + '</div>' +
+    return '<div class="tbar">' + btn('list', '课程') + '<div class="ttitle"><b>' + (layerOf(L) === 1 ? '第 ' + (S0.li + 1) + ' 课' : '第二层') + ' · ' + L.title + '</b><span>' + (S0.si + 1) + ' / ' + L.steps.length + '<em class="tdots" aria-hidden="true">' + dots + '</em></span></div>' + btn('exit', '退出') + '</div>' +
       '<div class="tmain"><section class="tcard" aria-live="polite"><h2>' + step.title + '</h2>' + bullets + fb + '</section><div class="tscene">' + sceneHtml(step) + '</div></div>' +
       '<div class="tnav">' + btn('prev', '上一步', { dis: S0.si === 0 }) + btn('skip', '跳过本课') + btn('next', last ? '完成本课' : '下一步', { cls: 'tn pri', dis: interactive && !S0.solved }) + '</div>';
   }
@@ -301,10 +330,13 @@
     ensure();
     const a = document.activeElement, key = keyOf(a), want = S0.focus; S0.focus = null;
     el.className = 'tut' + (U.phone ? ' ph' : '');
+    const oldList = el.querySelector('.tlist:not(.tdone)'); if (oldList) listTop = oldList.scrollTop;
     el.innerHTML = S0.screen === 'list' ? listHtml() : S0.screen === 'done' ? doneHtml() : stepHtml();
+    const newList = el.querySelector('.tlist:not(.tdone)'); if (newList) newList.scrollTop = listTop;
     const pick = (q) => { const e = q && el.querySelector(q); return e && !e.disabled ? e : null; };
     const e = pick(want) || pick(key) || pick('[data-tact="next"]') || pick('.tlesson:not(.done)') || pick('.tlesson') || pick('.fan button') || pick('[data-tact="finish"]') || pick('[data-tact="press"]') || pick('.tb');
     if (e) e.focus({ preventScroll: true });
+    if (e && newList && newList.contains(e)) { const lr = newList.getBoundingClientRect(), er = e.getBoundingClientRect(); if (er.top < lr.top || er.bottom > lr.bottom) e.scrollIntoView({ block: 'nearest' }); }      // 焦点在屏幕外的那一行时，滚到看得见
   }
   // 要点的牌在手牌里的位置（和 sceneHtml 里高亮的是同一张）
   function targetAt(step) {
@@ -328,10 +360,10 @@
     if (shake) setTimeout(() => { if (S0.shake === shake) { S0.shake = null; const e = el && el.querySelector('.tshake'); if (e) e.classList.remove('tshake'); } }, 500);
   }
   function finishLesson() {
-    mem.done[LESSONS[S0.li].id] = true; store.save();
-    if (allDone()) { S0.finishedAll = true; S0.screen = 'done'; S0.focus = '[data-tact="finish"]'; paint(); } else { S0.screen = 'list'; paint(); }
+    const l = ALL[S0.li]; mem.done[l.id] = true; store.save();
+    if (layerOf(l) === 1 && allDone()) { S0.finishedAll = true; S0.screen = 'done'; S0.focus = '[data-tact="finish"]'; paint(); } else { S0.screen = 'list'; paint(); }
   }
-  function skipLesson() { if (S0.li < LESSONS.length - 1) go(S0.li + 1, 0); else { S0.screen = 'list'; paint(); } }
+  function skipLesson() { const nx = ALL[S0.li + 1]; if (nx && layerOf(nx) === layerOf(ALL[S0.li])) go(S0.li + 1, 0); else { S0.screen = 'list'; paint(); } }      // 跳到同一层的下一课，没有了就回列表
 
   // ---- 点牌：和 ui.js 一样按实际触点坐标判定（手牌互相压叠，手机浏览器会把不准的点击吸附到旁边）----
   let down = null, swallowUntil = 0;
@@ -364,7 +396,7 @@
     if (a === 'lesson') return go(+b.dataset.i, 0);
     if (a === 'prev') return go(S0.li, Math.max(0, S0.si - 1));
     if (a === 'skip') return skipLesson();
-    if (a === 'next') { if (S0.si < LESSONS[S0.li].steps.length - 1) return go(S0.li, S0.si + 1); return finishLesson(); }
+    if (a === 'next') { if (S0.si < ALL[S0.li].steps.length - 1) return go(S0.li, S0.si + 1); return finishLesson(); }
     if (a === 'confirm') { if (S0.sel) solve(); return; }
     if (a === 'press' && step && step.type === 'press' && !S0.solved) {
       const v = b.dataset.v;
@@ -376,7 +408,7 @@
   // ---- 打开和关闭 ----
   function open() {
     store.load(); mem.hint = true; store.save();
-    S0.open = true; S0.screen = 'list'; S0.finishedAll = false; S0.ok = {};
+    S0.open = true; S0.screen = 'list'; S0.finishedAll = false; S0.ok = {}; listTop = 0;
     const st = stageEl(); st.inert = true; st.setAttribute('aria-hidden', 'true');
     paint();
   }
@@ -420,5 +452,5 @@
       else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
     }
   });
-  window.TUT = { decorate: decorate, open: open, close: close, state: () => ({ open: S0.open, screen: S0.screen, li: S0.li, si: S0.si, solved: S0.solved, wrong: S0.wrong, sel: S0.sel, done: Object.assign({}, mem.done), hint: mem.hint, pulse: Date.now() < S0.pulseUntil, finishedAll: S0.finishedAll }), lessons: LESSONS, reset: () => { mem.done = {}; mem.hint = false; store.save(); } };
+  window.TUT = { decorate: decorate, open: open, close: close, state: () => ({ open: S0.open, screen: S0.screen, li: S0.li, si: S0.si, solved: S0.solved, wrong: S0.wrong, sel: S0.sel, done: Object.assign({}, mem.done), hint: mem.hint, pulse: Date.now() < S0.pulseUntil, finishedAll: S0.finishedAll }), lessons: ALL, reset: () => { mem.done = {}; mem.hint = false; store.save(); } };
 })();

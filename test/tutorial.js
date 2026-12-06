@@ -207,8 +207,9 @@ const CHECKS = {
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'] };
-  for (const l of L) {
+  for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
+    if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);
     eq('lesson ' + l.id + ' ends with a recap', l.steps[l.steps.length - 1].type, 'recap');
     l.steps.forEach((s, si) => {
       const where = l.id + '#' + (si + 1);
@@ -304,6 +305,36 @@ const CHECKS = {
     if (!caught) fail('meta', 'changing MODES.qidong.minHu was not caught'); }
   { const save = E.HU.kan[1]; E.HU.kan[1] = 5; const before = bad; quiet = true; CHECKS.hutable(); quiet = false; const caught = bad > before; bad = before; E.HU.kan[1] = save;
     if (!caught) fail('meta', 'changing HU.kan was not caught'); }
+  // 5. 两层：第一层的课在第一层、第二层的课在第二层；第一层的完成只看第一层的课；旧的存档照样读得出来 ----------------
+  { const l1 = TU.LESSONS, l2 = TU.LESSONS2, sec = TU.sections(), ids1 = l1.map((l) => l.id);
+    eq('layers: two sections, in order', sec.map((x) => x.layer), [1, 2]);
+    eq('layers: section 1 is exactly LESSONS', sec[0].lessons.map((l) => l.id), ids1);
+    eq('layers: section 2 is exactly LESSONS2', sec[1].lessons.map((l) => l.id), l2.map((l) => l.id));
+    l1.forEach((l) => { if (TU.layerOf(l) !== 1) fail('layers', 'the layer-1 lesson ' + l.id + ' is marked layer ' + l.layer + ' (layer-2 lessons belong in LESSONS2)'); });
+    l2.forEach((l) => { if (l.layer !== 2) fail('layers', 'the layer-2 lesson ' + l.id + ' is not marked layer: 2'); });
+    const everyId = ids1.concat(l2.map((l) => l.id)); eq('layers: lesson ids are unique (they are the keys of the saved progress)', new Set(everyId).size, everyId.length);
+    // 第一层的完成判断：只看第一层的课
+    const all1 = {}; ids1.forEach((id) => { all1[id] = true; });
+    eq('layer1Done: every layer-1 lesson done', TU.layer1Done(all1), true);
+    eq('layer1Done: nothing done', TU.layer1Done({}), false);
+    const miss = Object.assign({}, all1); delete miss[ids1[0]]; eq('layer1Done: one layer-1 lesson missing', TU.layer1Done(miss), false);
+    const only2 = {}; l2.forEach((l) => { only2[l.id] = true; }); eq('layer1Done: layer 2 done and layer 1 not is not "layer 1 done"', TU.layer1Done(only2), false);
+    const fake = { id: 'zz-fake-layer2', layer: 2, title: 'x', blurb: 'x', steps: [] }; l2.push(fake);
+    try { eq('layer1Done: a layer-2 lesson that has not been done does not unfinish layer 1', TU.layer1Done(all1), true);
+      const s2 = TU.sections(); eq('layers: a new layer-2 lesson shows up in section 2 only', [s2[0].lessons.indexOf(fake), s2[1].lessons.indexOf(fake)], [-1, s2[1].lessons.length - 1]); }
+    finally { l2.pop(); }
+    // 旧存档（PR-A 存的格式，原样）：读得出来，第二层的课没学过，第一层的完成判断只看第一层的课
+    const old = TU.parseSaved('{"done":{"tiles":true,"goal":true,"round":true},"hint":true}');
+    eq('old saved data is read', old, { done: { tiles: true, goal: true, round: true }, hint: true });
+    eq('old saved data: no layer-2 lesson counts as done', l2.filter((l) => old.done[l.id]).length, 0);
+    eq('old saved data: layer 1 is judged by the layer-1 lessons alone', TU.layer1Done(old.done), ids1.every((id) => ['tiles', 'goal', 'round'].indexOf(id) >= 0));
+    eq('old saved data, only part of it', TU.parseSaved('{"done":{"tiles":true},"hint":false}'), { done: { tiles: true }, hint: false });
+    eq('saved data with a new layer-2 id next to the old ones', TU.parseSaved('{"done":{"tiles":true,"zz-new":true},"hint":true}'), { done: { tiles: true, 'zz-new': true }, hint: true });
+    for (const bad of [null, undefined, '', 'not json', '[]', '5', 'null', '"x"', '{"done":5}', '{"done":"x"}', '{"done":["tiles"]}', '{"hint":"yes"}', '{"done":{"tiles":0,"goal":false}}']) {
+      let r = null; try { r = TU.parseSaved(bad); } catch (e) { fail('parseSaved(' + JSON.stringify(bad) + ')', 'threw ' + e.message); }
+      if (r) { eq('parseSaved(' + JSON.stringify(bad) + ') has the shape', [typeof r.done, Array.isArray(r.done), typeof r.hint], ['object', false, 'boolean']); eq('parseSaved(' + JSON.stringify(bad) + '): nothing is done', Object.keys(r.done).length, 0); }
+    }
+    eq('parseSaved: hint is read from a bad done', TU.parseSaved('{"done":5,"hint":true}').hint, true); }
   if (printTable) {
     console.log('| 断言 | 出处 | 用在 |\n|---|---|---|');
     for (const id of Object.keys(TU.FACTS)) {

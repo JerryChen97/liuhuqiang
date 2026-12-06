@@ -70,6 +70,11 @@
 .tsoon{margin-top:18px}.tsoon div{display:flex;justify-content:space-between;padding:10px 18px;margin-bottom:8px;border-radius:12px;border:2px dashed rgba(239,234,219,.2);color:rgba(239,234,219,.55);font-size:15px}.tsoon span{font-size:12px}
 .tfoot{margin-top:14px!important;font-size:13px;color:#C9D3CB}
 .tdone{text-align:center;top:140px}.tdone p{font-size:18px;margin:6px 0 26px}.tdone .tn{margin:0 8px}
+.tlist{bottom:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}        /* 两层加占位，列表比屏幕长：列表自己滚，不出横向滚动条 */
+.tlist::after{content:'';display:block;height:24px}
+.tlist h2.tl2{margin-top:26px}
+.tsub{margin:-6px 0 12px;font-size:15px;color:#C9D3CB}
+.tut.ph .tsub{font-size:17px}
 /* 开局页上的入口 */
 .tact{display:flex;justify-content:flex-end;gap:12px}
 .tbtn{height:60px;padding:0 28px;border:0;border-radius:14px;background:#E8B84A;color:#1B1B1B;font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:3px;box-shadow:0 4px 0 #A9822C;cursor:pointer}
