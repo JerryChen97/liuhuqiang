@@ -2,10 +2,13 @@
 //  1. A hand-built position whose answer is worked out by hand: which hand card is marked, what the box says
 //     before a card is picked, after picking a card that leaves a waiting hand and one that does not, and which
 //     wait is ringed when a card lands on the table.
+//  1b. A flip that its flipper must 偎/提 itself (a hidden pair, or a 偎 already on its table) is offered to nobody else: it must
+//     not be ringed, and the real engine must not ask me to win on it; the same flip by a seat without that is ringed and asked.
 //  2. Layout: the fullest box (eight cards, every one tagged) on a crowded table, in every state of the box, on
 //     every phone size and on the desktop table: no overlap with anything else, nothing outside the stage.
 //  3. Real games: at every discard the marks and the box agree with the engine, the box after playing a card
-//     equals the preview shown before, and every win offered on a card on the table was a ringed wait.
+//     equals the preview shown before, every win offered on a card on the table was a ringed wait, and every ring on a card
+//     that appears is followed by the win being offered to me, unless another seat wins first.
 // Usage: node test/ui-ting.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-ting.js
 // Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
@@ -48,7 +51,7 @@ return {head:tx(e.querySelector('.tgh')),cells:[...e.querySelectorAll('.tgc[data
 const MARKS = `[...new Set([...document.querySelectorAll('.fan .s.tg')].map((b)=>+b.dataset.t))].sort((a,b)=>a-b)`;
 // What the engine says: the cards that can be played to leave a waiting hand, and the hint for one of them.
 const ENGINE_MARKS = `U.pending.opts.filter((t)=>(G.ting(0,t)||[]).some((w)=>w.ok.length&&w.left)).sort((a,b)=>a-b)`;
-const ENGINE = (drop) => `(()=>{const ws=G.ting(0${drop == null ? '' : ',' + drop});if(!ws)return null;const cur=G.cur,src=cur&&(cur.p!==0||cur.src==='flip')?(cur.p===0?'self':cur.src):null;
+const ENGINE = (drop) => `(()=>{const ws=G.ting(0${drop == null ? '' : ',' + drop});if(!ws)return null;const cur=G.cur,forced=!!cur&&cur.src==='flip'&&cur.p!==0&&G.flipForced(cur.p,cur.c),src=cur&&!forced&&(cur.p!==0||cur.src==='flip')?(cur.p===0?'self':cur.src):null;
 const row=(w)=>{const now=${drop == null}&&!!cur&&src!==null&&cur.c===w.c&&w.ok.indexOf(src)>=0;return {c:w.c,left:w.left,off:!now&&!(w.ok.length&&w.left),now,tagged:!(w.ok.length&&w.all),tag:w.ok.length?null:(w.passed?'过胡':'差'+w.lack+'胡')}};
 return {legal:ws.some((w)=>w.ok.length),sum:ws.reduce((a,w)=>a+(w.ok.length?w.left:0),0),rows:ws.filter((w)=>w.ok.length).map(row).concat(ws.filter((w)=>!w.ok.length).map(row))}})()`;
 // A point on hand card T that really hits that card.
@@ -63,6 +66,20 @@ const hits=[];for(const k in all)all[k].forEach((r,i)=>{const o=ov(box,r);if(o>6
 const px=(sel)=>{const e=document.querySelector('#stage .tgp '+sel);return e?Math.round(parseFloat(getComputedStyle(e).fontSize)*U.k*10)/10:null};
 const cells=q('.tgp .tgc'),inside=cells.every((c)=>c.l>=box.l-1&&c.r<=box.r+1&&c.t>=box.t-1&&c.b<=box.b+1);
 return {hits,off:box.l<st.left-1||box.r>st.right+1||box.t<st.top-1||box.b>st.bottom+1,inside,cells:cells.length,box:[box.l,box.t,box.r-box.l,box.b-box.t].map(Math.round),tilePx:px('.t'),countPx:px('.tgc b'),tagPx:px('.tgc small'),headPx:px('.tgh')}})()`;
+// Another seat's flip of 八 that the flipper must 偎/提 itself, in the position of 1 with the two 八 taken off the discards (so that the
+// copies add up: a hidden pair or a 偎 plus the flip is three or four). REACT lets the real engine play the flip out and says who it asked to win.
+const FORCED = [ // what, what seat 1 has, the box with the card on the table, is seat 0 asked to win on it
+  { what: 'seat 1 holds a pair of 八 in hand', set: 'P[1].hand[7]=2;', cells: '2:1 7:3 14:1:仅翻出 17:0:off', asked: false },
+  { what: 'seat 1 has a 偎 of 八 on its table', set: "P[1].melds=[{kind:'wei',t:7,cards:[7,7,7],hu:3}];", cells: '2:1 7:0:off 14:1:仅翻出 17:0:off', asked: false },
+  { what: 'seat 1 has no 八 (control)', set: '', cells: '2:1 7:3:now 14:1:仅翻出 17:0:off', asked: true }
+];
+const REACT = `(async()=>{const asked=[],keep=G.io;G.io={askHu:async(p)=>{asked.push(p);return false},askPeng:async()=>false,askChi:async()=>null,askDiscard:async(p,o)=>o[0],event:async()=>{}};
+try{await G.react(1,7,'flip')}finally{G.io=keep}return asked})()`;
+// Hooks for the real games: when a card appears (a flip, or a discard) note whether its wait is ringed in that very frame, and note every
+// "win?" asked of seat 0 and every win. Checked when the games are over.
+const TRACE = `(()=>{window.__tr=[];const ev=io.event,hu=io.askHu;
+io.event=(type,d)=>{const r=ev(type,d);if(type==='flip'||type==='discard')__tr.push({k:'card',p:d.p,c:d.c,type,ring:!!document.querySelector('#stage .tgp .tgc.now[data-c="'+d.c+'"]')});else if(type==='win')__tr.push({k:'win',w:d.winner});else if(type==='deal')__tr.push({k:'deal'});return r};
+io.askHu=(p,h,c)=>{if(!p)__tr.push({k:'ask',c});return hu(p,h,c)}})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
 async function open(browser, name, w, h, phone, freeze) {
@@ -122,6 +139,23 @@ async function position(browser, name, w, h, phone) {
   await ctx.close();
 }
 
+// 1b. a flip the flipper must 偎/提 itself
+async function forced(browser, name, w, h, phone) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+  const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
+  for (const s of FORCED) {
+    await pg.evaluate(RESET); await pg.evaluate(POSITION);
+    await pg.evaluate('(()=>{const P=G.players;P[1].discards=[4,17];P[2].discards=[1,17];' + s.set + '})()');
+    await pg.evaluate(PLAYED("{p:1,c:7,src:'flip'}"));
+    const b = await pg.evaluate(BOX), ring = !!b && b.cells.some((c) => c.c === 7 && c.now);
+    if (cells(b) !== s.cells) fail(tag, s.what + ' flips 八: box ' + cells(b) + ', expected ' + s.cells);
+    const asked = (await pg.evaluate(REACT)).indexOf(0) >= 0;
+    if (asked !== s.asked) fail(tag, s.what + ': the engine ' + (asked ? 'asks' : 'does not ask') + ' me to win on its flip of 八, this test assumed the opposite');
+    if (ring !== asked) fail(tag, s.what + ': 八 is ' + (ring ? '' : 'not ') + 'ringed but the engine ' + (asked ? 'asks' : 'does not ask') + ' me to win on it');
+  }
+  await ctx.close();
+}
+
 // 2. layout of the fullest box
 async function layout(browser, name, w, h, phone) {
   const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
@@ -146,10 +180,22 @@ async function layout(browser, name, w, h, phone) {
   await ctx.close();
 }
 
+// A ring on a card that has just appeared: until the next card appears I must be asked to win on it, or a seat before me wins first.
+function checkRings(tag, tr, n) {
+  tr.forEach((e, i) => {
+    if (e.k !== 'card' || !e.ring) return;
+    n.rings++;
+    let asked = false, beaten = false;
+    for (let j = i + 1; j < tr.length && tr[j].k !== 'card' && tr[j].k !== 'deal'; j++) { if (tr[j].k === 'ask' && tr[j].c === e.c) asked = true; if (tr[j].k === 'win' && tr[j].w !== 0) beaten = true; }
+    if (asked) n.ringsAsked++; else if (beaten) n.ringsBeaten++; else fail(tag, 'card ' + e.c + ' (' + e.type + ' by seat ' + e.p + ') was ringed but I was never asked to win on it and no other seat won');
+  });
+}
+
 // 3. real games
 async function play(browser, name, w, h, phone) {
   const { ctx, pg, tag } = await open(browser, name, w, h, phone, false);
-  const n = { discards: 0, marked: 0, previews: 0, waitingBoxes: 0, winsOffered: 0, ringed: 0 };
+  await pg.evaluate(TRACE); // the first event after the start is slow (800 ms), so this is in place before any card appears
+  const n = { discards: 0, marked: 0, previews: 0, waitingBoxes: 0, winsOffered: 0, ringed: 0, rings: 0, ringsAsked: 0, ringsBeaten: 0 };
   const rowsOf = (b, max) => (b ? b.cells.map((c) => [c.c, c.left, c.off, c.now, !!c.tag]) : []).slice(0, max);
   const want = (e, max) => { const cut = e.rows.length > max ? max - 1 : e.rows.length; return e.rows.slice(0, cut).map((r) => [r.c, r.left, r.off, r.now, r.tagged]); };
   const max = phone ? 8 : 6;
@@ -191,6 +237,7 @@ async function play(browser, name, w, h, phone) {
     await pg.waitForTimeout(100);
   }
   if (rounds < ROUNDS_) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
+  checkRings(tag, await pg.evaluate('window.__tr'), n);
   console.log(tag, 'games', JSON.stringify(Object.assign({ rounds }, n)));
   await ctx.close();
 }
@@ -201,6 +248,8 @@ async function play(browser, name, w, h, phone) {
     const browser = await pw[name].launch();
     await position(browser, name, 390, 700, true);
     await position(browser, name, 1280, 800, false);
+    await forced(browser, name, 390, 700, true);
+    await forced(browser, name, 1280, 800, false);
     for (const [w, h] of PHONES) await layout(browser, name, w, h, true);
     await layout(browser, name, 1280, 800, false);
     await play(browser, name, 390, 700, true);

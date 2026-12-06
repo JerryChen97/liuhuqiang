@@ -129,7 +129,9 @@ function tingHtml(cols) {
   const why = (ws) => (ws.some((w) => w.passed) ? '过胡，须超过 <b>' + me.passedHu + '</b> 胡' : '胡息不够');
   if (!opts) {
     const ws = G.ting(0), cur = G.cur; if (!ws || !ws.length) return '';
-    const hot = cur && (cur.p !== 0 || cur.src === 'flip') ? { c: cur.c, src: cur.p === 0 ? 'self' : cur.src } : null;
+    // another seat's flip that its flipper must 偎/提 itself (a hidden pair, or a 偎 of it on its table) is offered to nobody else: no ring
+    const forced = cur && cur.src === 'flip' && cur.p !== 0 && G.flipForced(cur.p, cur.c);
+    const hot = cur && !forced && (cur.p !== 0 || cur.src === 'flip') ? { c: cur.c, src: cur.p === 0 ? 'self' : cur.src } : null;
     return '<div class="tgh">' + (tingOn(ws) ? '<b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张' : why(ws) + '，还不能胡') + '</div>' + tingCells(ws, max, hot);
   }
   const good = U.pending.opts.filter((t) => tingLeft(opts[t])); // worth playing: something it waits for can still turn up
