@@ -1,0 +1,284 @@
+// Browser tests for the 新手教程: walks every lesson on the five phone sizes and on the desktop table.
+// Checks: the entry on the start page; every step (text card never covers a target, nothing overlaps or leaves the
+// screen, buttons >= 44 px, every hand tile has >= 600 px² to tap, no horizontal scrollbar, no console errors);
+// wrong taps get a hint and block progress, right taps move on; back / skip / list / exit / Esc; exiting leaves the
+// chosen rule set and the 放炮 switch alone; finishing everything highlights 开始; the first-visit hint and progress
+// survive a reload; the whole tutorial can be done with the keyboard alone.
+// Usage: node test/ui-tutorial.js            (Chromium only)
+//        BROWSERS=chromium,webkit node test/ui-tutorial.js
+const pw = require('playwright');
+const path = require('path'), fs = require('fs');
+const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
+const OUT = path.resolve(__dirname, '..', 'test-output');
+const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
+const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
+const tid = (ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch));
+const fails = [];
+const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
+
+// Everything about the layout of the current screen, in screen pixels.
+const MEASURE = `(()=>{const R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+const tut=document.getElementById('tut');if(!tut)return {none:true};const T=R(tut),out={off:[],overlap:[],small:[],covered:[],clipped:[],tiles:[]};
+const vis=(e)=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
+const ov=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
+// 1. nothing but the hand fan leaves the screen sideways, nothing at all leaves it at the top
+for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.fan')&&!e.classList.contains('s'))continue;const r=R(e);const fanTile=e.classList.contains('s')&&e.closest('.fan');
+ if(r.l<T.l-1||r.r>T.r+1||r.t<T.t-1||(!fanTile&&r.b>T.b+1))out.off.push((e.className&&e.className.baseVal===undefined?e.className:e.tagName)+':'+Math.round(r.l)+','+Math.round(r.t)+','+Math.round(r.r)+','+Math.round(r.b));}
+// 2. text blocks do not overflow their boxes
+for(const e of tut.querySelectorAll('.tcard,.tcr,.tlesson,.ttitle b,.tsoon div,.tnav button,.tbar button,.tcap'))if(vis(e)&&e.scrollWidth>e.clientWidth+1)out.clipped.push(e.className+':'+e.scrollWidth+'>'+e.clientWidth);
+// 3. regions: card, scene content (not the fan), bars
+const card=tut.querySelector('.tcard'),nav=tut.querySelector('.tnav'),bar=tut.querySelector('.tbar');
+const items=[...tut.querySelectorAll('.tsc > *')].filter(vis);
+const named=[];if(card)named.push(['card',card]);items.forEach((e,i)=>named.push(['item'+i,e]));
+for(let i=0;i<named.length;i++)for(let j=i+1;j<named.length;j++){const o=ov(R(named[i][1]),R(named[j][1]));if(o>6)out.overlap.push(named[i][0]+'~'+named[j][0]+':'+Math.round(o));}
+if(nav&&getComputedStyle(nav).position==='absolute')for(const [n,e] of named){const o=ov(R(e),R(nav));if(o>6)out.overlap.push(n+'~nav:'+Math.round(o));}
+if(bar)for(const [n,e] of named){const o=ov(R(e),R(bar));if(o>6)out.overlap.push(n+'~bar:'+Math.round(o));}
+// 4. buttons are at least 44 px both ways (the hand tiles are checked by area, below)
+for(const b of tut.querySelectorAll('button:not(.s)'))if(vis(b)){const r=R(b);if(Math.min(r.w,r.h)<44)out.small.push((b.dataset.tact||b.className)+':'+Math.round(r.w)+'x'+Math.round(r.h));}
+// 5. what covers a target: sample points on every hand tile and scene button, ask who is on top
+const targets=[...tut.querySelectorAll('.fan button, .tsc button, .tsc .s.hl')].filter(vis);
+const sampleCover=(e)=>{const r=R(e);let n=0,c=0,tapArea=0;for(let x=r.l+2;x<r.r;x+=4)for(let y=r.t+2;y<r.b;y+=4){if(y>innerHeight-1||x<0||x>innerWidth-1)continue;n++;const h=document.elementFromPoint(x,y);if(h&&(h===e||e.contains(h)))tapArea+=16;else if(card&&h&&card.contains(h))c++;}return {n,c,tapArea}};
+for(const e of targets){const s=sampleCover(e);if(s.c>0)out.covered.push((e.dataset.tact||e.dataset.t||e.className)+':'+s.c);if(e.closest('.fan')&&!e.disabled)out.tiles.push(s.tapArea);}
+const glyph=(sel)=>{const e=tut.querySelector(sel);return e?Math.round(parseFloat(getComputedStyle(e).fontSize)*U.k*10)/10:null};
+return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,minTile:out.tiles.length?Math.min(...out.tiles):null,
+ cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
+const safePoint = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();
+for(let y=r.top+3;y<r.bottom&&y<innerHeight-2;y+=3)for(let x=r.left+3;x<r.right;x+=3){const h=document.elementFromPoint(x,y),h2=document.elementFromPoint(x+5,y+5);if(h&&(h===e||e.contains(h))&&h2&&(h2===e||e.contains(h2)))return [x+2,y+2];}return null})()`;
+
+async function press(pg, phone, sel) {          // activate a button the way a finger or a mouse would
+  if (phone) await pg.tap(sel); else await pg.click(sel);
+  await pg.waitForTimeout(50);
+}
+async function tapTile(pg, phone, t) {
+  const sel = '.fan button[data-t="' + t + '"]', pt = await pg.evaluate(safePoint(sel));
+  if (!pt) throw new Error('no tappable point on tile ' + t);
+  if (phone) await pg.touchscreen.tap(pt[0], pt[1]); else await pg.mouse.click(pt[0], pt[1]);
+  await pg.waitForTimeout(50);
+  return pt;
+}
+const stateOf = (pg) => pg.evaluate('TUT.state()');
+async function check(pg, tag, what, shot) {
+  const m = await pg.evaluate(MEASURE);
+  if (m.none) return fail(tag, what + ': no tutorial layer');
+  if (m.off.length) fail(tag, what + ': outside the screen: ' + m.off.slice(0, 4).join(' '));
+  if (m.overlap.length) fail(tag, what + ': overlaps: ' + m.overlap.join(', '));
+  if (m.small.length) fail(tag, what + ': buttons under 44 px: ' + m.small.join(', '));
+  if (m.covered.length) fail(tag, what + ': the text card covers a target: ' + m.covered.join(', '));
+  if (m.clipped.length) fail(tag, what + ': text does not fit: ' + m.clipped.join(', '));
+  if (m.hscroll) fail(tag, what + ': horizontal scrollbar');
+  if (m.minTile != null && m.minTile < 600) fail(tag, what + ': a hand tile has only ' + m.minTile + ' px² to tap');
+  if (m.cardPx != null && m.cardPx < 12) fail(tag, what + ': card text only ' + m.cardPx + ' px');
+  if (m.handPx != null && m.handPx < 20) fail(tag, what + ': hand glyph only ' + m.handPx + ' px');
+  if (shot) await pg.screenshot({ path: path.join(OUT, shot + '.png') });
+  return m;
+}
+
+async function newPage(browser, name, w, h, phone, tag) {
+  const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  pg.on('console', (m) => { if (m.type() === 'error') fail(tag, 'console error: ' + m.text()); });
+  await pg.goto(URL); await pg.waitForTimeout(400);
+  return { ctx, pg };
+}
+
+// The start page: entry button, first-visit hint, nothing clipped; both rule sets (冷江 has the longest page).
+async function startPage(pg, tag, phone) {
+  for (const mode of ['qidong', 'lengjiang']) {
+    await press(pg, phone, '[data-mode=' + mode + ']');
+    const m = await pg.evaluate(`(()=>{const st=document.getElementById('stage').getBoundingClientRect(),R=(s)=>{const e=document.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+      return {st:{l:st.left,t:st.top,r:st.right,b:st.bottom},panel:R('#stage .panel'),tut:R('[data-act=tutorial]'),start:R('[data-act=start]'),hint:R('.thint'),hintGo:R('[data-act=tut-go]'),hintX:R('[data-act=tut-x]')}})()`);
+    const inside = (n, r) => { if (!r) fail(tag, mode + ': missing ' + n); else if (r.l < m.st.l - 1 || r.r > m.st.r + 1 || r.t < m.st.t - 1 || r.b > m.st.b + 1) fail(tag, mode + ': ' + n + ' outside the stage'); };
+    ['panel', 'tut', 'start', 'hint', 'hintGo', 'hintX'].forEach((n) => inside(n, m[n]));
+    for (const n of ['tut', 'start', 'hintGo', 'hintX']) if (m[n] && Math.min(m[n].w, m[n].h) < 44) fail(tag, mode + ': ' + n + ' only ' + Math.round(Math.min(m[n].w, m[n].h)) + ' px');
+    const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+    if (m.tut && m.start && ov(m.tut, m.start) > 0) fail(tag, mode + ': the tutorial button overlaps 开始');
+    if (m.hint && m.start && ov(m.hint, m.start) > 0) fail(tag, mode + ': the hint covers 开始');
+    if (m.tut && m.start && !(m.tut.r <= m.start.l + 1 || m.tut.l >= m.start.r - 1)) fail(tag, mode + ': the tutorial button is not beside 开始');
+  }
+  await press(pg, phone, '[data-mode=qidong]');
+}
+
+async function walk(pg, tag, phone, name, w, h) {
+  const sfx = name + '-' + w + 'x' + h;
+  await check(pg, tag, 'list', sfx + '-tutorial-list');
+  const nLessons = await pg.evaluate('TUT.lessons.length');
+  for (let li = 0; li < nLessons; li++) {
+    await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{})}))');
+    for (let si = 0; si < steps.length; si++) {
+      const s = steps[si], where = 'L' + (li + 1) + 'S' + (si + 1) + ' ' + s.type;
+      const st0 = await stateOf(pg);
+      if (st0.li !== li || st0.si !== si) fail(tag, where + ': expected to be here, state is ' + JSON.stringify(st0));
+      await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
+      const nextDisabled = () => pg.evaluate('document.querySelector("[data-tact=next]").disabled');
+      if (s.type === 'tap') {
+        if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
+        const wrongTile = await pg.evaluate('[...document.querySelectorAll(".fan button")].map(b=>+b.dataset.t).find(t=>t!==' + tid(s.target) + ')');
+        if (wrongTile != null) {
+          await tapTile(pg, phone, wrongTile);
+          const a = await stateOf(pg);
+          if (a.solved || a.wrong !== 1) fail(tag, where + ': a wrong tile was accepted: ' + JSON.stringify(a));
+          if (!(await pg.evaluate('!!document.querySelector(".tfb.bad") && document.querySelector(".tfb.bad").textContent.length>4'))) fail(tag, where + ': no hint after a wrong tap');
+          if (!(await nextDisabled())) fail(tag, where + ': 下一步 enabled after a wrong tap');
+          await check(pg, tag, where + ' after a wrong tap', null);
+          const wt2 = await pg.evaluate('[...document.querySelectorAll(".fan button")].map(b=>+b.dataset.t).filter(t=>t!==' + tid(s.target) + ')[1]');
+          if (wt2 != null) { await tapTile(pg, phone, wt2); if (!(await pg.evaluate('!!document.querySelector(".fan .tpulse")'))) fail(tag, where + ': the target is not highlighted after two wrong taps'); }
+        }
+        await tapTile(pg, phone, tid(s.target));
+        if (s.confirm) {
+          const a = await stateOf(pg);
+          if (a.solved || !a.sel) fail(tag, where + ': selecting the right tile should not finish the step yet: ' + JSON.stringify(a));
+          await check(pg, tag, where + ' selected', sfx + '-L' + (li + 1) + 'S' + (si + 1) + '-selected');
+          if (phone) await press(pg, phone, '[data-tact=confirm]'); else await tapTile(pg, phone, tid(s.target));
+        }
+      } else if (s.type === 'press') {
+        if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
+        await press(pg, phone, '[data-tact=press][data-v=chi]');
+        const a = await stateOf(pg);
+        if (a.solved) fail(tag, where + ': the wrong button was accepted');
+        if (!(await pg.evaluate('!!document.querySelector(".tfb.bad")'))) fail(tag, where + ': no hint after a wrong button');
+        await check(pg, tag, where + ' after a wrong button', null);
+        await press(pg, phone, '[data-tact=press][data-v=' + s.answer + ']');
+      }
+      if (s.type === 'tap' || s.type === 'press') {
+        const a = await stateOf(pg);
+        if (!a.solved) fail(tag, where + ': not solved after the right answer: ' + JSON.stringify(a));
+        if (await nextDisabled()) fail(tag, where + ': 下一步 still disabled after the right answer');
+        await check(pg, tag, where + ' solved', null);
+      }
+      await press(pg, phone, '[data-tact=next]');
+    }
+    const a = await stateOf(pg);
+    if (li < nLessons - 1 && (a.screen !== 'list' || !a.done[['tiles', 'goal', 'round'][li]])) fail(tag, 'lesson ' + (li + 1) + ' finished but the state is ' + JSON.stringify(a));
+  }
+}
+
+async function runOne(browser, name, w, h, phone) {
+  const tag = name + ' ' + (phone ? w + 'x' + h : 'desktop'), sfx = name + '-' + w + 'x' + h;
+  const { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
+  if ((await pg.evaluate('U.phone')) !== phone) fail(tag, 'wrong layout for the viewport');
+  await startPage(pg, tag, phone);
+  await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-start.png') });
+  // choose 冷江 and switch 放炮 off, so that we can check they survive leaving the tutorial
+  await press(pg, phone, '[data-mode=lengjiang]'); await press(pg, phone, '[data-act=fang]');
+  const before = await pg.evaluate('[U.pick,U.fang,U.started]');
+  // back / skip / list / exit
+  await press(pg, phone, '[data-act=tutorial]');
+  let a = await stateOf(pg);
+  if (!a.open || a.screen !== 'list') fail(tag, 'the entry button did not open the list: ' + JSON.stringify(a));
+  if (!a.hint) fail(tag, 'opening the tutorial should count as having seen the hint');
+  await press(pg, phone, '[data-tact=lesson][data-i="0"]');
+  if (!(await pg.evaluate('document.querySelector("[data-tact=prev]").disabled'))) fail(tag, '上一步 should be disabled on the first step');
+  await press(pg, phone, '[data-tact=next]'); await press(pg, phone, '[data-tact=next]');
+  await press(pg, phone, '[data-tact=prev]'); a = await stateOf(pg);
+  if (a.si !== 1) fail(tag, '上一步 did not go back one step: ' + JSON.stringify(a));
+  await press(pg, phone, '[data-tact=skip]'); a = await stateOf(pg);
+  if (a.li !== 1 || a.si !== 0) fail(tag, '跳过本课 did not go to the next lesson: ' + JSON.stringify(a));
+  await press(pg, phone, '[data-tact=list]'); a = await stateOf(pg);
+  if (a.screen !== 'list' || a.done.tiles) fail(tag, '课程 should lead back to the list, and a skipped lesson is not done: ' + JSON.stringify(a));
+  await press(pg, phone, '[data-tact=exit]'); a = await stateOf(pg);
+  const after = await pg.evaluate('[U.pick,U.fang,U.started]');
+  if (a.open || JSON.stringify(before) !== JSON.stringify(after)) fail(tag, 'leaving the tutorial changed the start page: ' + JSON.stringify(before) + ' -> ' + JSON.stringify(after));
+  if (await pg.evaluate('!!document.getElementById("tut")') || await pg.evaluate('document.getElementById("stage").inert')) fail(tag, 'the tutorial layer was not removed');
+  if (await pg.evaluate('!!document.querySelector(".thint")')) fail(tag, 'the first-visit hint is still there after opening the tutorial');
+  // Esc leaves too
+  await press(pg, phone, '[data-act=tutorial]'); await pg.keyboard.press('Escape'); await pg.waitForTimeout(50); a = await stateOf(pg);
+  if (a.open) fail(tag, 'Esc did not close the tutorial');
+  if ((await pg.evaluate('document.activeElement.dataset.act')) !== 'tutorial') fail(tag, 'focus did not return to the tutorial button');
+  if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'Esc changed the start page');
+  // all lessons
+  await press(pg, phone, '[data-act=tutorial]');
+  await walk(pg, tag, phone, name, w, h);
+  a = await stateOf(pg);
+  if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last lesson the state is ' + JSON.stringify(a));
+  await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-done.png') });
+  await press(pg, phone, '[data-tact=finish]');
+  a = await stateOf(pg);
+  if (a.open || !a.pulse || !(await pg.evaluate('document.querySelector("[data-act=start]").classList.contains("tpulse2")'))) fail(tag, 'finishing everything should highlight 开始: ' + JSON.stringify(a));
+  if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'finishing changed the start page');
+  // progress and the hint survive a reload
+  await pg.reload(); await pg.waitForTimeout(300);
+  const persisted = await pg.evaluate('({done:TUT.state().done,hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent})');
+  if (!persisted.done.tiles || !persisted.done.goal || !persisted.done.round || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
+  // the game still starts, and the tutorial button is gone from the table
+  await press(pg, phone, '[data-act=start]');
+  if (await pg.evaluate('!!document.querySelector("[data-act=tutorial]")') || !(await pg.evaluate('U.started'))) fail(tag, 'starting a game after the tutorial did not work');
+  console.log(tag, 'ok');
+  await ctx.close();
+}
+
+// First visit: the hint can be closed, and "去看看" opens the tutorial. localStorage unavailable: nothing breaks.
+async function hintFlows(browser, name) {
+  const tag = name + ' hint', { ctx, pg } = await newPage(browser, name, 390, 700, true, tag);
+  if (!(await pg.evaluate('!!document.querySelector(".thint")'))) fail(tag, 'no first-visit hint');
+  await pg.tap('[data-act=tut-x]'); await pg.waitForTimeout(80);
+  if (await pg.evaluate('!!document.querySelector(".thint")')) fail(tag, 'the hint did not close');
+  await pg.evaluate('document.querySelector("[data-act=start]")'); // still there
+  if (!(await pg.evaluate('!!document.querySelector("[data-act=start]")'))) fail(tag, '开始 went missing');
+  await pg.reload(); await pg.waitForTimeout(300);
+  if (await pg.evaluate('!!document.querySelector(".thint")')) fail(tag, 'a closed hint came back after a reload');
+  await ctx.close();
+  const c2 = await newPage(browser, name, 390, 700, true, tag + ' (go)');
+  await c2.pg.tap('[data-act=tut-go]'); await c2.pg.waitForTimeout(80);
+  if (!(await c2.pg.evaluate('TUT.state().open'))) fail(tag, '去看看 did not open the tutorial');
+  await c2.ctx.close();
+  // storage that throws
+  const ctx3 = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true });
+  await ctx3.addInitScript(() => { const bad = () => { throw new Error('storage disabled'); }; Object.defineProperty(window, 'localStorage', { get: bad }); });
+  const p3 = await ctx3.newPage(); p3.on('pageerror', (e) => fail(tag + ' (no storage)', 'page error: ' + e.message));
+  await p3.goto(URL); await p3.waitForTimeout(300);
+  if (!(await p3.evaluate('!!document.querySelector(".thint")'))) fail(tag + ' (no storage)', 'the hint should show when storage is unavailable');
+  await p3.tap('[data-act=tutorial]'); await p3.waitForTimeout(80);
+  await p3.tap('[data-tact=exit]'); await p3.waitForTimeout(80);
+  if (await p3.evaluate('TUT.state().open') || (await p3.evaluate('!!document.querySelector(".thint")'))) fail(tag + ' (no storage)', 'tutorial/hint state wrong without storage');
+  await ctx3.close();
+}
+
+// Keyboard only, desktop: every step can be done and focus never leaves the tutorial.
+async function keyboard(browser, name) {
+  const tag = name + ' keyboard', { ctx, pg } = await newPage(browser, name, 1280, 800, false, tag);
+  const inTut = () => pg.evaluate('(()=>{const a=document.activeElement,t=document.getElementById("tut");return !!(t&&a&&t.contains(a))})()');
+  await pg.focus('[data-act=tutorial]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(60);
+  if (!(await inTut())) fail(tag, 'focus did not move into the tutorial');
+  const nL = await pg.evaluate('TUT.lessons.length');
+  for (let li = 0; li < nL; li++) {
+    await pg.focus('[data-tact=lesson][data-i="' + li + '"]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null}))');
+    for (let si = 0; si < steps.length; si++) {
+      const s = steps[si];
+      if (!(await inTut())) fail(tag, 'focus lost before L' + (li + 1) + 'S' + (si + 1));
+      if (s.type === 'tap') {
+        await pg.focus('.fan button[data-t="' + tid(s.target) + '"]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
+        if (s.confirm) { if (!(await inTut())) fail(tag, 'focus lost after selecting a tile'); await pg.focus('.fan button[data-t="' + tid(s.target) + '"]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40); }
+      } else if (s.type === 'press') { await pg.focus('[data-tact=press][data-v=' + s.answer + ']'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40); }
+      if (s.type === 'tap' || s.type === 'press') {
+        if (!(await pg.evaluate('TUT.state().solved'))) fail(tag, 'L' + (li + 1) + 'S' + (si + 1) + ' not solved with the keyboard');
+        if ((await pg.evaluate('document.activeElement.dataset.tact')) !== 'next') fail(tag, 'after solving, focus should be on 下一步');
+      }
+      await pg.focus('[data-tact=next]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
+    }
+  }
+  if ((await pg.evaluate('TUT.state().screen')) !== 'done') fail(tag, 'the keyboard walk did not reach the end');
+  // Tab stays inside the layer
+  for (let i = 0; i < 6; i++) { await pg.keyboard.press('Tab'); if (!(await inTut())) { fail(tag, 'Tab left the tutorial'); break; } }
+  await pg.keyboard.press('Shift+Tab'); if (!(await inTut())) fail(tag, 'Shift+Tab left the tutorial');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(60);
+  if (await pg.evaluate('TUT.state().open')) fail(tag, 'Esc did not leave');
+  console.log(tag, 'ok');
+  await ctx.close();
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
+    const browser = await pw[name].launch();
+    for (const [w, h] of PHONES) await runOne(browser, name, w, h, true);
+    await runOne(browser, name, 1280, 800, false);
+    await hintFlows(browser, name);
+    await keyboard(browser, name);
+    await browser.close();
+  }
+  if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
+  console.log('\nall tutorial browser checks passed');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,113 @@
+/* 新手教程（tutorial.js）。.tut 在 #wrap 里，和 #stage 并列，坐标系和牌桌一样：电脑 1280×800，手机竖屏 480×高。 */
+.tbtn,.thint button,.tut button{-webkit-tap-highlight-color:transparent}
+.tut{position:absolute;left:0;top:0;width:100%;height:100%;box-sizing:border-box;background:#1E3B35;color:#EFEADB;z-index:60;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;font-size:16px}
+.tut button{font-family:inherit;cursor:pointer}
+.tb,.tn,.tlesson,.tx{color:#EFEADB}
+.tut button:focus-visible,.tbtn:focus-visible,.thint button:focus-visible{outline:3px solid #7FD4FF;outline-offset:2px}
+.tut h1,.tut h2{margin:0;font-family:'Noto Serif SC','Songti SC','STSong','SimSun',serif}
+.tut p{margin:0}
+/* 顶栏 */
+.tbar{position:absolute;left:0;top:0;right:0;height:64px;display:flex;align-items:center;gap:12px;padding:0 24px;box-sizing:border-box}
+.tbar h1{font-size:22px;font-weight:900;letter-spacing:3px}
+.tfill{flex:1}
+.tb{height:46px;padding:0 18px;border:0;border-radius:999px;background:rgba(0,0,0,.3);font-size:15px;white-space:nowrap}
+.ttitle{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.ttitle b{font:900 17px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ttitle span{font-size:13px;color:#C9D3CB;display:flex;align-items:center;gap:8px}
+.tdots{display:flex;gap:5px;font-style:normal}
+.tdots i{width:8px;height:8px;border-radius:50%;background:rgba(239,234,219,.2)}
+.tdots i.p{background:#E8B84A}.tdots i.c{background:#EFEADB;box-shadow:0 0 0 2px rgba(239,234,219,.35)}
+/* 主区：电脑左右两栏（说明卡在左，场景在右），手机上下两栏 */
+.tmain{position:absolute;left:0;right:0;top:64px;bottom:0;display:flex}
+.tcard{flex:none;width:400px;margin:24px 0 0 48px;align-self:flex-start;box-sizing:border-box;padding:24px 26px;background:rgba(0,0,0,.28);border-radius:18px}
+.tcard h2{font-size:28px;font-weight:900;margin-bottom:12px}
+.tcard p{font-size:18px;line-height:1.75;margin-top:8px}
+.tcard ul{margin:0;padding-left:22px;font-size:18px;line-height:1.75}.tcard li{margin-top:8px}
+.tfb{border-radius:10px;padding:8px 12px;background:rgba(0,0,0,.25);margin-top:14px!important}
+.tfb.ok{background:rgba(127,212,255,.16);box-shadow:inset 0 0 0 2px rgba(127,212,255,.6)}
+.tfb.bad{background:rgba(232,184,74,.16);box-shadow:inset 0 0 0 2px rgba(232,184,74,.7)}
+.tscene{flex:1;position:relative;margin:24px 40px 130px 48px;min-width:0}
+.tsc{position:absolute;left:0;right:0;top:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+.tsc.hasfan{bottom:300px;justify-content:center}
+.tfanbox{position:absolute;left:0;right:0;bottom:0;height:300px}
+.tfanbox .fan{left:calc(50% - 300px);top:-44px}
+.tfanbox .fan .s.tshake{animation:tshake .4s}
+.tfanbox .fan .s.tpulse{animation:tpulse 1.2s infinite}
+/* 显示用的牌放大一点，照旧用 S 和 T */
+.tz{zoom:1.6;max-width:100%}
+.tgs{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 22px}
+.tg{display:flex;flex-direction:column;align-items:center;gap:4px}
+.tcap{font-size:12px;color:#C9D3CB;white-space:nowrap}
+.tg.tm .tcap{color:#E8B84A}
+.trows{display:flex;flex-direction:column;gap:12px}
+.trow{display:flex;align-items:center;gap:10px}
+.trow .tcap{width:30px;font-size:13px}
+.ttot{font-size:20px;text-align:center}.ttot b.yes{color:#7FD4FF}.ttot b.no{color:#EDA963}
+.ttot .gold{font-size:30px}
+.tcenter{display:flex;align-items:center;gap:36px;padding:8px 0}
+.tdeck{position:relative}
+.tacts{display:flex;align-items:center;gap:14px}
+.tcmp{display:flex;flex-direction:column;gap:14px;width:100%}
+.tcr{background:rgba(0,0,0,.24);border-radius:14px;padding:12px 16px}
+.tcr b{font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:2px}
+.tcr p{font-size:16px;line-height:1.6;margin-top:6px}
+.tcr p span{display:inline-block;min-width:68px;margin-right:8px;font-size:12px;color:#C9D3CB}
+.tcr p.zp{color:#F6E3A8}
+/* 下方导航 */
+.tnav{position:absolute;right:40px;bottom:36px;display:flex;gap:14px;align-items:center}
+.tn{height:64px;min-width:120px;padding:0 24px;border:2px solid rgba(239,234,219,.45);border-radius:14px;background:transparent;font:700 18px 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif}
+.tn.pri{border:0;background:#C8402A;color:#fff;font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:3px;box-shadow:0 4px 0 #8E2A1A}
+.tn:disabled{opacity:.4;cursor:default;box-shadow:none}
+.tut .tn.tplay,.tut.ph .tn.tplay{width:230px;flex:none;margin:0;height:68px}
+/* 课程列表 */
+.tlist{position:absolute;left:50%;top:84px;width:640px;margin-left:-320px}
+.tlist h2{font-size:22px;font-weight:900;margin-bottom:14px;color:#E8B84A}
+.tlesson{display:flex;align-items:center;gap:16px;width:100%;box-sizing:border-box;min-height:76px;margin-bottom:12px;padding:10px 18px;border:2px solid rgba(239,234,219,.3);border-radius:14px;background:transparent;text-align:left}
+.tlesson.done{border-color:rgba(127,212,255,.6)}
+.tno{width:42px;height:42px;border-radius:50%;background:rgba(0,0,0,.3);font:900 20px/42px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;text-align:center;font-style:normal;flex:none}
+.ttl{flex:1;display:flex;flex-direction:column;gap:3px}.ttl b{font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif}.ttl small{font-size:13px;color:#C9D3CB}
+.tchk{width:34px;font-size:26px;color:#7FD4FF;text-align:center;font-style:normal}
+.tsoon{margin-top:18px}.tsoon div{display:flex;justify-content:space-between;padding:10px 18px;margin-bottom:8px;border-radius:12px;border:2px dashed rgba(239,234,219,.2);color:rgba(239,234,219,.55);font-size:15px}.tsoon span{font-size:12px}
+.tfoot{margin-top:14px!important;font-size:13px;color:#C9D3CB}
+.tdone{text-align:center;top:140px}.tdone p{font-size:18px;margin:6px 0 26px}.tdone .tn{margin:0 8px}
+/* 开局页上的入口 */
+.tact{display:flex;justify-content:flex-end;gap:12px}
+.tbtn{height:60px;padding:0 28px;border:0;border-radius:14px;background:#E8B84A;color:#1B1B1B;font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:3px;box-shadow:0 4px 0 #A9822C;cursor:pointer}
+.thint{display:flex;align-items:center;gap:10px;margin:0 0 12px;padding:6px 8px 6px 14px;border-radius:12px;background:rgba(232,184,74,.16);box-shadow:inset 0 0 0 1px rgba(232,184,74,.55);font-size:14px}
+.thint span{flex:1}
+.thint .tb{height:44px;padding:0 16px;background:#E8B84A;color:#1B1B1B;font-weight:700;border:0;cursor:pointer}
+.thint .tx{width:44px;height:44px;border:0;border-radius:50%;background:transparent;color:#EFEADB;font-size:24px;line-height:1;cursor:pointer}
+.tpulse2{animation:tpulse2 1.1s 4}
+@keyframes tpulse{50%{box-shadow:0 0 0 7px rgba(232,184,74,.55),-3px 2px 8px rgba(0,0,0,.35)}}
+@keyframes tpulse2{50%{box-shadow:0 4px 0 #8E2A1A,0 0 0 9px rgba(232,184,74,.75)}}
+@keyframes tshake{25%{margin-left:-6px}75%{margin-left:6px}}
+/* 手机竖屏：480 宽，高随屏幕 */
+.tut.ph .tbar{padding:0 8px;gap:8px;height:68px}
+.tut.ph .tb{height:60px;padding:0 12px;font-size:16px;min-width:64px}
+.tut.ph .tbar h1{font-size:22px}
+.tut.ph .tmain{top:68px;bottom:108px;flex-direction:column}
+.tut.ph .tcard{width:auto;margin:4px 12px 0;align-self:stretch;padding:14px 16px}
+.tut.ph .tcard h2{font-size:23px;margin-bottom:6px}
+.tut.ph .tcard p{font-size:17px;line-height:1.6;margin-top:6px}
+.tut.ph .tcard ul{font-size:17px;line-height:1.6;padding-left:20px}
+.tut.ph .tscene{margin:0;flex:1}
+.tut.ph .tsc{padding:0 12px;box-sizing:border-box;gap:14px}
+.tut.ph .tsc.hasfan{bottom:174px}
+.tut.ph .tfanbox{height:174px}
+.tut.ph .tfanbox .fan{left:calc(50% - 300px);top:-10px}
+.tut.ph .tz{zoom:1.45}
+.tut.ph .tcmp{gap:10px}
+.tut.ph .tcr{padding:10px 14px}.tut.ph .tcr p{font-size:15px;line-height:1.5}.tut.ph .tcr p span{display:block;min-width:0;margin:0}
+.tut.ph .tnav{left:0;right:0;bottom:0;height:108px;padding:0 12px;box-sizing:border-box;justify-content:space-between;gap:10px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5}
+.tut.ph .tn{height:64px;min-width:0;padding:0 14px;font-size:17px}
+.tut.ph .tn.pri{flex:1;font-size:19px;letter-spacing:2px}
+.tut.ph .seal{width:64px;height:64px;font-size:24px}.tut.ph .seal.hu{width:92px;height:92px;font-size:44px}
+.tut.ph .tcenter{gap:18px}
+.tut.ph .tlist{left:0;margin:0;width:100%;padding:0 12px;box-sizing:border-box;top:84px}
+.tut.ph .tlesson{min-height:84px}
+.tut.ph .tdone{top:130px}
+.ph .tact{flex-direction:row}.ph .tact .big{flex:1;width:auto}.ph .tbtn{flex:1}
+.ph .thint{font-size:13px;padding:4px 4px 4px 12px}.ph .thint .tb{height:60px}.ph .thint .tx{width:60px;height:60px}
+/* 必须放在手机样式之后：手机上 .tn.pri 会撑满一行，打出按钮不能 */
+.tut.ph .tn.pri.tplay{flex:none;width:230px;height:68px}
+@media (prefers-reduced-motion:reduce){.tpulse2,.tfanbox .fan .s.tpulse,.tfanbox .fan .s.tshake{animation:none!important}}
