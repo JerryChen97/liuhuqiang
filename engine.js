@@ -4,7 +4,14 @@ const cname = (t) => (t < 10 ? SN[t] : BN[t - 10]);
 const big = (t) => (t >= 10 ? 1 : 0), num = (t) => t % 10, twin = (t) => (t < 10 ? t + 10 : t - 10);
 const red = (t) => num(t) === 1 || num(t) === 6 || num(t) === 9;
 const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
-const MIN_HU = 6;
+// Rule sets. n = players; deal = cards dealt to each player (the dealer gets one more, shown); minHu = 起胡 line;
+// huDiscard = a card discarded by another player may be won on (放炮); xing = 翻醒 after a win;
+// mingPao = 打明跑 bars the discarder from 吃/碰. 冷江 values follow the 娄底放炮罚 rules published by 白金岛
+// (three players, 21/20 cards, 15 胡息, discards can be won on); 冷江's own details are not confirmed.
+const MODES = {
+  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true },
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false }
+};
 
 function comboHu(g) {
   if (big(g[0]) !== big(g[2])) return 0;
@@ -148,7 +155,7 @@ const discardable = (pl) => { const r = []; for (let t = 0; t < 20; t++) if (pl.
 const handSize = (pl) => pl.hand.reduce((a, b) => a + b, 0);
 const total = (pl) => handSize(pl) + pl.melds.reduce((a, m) => a + m.cards.length, 0);
 const quads = (pl) => pl.melds.filter((m) => m.kind === 'ti' || m.kind === 'pao').length;
-const target = (pl) => 14 + Math.max(0, quads(pl) - 1);
+const target = (pl, deal) => (deal == null ? 14 : deal) + Math.max(0, quads(pl) - 1);
 const shownHu = (pl) => { let h = pl.melds.reduce((a, m) => a + m.hu, 0); for (let t = 0; t < 20; t++) if (pl.hand[t] === 3) h += HU.kan[big(t)]; return h; };
 
 const AI = {
@@ -172,14 +179,23 @@ const AI = {
 };
 
 class Game {
+  // opts.mode: a key of MODES (default 'qidong'). Any of huDiscard / xing / mingPao may be overridden per game.
   constructor(io, opts) {
-    this.io = io; this.xingBonus = (opts && opts.xingBonus != null) ? opts.xingBonus : 1;
+    opts = opts || {};
+    const base = MODES[opts.mode || 'qidong'];
+    if (!base) throw new Error('unknown mode: ' + opts.mode);
+    const pick = (k, d) => (opts[k] != null ? opts[k] : d);
+    this.io = io; this.xingBonus = pick('xingBonus', 1);
     // dealer dealt two 提: false = no extra card and no discard (default); true = draw one, then discard
-    this.dealerDoubleTiDraw = !!(opts && opts.dealerDoubleTiDraw);
+    this.dealerDoubleTiDraw = !!pick('dealerDoubleTiDraw', false);
     // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
-    this.mingPao = !(opts && opts.mingPao === false);
-    this.players = [0, 1, 2, 3].map(() => ({ score: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
-    this.dealer = Math.floor(Math.random() * 4); this.round = 0; this.deck = []; this.cur = null;
+    this.mingPao = !!pick('mingPao', base.mingPao);
+    this.huDiscard = !!pick('huDiscard', base.huDiscard);
+    this.xing = !!pick('xing', base.xing);
+    this.mode = Object.assign({}, base, { mingPao: this.mingPao, huDiscard: this.huDiscard, xing: this.xing });
+    this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
+    this.players = Array.from({ length: this.n }, () => ({ score: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
+    this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.deck = []; this.cur = null;
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
   addMeld(p, kind, t, cards) { const m = { kind, t, cards, hu: kind === 'chi' ? comboHu(cards) : HU[kind][big(t)] }; this.players[p].melds.push(m); return m; }
@@ -187,25 +203,30 @@ class Game {
     const pl = this.players[x];
     for (;;) {
       for (let t = 0; t < 20; t++) if (pl.hand[t] === 4) { pl.hand[t] = 0; this.addMeld(x, 'ti', t, [t, t, t, t]); await this.emit('meld', { p: x, kind: 'ti', c: t }); }
-      if (total(pl) < target(pl)) { if (!this.deck.length) return 'huang'; pl.hand[this.deck.pop()]++; await this.emit('buzhang', { p: x }); continue; }
+      if (total(pl) < target(pl, this.deal)) { if (!this.deck.length) return 'huang'; pl.hand[this.deck.pop()]++; await this.emit('buzhang', { p: x }); continue; }
       return null;
     }
   }
   async after(x) {
     if (await this.settle(x) === 'huang') return { huang: true };
     const pl = this.players[x];
-    return total(pl) > target(pl) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % 4 };
+    return total(pl) > target(pl, this.deal) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % this.n };
   }
   async win(w, h, src, from) {
-    let xc, fromDeck = false;
-    if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = h.card;
-    let n = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) n++;
-    const unit = h.hu + n * this.xingBonus, pays = [0, 0, 0, 0];
-    if (src === 'discard') { pays[from] -= 3 * unit; pays[w] += 3 * unit; }
-    else for (let i = 0; i < 4; i++) if (i !== w) { pays[i] -= unit; pays[w] += unit; }
-    for (let i = 0; i < 4; i++) this.players[i].score += pays[i];
+    const N = this.n;
+    let xing = null;
+    if (this.xing) {
+      let xc, fromDeck = false;
+      if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = h.card;
+      let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
+      xing = { card: xc, count: cnt, fromDeck };
+    }
+    const unit = h.hu + (xing ? xing.count * this.xingBonus : 0), pays = Array(N).fill(0);
+    if (src === 'discard') { pays[from] -= (N - 1) * unit; pays[w] += (N - 1) * unit; }
+    else for (let i = 0; i < N; i++) if (i !== w) { pays[i] -= unit; pays[w] += unit; }
+    for (let i = 0; i < N; i++) this.players[i].score += pays[i];
     this.dealer = w; this.cur = null;
-    const res = { type: 'win', winner: w, h, src, from, xing: { card: xc, count: n, fromDeck }, unit, pays };
+    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays };
     await this.emit('win', res);
     return res;
   }
@@ -214,13 +235,13 @@ class Game {
     const pl = this.players[p];
     if (pl.dead) return null;
     const h = checkHu(pl, c, src);
-    if (!h || h.hu < MIN_HU || h.hu <= pl.passedHu) return null;
+    if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
     if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
     pl.passedHu = h.hu; return null;
   }
   async react(P, c, src) {
-    const P_ = this.players;
-    const order = (src === 'flip' ? [0, 1, 2, 3] : [1, 2, 3]).map((k) => (P + k) % 4);
+    const P_ = this.players, N = this.n;
+    const order = Array.from({ length: src === 'flip' ? N : N - 1 }, (_, k) => (P + k + (src === 'flip' ? 0 : 1)) % N);
     this.cur = { p: P, c, src };
     // once a card is claimed by someone else, its owner may never 吃 that card later (臭牌)
     const stink = (p) => { if (p !== P) P_[P].noChi.add(c); };
@@ -236,7 +257,7 @@ class Game {
         return this.after(P);
       }
     }
-    for (const p of order) { const r = await this.tryHu(p, c, p === P ? 'self' : src, P); if (r) return r; }
+    if (src !== 'discard' || this.huDiscard) for (const p of order) { const r = await this.tryHu(p, c, p === P ? 'self' : src, P); if (r) return r; }
     for (const p of order) {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));
@@ -257,7 +278,7 @@ class Game {
       }
       pl.noPeng.add(c);
     }
-    for (const p of (src === 'flip' ? [P, (P + 1) % 4] : [(P + 1) % 4])) {
+    for (const p of (src === 'flip' ? [P, (P + 1) % N] : [(P + 1) % N])) {
       const pl = P_[p];
       if (pl.dead || pl.mingpao || pl.noChi.has(c)) continue;
       const plans = chiPlans(pl, c);
@@ -273,23 +294,24 @@ class Game {
     }
     P_[P].discards.push(c); P_[P].noChi.add(c); this.cur = null;
     await this.emit('drop', { p: P, c });
-    return { type: 'draw', p: (P + 1) % 4 };
+    return { type: 'draw', p: (P + 1) % N };
   }
   async playRound() {
     this.round++;
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
     this.deck = deck; this.cur = null;
+    const N = this.n;
     for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
-    for (let k = 0; k < 14; k++) for (let i = 0; i < 4; i++) this.players[i].hand[deck.pop()]++;
+    for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= MIN_HU) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D); pl.passedHu = h.hu; } }
-    for (let k = 0; k < 4; k++) if (await this.settle((D + k) % 4) === 'huang') return this.huang();
+      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D); pl.passedHu = h.hu; } }
+    for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
-    let turn = total(dp) > target(dp) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % 4 };
+    let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };
     for (;;) {
       let r; const p = turn.p, pl = this.players[p];
       if (turn.type === 'draw') {
@@ -299,7 +321,7 @@ class Game {
       } else {
         const opts = discardable(pl);
         // 死手: must discard but has nothing to discard; cannot win or claim for the rest of the round
-        if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % 4 }; continue; }
+        if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % N }; continue; }
         const t = await this.io.askDiscard(p, opts); pl.hand[t]--; this.cur = { p, c: t, src: 'discard' };
         await this.emit('discard', { p, c: t }); r = await this.react(p, t, 'discard');
       }
@@ -309,4 +331,4 @@ class Game {
     }
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, AI, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
+if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
