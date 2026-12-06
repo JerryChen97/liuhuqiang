@@ -256,6 +256,11 @@ Object.assign(CHECKS, {
       eq('xing: flipped ' + top, [res.xing && nm(res.xing.card), res.xing && res.xing.count, res.xing && res.xing.fromDeck], [top, want, true]);
       eq('xing: the amount paid per person is the 胡息 plus 醒数 times what one 醒 is worth (' + top + ')', res.unit, h.hu + want * g.xingBonus);
     }
+    { // 桌上亮出的牌也算：碰着的 柒柒柒，翻出的醒牌是 柒，一共 3 醒（手里没有柒）
+      const g = new E.Game(noop, { mode: 'qidong' }); fillSeats(g, 'qidong', [1]);
+      mkSeat(g, 1, '一二 四五六 七八九 十十拾', [{ kind: 'peng', t: tl('柒')[0], cards: tl('柒柒柒'), hu: E.HU.peng[1] }]); g.deck = [0, 0, tl('柒')[0]];
+      const h = E.checkHu(g.players[1], tl('三')[0], 'flip'), r = await g.win(1, h, 'flip', 0);
+      eq('xing: cards shown on the table count (碰 柒柒柒, the 醒牌 is 柒: 3 醒)', [r.xing.count, r.unit], [3, h.hu + 3 * g.xingBonus]); }
     const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing and pays the 胡息 alone', [lj.res.xing, lj.res.unit], [null, 15]);
     const lj2 = await run('lengjiang', { xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
     eq('xing: what one 醒 is worth is still the placeholder the README names', new E.Game(noop, {}).xingBonus, 1);
@@ -285,6 +290,39 @@ Object.assign(CHECKS, {
       await g.react(0, e, 'flip');
       eq(tag + 'still forced to 偎 on its own flip, without being asked', [g.players[0].melds.map((m) => m.kind).join(), rec.peng.indexOf(0) >= 0], ['wei', false]);
     }
+  }
+});
+
+Object.assign(CHECKS, {
+  async score() {          // 算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份
+    for (const mode of Object.keys(TABLE)) {
+      const T0 = TABLE[mode], N = MODES_WANT[mode].n, c = tl(T0.c)[0];
+      for (const [src, from] of [['flip', 0], ['discard', N - 1]]) {
+        const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win);
+        const res = await g.win(1, E.checkHu(g.players[1], c, src), src, from), want = Array(N).fill(0);
+        if (src === 'flip') { for (let i = 0; i < N; i++) if (i !== 1) { want[i] = -T0.hu; want[1] += T0.hu; } } else { want[from] = -(N - 1) * T0.hu; want[1] = (N - 1) * T0.hu; }
+        eq('score ' + mode + ' ' + src + ': who pays what (the 胡息 is ' + T0.hu + ', so a share is ' + T0.hu + ' points)', res.pays, want);
+        eq('score ' + mode + ' ' + src + ': the running scores', g.players.map((p) => p.score), want);
+      }
+    }
+  },
+  async sharedrules() {          // 冷江和祁东用同一套：偎、提、跑自动（不问），碰、吃可选（要问）
+    for (const mode of Object.keys(TABLE)) {
+      const e = tl('五')[0], tag = 'sharedrules ' + mode + ': ';
+      const mk = () => { const rec = { peng: [], chi: [] }; const g = new E.Game(Object.assign({}, noop, { askPeng: async (p) => { rec.peng.push(p); return false; }, askChi: async (p) => { rec.chi.push(p); return null; } }), { mode }); fillSeats(g, mode); return { g, rec }; };
+      const kinds = (g, i) => g.players[i].melds.map((m) => m.kind + m.cards.length);
+      { const { g, rec } = mk(); g.players[0].hand = hand0('五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'flip');
+        eq(tag + 'own flip onto a pair: 偎 (three cards on the table), nobody asked', [kinds(g, 0), rec.peng, rec.chi], [['wei3'], [], []]); }
+      { const { g, rec } = mk(); g.players[0].hand = hand0('五五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'flip');
+        eq(tag + 'own flip with three in hand: 提 (four cards), nobody asked', [kinds(g, 0), rec.peng, rec.chi], [['ti4'], [], []]); }
+      { const { g, rec } = mk(); g.players[1].hand = hand0('五五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'discard');
+        eq(tag + 'a discard with three of it in hand: 跑 (four cards), nobody asked', [kinds(g, 1), rec.peng, rec.chi], [['pao4'], [], []]); }
+      { const { g, rec } = mk(); g.players[1].hand = hand0('五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'discard');
+        eq(tag + 'a discard with a pair in hand: 碰 is asked (optional); declined, nothing is taken', [rec.peng, kinds(g, 1)], [[1], []]); }
+      { const { g, rec } = mk(); g.players[1].hand = hand0('三四 一七九 二六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'discard');
+        eq(tag + 'a discard that the next seat can 吃: 吃 is asked (optional); declined, nothing is taken', [rec.chi, kinds(g, 1)], [[1], []]); }
+    }
+    eq('sharedrules: one 胡息 table for every rule set', E.HU, HU_WANT);
   }
 });
 
@@ -348,10 +386,10 @@ Object.assign(CHECKS, {
     if (!(f.readme || f.engine || f.ledger || f.ui || f.common || f.research)) fail('fact ' + id, 'no source');
     [].concat(f.ledger || []).forEach((rl) => { if (!LEDGER_STATUS[rl]) fail('fact ' + id, 'unknown ledger id ' + rl); });
     if (f.readme && README.indexOf(f.readme) < 0) fail('fact ' + id, 'README no longer contains: ' + f.readme);
-    if (f.engine && !CHECKS[f.engine]) fail('fact ' + id, 'no engine check named ' + f.engine);
+    [].concat(f.engine || []).forEach((nm2) => { if (!CHECKS[nm2]) fail('fact ' + id, 'no engine check named ' + nm2); });
     if (!used[id]) fail('fact ' + id, 'not used by any step');
   }
-  for (const name of [...new Set(Object.values(TU.FACTS).map((f) => f.engine).filter(Boolean))]) { try { await CHECKS[name](); } catch (e) { fail('check ' + name, e && e.stack || e); } }
+  for (const name of [...new Set([].concat(...Object.values(TU.FACTS).map((f) => [].concat(f.engine || []))))]) { try { await CHECKS[name](); } catch (e) { fail('check ' + name, e && e.stack || e); } }
   // 3. 例题：答案是对的，别的选项是错的 --------------------------------------------------------------
   { const s = L[0].steps[5], fanS = s.scene.find((x) => x.fan).fan, cands = tl(fanS), partialS = s.scene.find((x) => x.partial).partial, partial = tl(partialS);
     const ok = cands.filter((t) => !!comboOf(partial.concat([t])));
@@ -476,12 +514,42 @@ Object.assign(CHECKS, {
     if (unsettled.length && last.indexOf(TU.DISC_STD) < 0) fail('lesson ' + l.id, 'it uses rules whose ledger status is not 已裁定 (' + [...new Set(unsettled)].join(',') + '), so the last paragraph of the recap must be: ' + TU.DISC_STD);
   }
   eq('the standard disclaimer sentence', TU.DISC_STD, '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。');
+  // 8. 第二层第 2、3 课（祁东、冷江）：数字和开关跟着 MODES；暂定的话、每醒几分、娄底放炮罚的位置 ------------------------
+  { const lesson = (id) => TU.LESSONS2.find((l) => l.id === id), text = (l) => l.steps.map((s) => s.text.map((p) => TU.fmt(p)).join('')).join('\n');
+    const digits = (t) => [...new Set(t.match(/\d+/g) || [])].sort();
+    eq('layer 2 lessons, in order', TU.LESSONS2.map((l) => l.id).slice(0, 3), ['modes', 'qidong', 'lengjiang']);
+    // 课文里出现的数字，正好是这个玩法的人数、每人张数、庄家张数、起胡线（写死的预期；课文里手写的数字另由“raw number”检查拦住）
+    eq('lesson modes: the only number in the text is how many rule sets there are', digits(text(lesson('modes'))), [String(Object.keys(MODES_WANT).length)]);
+    eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6', digits(text(lesson('qidong'))), ['14', '15', '4', '6']);
+    eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15', digits(text(lesson('lengjiang'))), ['15', '20', '21', '3']);
+    // 冷江：第一段写明暂定
+    eq('lesson lengjiang: the first paragraph says it is provisional', lesson('lengjiang').steps[0].text[0], '这个玩法的规则按网上公布的娄底放炮罚暂定，还没和冷江的实际打法核对。');
+    eq('DISC_LJ is that sentence', TU.DISC_LJ, lesson('lengjiang').steps[0].text[0]);
+    // 每醒几分是占位值：不写数字，写“还没定”
+    for (const l of TU.LESSONS2) for (const st of l.steps) for (const p of st.text) { const t = TU.fmt(p);
+      if (/每醒[^。；，]{0,6}[0-9一二两三四五六七八九十]\s*分|醒[^。；，]{0,4}加\s*[0-9一二两三四五六七八九十]\s*分/.test(t)) fail('lesson ' + l.id, 'a number of points per 醒 is written in the text (it is a placeholder, RL-17): ' + t); }
+    if (text(lesson('qidong')).indexOf('每醒加几分，现在还没定') < 0) fail('lesson qidong', 'it must say that the points per 醒 are not decided');
+    // 娄底放炮罚不在 MODES 里，不是这个游戏的玩法：只出现在冷江课第一段和第 4 课
+    for (const id of ['modes', 'qidong']) if (text(lesson(id)).indexOf('娄底') >= 0) fail('lesson ' + id, '娄底放炮罚 is not a rule set of this game (not in MODES); it may only be named in the provisional sentence of the 冷江 lesson and in layer 2 lesson 4');
+    if (text(lesson('lengjiang')).split(TU.DISC_LJ).join('').indexOf('娄底') >= 0) fail('lesson lengjiang', '娄底放炮罚 may only be named in the provisional first paragraph');
+    // 课文跟着 MODES：冷江的开关翻过来，话也变；祁东的打明跑关掉，话也变
+    const withMode = (mutate, undo, f) => { mutate(); try { f(); } finally { undo(); } };
+    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
+      const t = text(lesson('lengjiang'));
+      if (t.indexOf('不翻醒') >= 0 || t.indexOf('没有打明跑') >= 0 || t.indexOf('能胡') >= 0 && t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text did not follow MODES.lengjiang (xing, mingPao and huDiscard flipped): ' + t.replace(/\n/g, ' '));
+      if (t.indexOf('要翻醒') < 0 || t.indexOf('有打明跑') < 0 || t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text should now say 要翻醒, 有打明跑 and 不能胡'); });
+    withMode(() => { E.MODES.qidong.mingPao = false; E.MODES.qidong.xing = false; }, () => { E.MODES.qidong.mingPao = true; E.MODES.qidong.xing = true; }, () => {
+      const t = text(lesson('qidong'));
+      if (t.indexOf('没有打明跑') < 0 || t.indexOf('不翻醒') < 0 || t.indexOf('有打明跑') >= 0 && t.indexOf('没有打明跑') < 0) fail('lesson qidong', 'the text did not follow MODES.qidong (mingPao and xing off): ' + t.replace(/\n/g, ' ')); });
+    withMode(() => { E.MODES.qidong.minHu = 7; E.MODES.qidong.deal = 13; }, () => { E.MODES.qidong.minHu = 6; E.MODES.qidong.deal = 14; }, () => {
+      eq('lesson qidong follows MODES.qidong.minHu = 7 and deal = 13', digits(text(lesson('qidong'))), ['13', '14', '4', '7']); });   // 14 = 庄家（deal + 1）
+    eq('MODES restored: lesson qidong is what it was', digits(text(lesson('qidong'))), ['14', '15', '4', '6']); }
   if (printTable) {
     console.log('| 断言 | 出处 | 用在 |\n|---|---|---|');
     for (const id of Object.keys(TU.FACTS)) {
       const f = TU.FACTS[id], src = [];
       if (f.readme) src.push('README：“' + f.readme + '”');
-      if (f.engine) src.push('引擎行为（test/tutorial.js 检查 ' + f.engine + '）');
+      if (f.engine) src.push('引擎行为（test/tutorial.js 检查 ' + [].concat(f.engine).join('、') + '）');
       if (f.ledger) src.push('台账 ' + f.ledger);
       if (f.ui) src.push('界面：' + f.ui);
       if (f.common) src.push('常识（常见麻将，不是本游戏的规则）');
@@ -489,6 +557,6 @@ Object.assign(CHECKS, {
     }
     return;
   }
-  console.log({ lessons: L.concat(TU.LESSONS2).map((l) => l.id + ':' + l.steps.length), facts: Object.keys(TU.FACTS).length, engineChecks: [...new Set(Object.values(TU.FACTS).map((f) => f.engine).filter(Boolean))].length, failures: bad });
+  console.log({ lessons: L.concat(TU.LESSONS2).map((l) => l.id + ':' + l.steps.length), facts: Object.keys(TU.FACTS).length, engineChecks: [...new Set([].concat(...Object.values(TU.FACTS).map((f) => [].concat(f.engine || []))))].length, failures: bad });
   if (bad) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });

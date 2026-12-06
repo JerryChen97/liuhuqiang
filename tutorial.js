@@ -171,6 +171,7 @@
     { n: 2, title: '第二层 · 各地规则的差异', hint: '建议先学第一层；不先学也能看。' }
   ];
   const DISC_STD = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';      // 台账里不是“已裁定”的规则（RL-14、15、17、21、22 等）讲到的课，小结最后一段用它
+  const DISC_LJ = '这个玩法的规则按网上公布的娄底放炮罚暂定，还没和冷江的实际打法核对。';      // 第 3 课（冷江）的第一段
   const LESSONS2 = [
     {
       id: 'modes', layer: 2, title: '玩法对照', blurb: '这个游戏里的几种玩法，各有什么不同',
@@ -186,13 +187,53 @@
         { type: 'recap', title: '这一课学了什么', facts: ['modes', 'fangpao', 'xing', 'mingpao'],
           text: ['开局页选玩法；每种玩法有自己的人数、张数和起胡线。', '放炮、翻醒、打明跑是开关，各玩法里开或关不一样。', '接下来看{name:qidong}和{name:lengjiang}，各一课。', DISC_STD] }
       ]
+    },
+    {
+      id: 'qidong', layer: 2, title: '祁东六胡抢', blurb: '放炮、翻醒、打明跑、算分',
+      steps: [
+        { type: 'say', title: '桌型和起胡线', facts: ['qd_shape'],
+          text: ['{name:qidong}：{n:qidong} 人，每人 {deal:qidong} 张，庄家多一张，共 {deal1:qidong} 张。', '胡息要够 {minHu:qidong}，才能胡。'],
+          scene: [{ modes: ['qidong'], show: ['n', 'deal', 'dealer', 'minHu'] }] },
+        { type: 'say', title: '放炮', facts: ['fangpao'],
+          text: ['{name:qidong}里，别人打出的牌{fang:qidong}胡，这叫放炮。', '开局页上的“放炮”开关关掉以后，只能胡牌墩翻出来的牌。'] },
+        { type: 'say', title: '胡牌之后翻醒', facts: ['xing'],
+          text: ['{name:qidong}胡牌之后{xing:qidong}翻醒：从牌墩再翻一张牌，叫醒牌。', '胡牌的这手牌（桌上亮出的牌也算）里，和醒牌一样的牌有几张，就算几醒。每醒加几分，现在还没定。'] },
+        { type: 'say', title: '打明跑', facts: ['mingpao', 'wei'],
+          text: ['{name:qidong}{mingPao:qidong}打明跑：打出别人已经偎了的那张牌之后，打牌的人本局不能再吃、碰，但仍然可以胡，也仍然会被强制偎、跑、提。', '偎：自己翻出的牌，和手里的一对一样，三张一起亮在桌上。', '打明跑是这个游戏里设的做法，还没和祁东的实际打法核对。'] },
+        { type: 'say', title: '算分', facts: ['score'],
+          text: ['按几胡几分算：胡息是几，一份就是几分，有醒再加醒的分。', '翻出的牌胡牌，其余各家各付一份；别人打出的牌被胡（放炮），由打出这张牌的人一人付（人数减一）份。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['qd_shape', 'fangpao', 'xing', 'mingpao', 'score'],
+          text: ['{name:qidong}：{n:qidong} 人，每人 {deal:qidong} 张，庄家多一张，{minHu:qidong} 胡起胡。', '别人打出的牌{fang:qidong}胡；胡牌之后{xing:qidong}翻醒，每醒几分还没定；{mingPao:qidong}打明跑。', '算分按几胡几分算。', DISC_STD] }
+      ]
+    },
+    {
+      id: 'lengjiang', layer: 2, title: '冷江字牌', blurb: '暂定：按网上公布的娄底放炮罚，没有核对',
+      steps: [
+        { type: 'say', title: '桌型和起胡线', facts: ['lj_shape'],
+          text: [DISC_LJ, '{name:lengjiang}：{n:lengjiang} 人，每人 {deal:lengjiang} 张，庄家多一张，共 {deal1:lengjiang} 张，胡息要够 {minHu:lengjiang} 才能胡。'],
+          scene: [{ modes: ['lengjiang'], show: ['n', 'deal', 'dealer', 'minHu'] }] },
+        { type: 'say', title: '放炮', facts: ['lj_rest', 'fangpao'],
+          text: ['{name:lengjiang}里，别人打出的牌{fang:lengjiang}胡（放炮）。这一项也是暂定的，和你们家的打法不同，就在开局页把“放炮”关掉。'] },
+        { type: 'say', title: '翻醒、打明跑和算分', facts: ['lj_rest', 'xing', 'mingpao', 'score'],
+          text: ['{name:lengjiang}胡牌之后{xing:lengjiang}翻醒，{mingPao:lengjiang}打明跑。', '算分按几胡几分算。'] },
+        { type: 'say', title: '其余和祁东一样', facts: ['shared'],
+          text: ['其余的和第一层讲的一样：牌的认法、门子和胡息表，还有吃、碰、偎、提、跑怎么用，{name:lengjiang}和{name:qidong}用的是同一套。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['lj_shape', 'lj_rest', 'shared'],
+          text: ['{name:lengjiang}（暂定）：{n:lengjiang} 人，每人 {deal:lengjiang} 张，庄家多一张，{minHu:lengjiang} 胡起胡。', '别人打出的牌{fang:lengjiang}胡；胡牌之后{xing:lengjiang}翻醒；{mingPao:lengjiang}打明跑；算分按几胡几分算。', '其余和{name:qidong}一样。', DISC_STD] }
+      ]
     }
   ];
   Object.assign(FACTS, {
     modes: { text: '开局页上选玩法；每种玩法有自己的人数、每人几张（庄家多一张）、起胡线，以及放炮、翻醒、打明跑三个开关（MODES）', readme: '| 玩法 | 人数 | 每人张数 | 起胡 | 翻醒 | 打明跑 |', engine: 'modeshape', ui: '开局页的玩法按钮「N 人 · 每人 N 张 · N 胡起胡」（ui.js startHtml）', ledger: ['RL-01', 'RL-02', 'RL-21', 'RL-22'] },
     fangpao: { text: '放炮：别人打出的牌也能胡；关掉放炮开关后只能胡牌墩翻出的牌', readme: '翻出的牌和别人打出的牌（放炮）都能胡；关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ui: '开局页的“别人打出的牌也能胡（放炮）”开关', ledger: 'RL-02' },
     xing: { text: '翻醒：胡牌之后从牌墩翻一张牌，胡牌的这手牌里和它一样的牌有几张就是几醒；每醒几分还没定（占位值）', readme: '胡后翻醒，每醒加 1 分（占位值，真实数值待确认）', engine: 'xing', ledger: ['RL-16', 'RL-17'] },
-    mingpao: { text: '打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', readme: '打出别人已经偎了的那张牌（让对方成跑）之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', engine: 'mingpao', ledger: 'RL-14' }
+    mingpao: { text: '打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', readme: '打出别人已经偎了的那张牌（让对方成跑）之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', engine: 'mingpao', ledger: 'RL-14' },
+    wei: { text: '偎：自己翻出的牌和手里的一对一样时，必须偎：三张一起亮在桌上，不能拆开', readme: '自己翻出的牌和手里一对相同时必须偎，不能拆开用来胡', engine: 'sharedrules', ledger: 'RL-11' },
+    qd_shape: { text: '祁东六胡抢：4 人，闲家 14 张、庄家 15 张，6 胡息起胡', readme: '4 人，闲家 14 张、庄家 15 张，6 胡息起胡', engine: 'modeshape', ledger: ['RL-01', 'RL-02'] },
+    score: { text: '算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份', readme: '算分：几胡几分。翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份。', engine: 'score', ledger: 'RL-15' },
+    lj_shape: { text: '冷江字牌：3 人，闲家 20 张、庄家 21 张，15 胡息起胡（取自娄底放炮罚的公开规则，没有和冷江的实际打法核对）', readme: '3 人，闲家 20 张、庄家 21 张，15 胡息起胡', engine: 'modeshape', ledger: 'RL-21' },
+    lj_rest: { text: '冷江字牌的其余（暂定，照娄底放炮罚的公开规则）：别人打出的牌能胡（放炮开关能关）、不翻醒、不打明跑、几胡几分', readme: '计分：暂定几胡几分，不翻醒，不打明跑', engine: ['fangpao', 'xing', 'mingpao', 'score'], ledger: 'RL-22' },
+    shared: { text: '门子、胡息表、吃碰偎提跑的用法：冷江字牌和祁东六胡抢用同一套（README“共同的规则”）', readme: '偎、提、跑为强制动作；吃、碰、胡可选；吃牌时手里还有同一张必须比牌', engine: 'sharedrules', ledger: 'RL-04' }
   });
 
   // ---- 第二层的数字和开关：全部从 MODES 取，课文里不手写 ----
@@ -253,7 +294,7 @@
     });
   }
 
-  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD }; return; }
+  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD, DISC_LJ }; return; }
 
   // =============================================================================================
   // 以下只在浏览器里。依赖 ui.js 的 S、T、groupsHtml、U、render 和 engine.js 的 checkHu。
