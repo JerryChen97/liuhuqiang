@@ -1,5 +1,5 @@
 // Independent brute-force 胡 checker, compared against engine.checkHu on random states.
-// Usage: node test/hucheck.js [iterations]. Exits 1 on any mismatch.
+// Usage: node test/hucheck.js [iterations per hand size=30000] [deal=both 14 and 20]. Exits 1 on any mismatch.
 const E = require('../engine.js');
 const big = t => t >= 10 ? 1 : 0, num = t => t % 10;
 const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
@@ -57,20 +57,19 @@ module.exports = { specHu, COMBOS };
 if (require.main === module) {
   const rnd = n => Math.floor(Math.random() * n);
   let N = 0, mism = 0, wins = 0, strictDiff = 0, exA = [], exB = [];
-  const ITER = +process.argv[2] || 60000;
-  for (let it = 0; it < ITER; it++) {
+  const ITER = +process.argv[2] || 30000, DEALS = process.argv[3] ? [+process.argv[3]] : [14, 20];
+  for (const DEAL of DEALS) for (let it = 0; it < ITER; it++) {
     // random state: draw from a shuffled deck
-    const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     const avail = Array(20).fill(4);
     const pl = { hand: Array(20).fill(0), melds: [] };
-    const nm = rnd(5); let quads = 0;
+    const nm = rnd(DEAL === 20 ? 7 : 5); let quads = 0;
     for (let k = 0; k < nm; k++) {
       const r = rnd(10);
       if (r < 4) { const cb = COMBOS[rnd(COMBOS.length)]; const need = {}; for (const t of cb.g) need[t] = (need[t] || 0) + 1; let ok = true; for (const t in need) if (avail[t] < need[t]) ok = false; if (!ok) continue; for (const t of cb.g) avail[t]--; pl.melds.push({ kind: 'chi', t: -1, cards: cb.g.slice(), hu: cb.hu }); }
       else { const t = rnd(20); const kind = ['peng', 'peng', 'wei', 'wei', 'pao', 'ti'][r - 4]; const n = (kind === 'pao' || kind === 'ti') ? 4 : 3; if (avail[t] < 4) continue; avail[t] -= n; if (n === 4) quads++; pl.melds.push({ kind, t, cards: Array(n).fill(t), hu: HU[kind][big(t)] }); }
     }
     const mc = pl.melds.reduce((a, m) => a + m.cards.length, 0);
-    const target = 14 + Math.max(0, quads - 1);
+    const target = DEAL + Math.max(0, quads - 1);
     let hs = target - mc; if (hs < 1) continue;
     // biased hand generation: mostly build from groups
     const mode = rnd(3);
@@ -102,6 +101,6 @@ if (require.main === module) {
       }
     }
   }
-  console.log({ cases: N, winnable: wins, mismatches: mism, winsOnlyBySplittingForcedWei: strictDiff });
+  console.log({ deals: DEALS, cases: N, winnable: wins, mismatches: mism, winsOnlyBySplittingForcedWei: strictDiff });
   if (mism) { console.log(JSON.stringify(exA, null, 1)); process.exit(1); }
 }
