@@ -258,7 +258,7 @@ async function walk(pg, tag, phone, name, w, h, layer) {
     const li = m.i;
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
     const note = await pg.evaluate('TUT.lessons[' + li + '].note||null');
-    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,btns:(s.scene||[]).filter(x=>x.pick).map(x=>x.pick.map(o=>o[0]))[0]||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
     for (let si = 0; si < steps.length; si++) {
       const s = steps[si], where = 'L' + (li + 1) + 'S' + (si + 1) + ' ' + s.type;
       const st0 = await stateOf(pg);
@@ -290,7 +290,7 @@ async function walk(pg, tag, phone, name, w, h, layer) {
       } else if (s.type === 'press') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
         // 每一个不是答案的按钮都试一遍：各有自己写好的提示，都不能让这一步过关；然后按对的
-        const wrongBtns = ['chi', 'peng', 'pass', 'hu'].filter((b) => b !== s.answer);
+        const wrongBtns = (s.btns || ['chi', 'peng', 'pass', 'hu']).filter((b) => b !== s.answer);          // the four seals, or the step's own options (a { pick } scene)
         for (const [wi, wrongBtn] of wrongBtns.entries()) {
           await press(pg, phone, '[data-tact=press][data-v=' + wrongBtn + ']');
           const a = await stateOf(pg), hint = await pg.evaluate('(()=>{const e=document.querySelector(".tfb.bad");return e?e.textContent:null})()'), wantHint = s.wrongText[wrongBtn];

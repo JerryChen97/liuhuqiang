@@ -61,6 +61,13 @@
     afterclaim2: { text: '吃或碰之后，那个人打一张牌，没人要就落进他的弃牌，之后从他的下家翻牌（不是原来的轮次）', engine: 'afterclaim2' },
     afterwei: { text: '偎之后要从手里打出一张牌', engine: 'afterforced', ledger: 'RL-04' },
     quadtwo: { text: '第一个提或跑之后要打一张牌；第二个提或跑起不用打牌（过张）', readme: '第二次提或跑不用打牌（过张）', engine: 'afterforced', ledger: 'RL-10' },
+    ownhu: { text: '自己翻出的牌如果同时能让你胡，牌桌先问你胡不胡，不胡才自动偎、提；别人翻出或打出的牌，能胡也先问胡，不胡才自动跑', engine: 'ownhu', ledger: 'RL-04' },
+    priority: { text: '同一张牌几家都想要：先问能胡的人；没人胡，能跑的人自动跑，不问；再问能碰的人；最后才问能吃的人', engine: 'priority', ledger: 'RL-04' },
+    multihu: { text: '几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；先说“胡”的人胡牌，后面的人不再问', engine: 'multihu', ledger: 'RL-09' },
+    dealti: { text: '发牌时手里有四张一样的，自动亮成提，不用翻牌', engine: 'opening' },
+    dealer2ti: { text: '庄家起手有两个提：不补牌也不打牌，直接轮到下家翻牌', readme: '庄家起手两提：不补张也不打牌，直接轮到下家翻牌', engine: 'opening', ledger: 'RL-12' },
+    fan2ti: { text: '闲家起手有两个提：补一张牌', readme: '闲家起手两提补一张', engine: 'opening', ledger: 'RL-10' },
+    firstdealer: { text: '第一局的庄家是随机的；之后谁胡了谁坐庄', engine: 'firstdealer', ledger: 'RL-01' },
     dealer: { text: '庄家：谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄', readme: '谁胡谁坐庄，黄牌不换庄', engine: 'dealer', ledger: 'RL-01' },
     deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
     discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
@@ -233,6 +240,43 @@
           scene: [{ table: [{ kind: 'peng', cards: '三三三' }, { kind: 'wei', cards: '四四四' }, { kind: 'pao', cards: '五五五五' }, { kind: 'ti', cards: '六六六六' }] }, { table: [{ kind: 'peng', cards: '叁叁叁' }, { kind: 'wei', cards: '肆肆肆' }, { kind: 'pao', cards: '伍伍伍伍' }, { kind: 'ti', cards: '陆陆陆陆' }] }] },
         { type: 'recap', title: '这一课学了什么', facts: ['melds5', 'meldsum', 'forced', 'peng', 'chi', 'wei', 'ti', 'pao', 'meldhu'],
           text: ['亮出来的牌有五种：吃、碰、偎、提、跑，胡息和手里的牌加在一起算。', '偎、提、跑是强制的，自动进行；吃、碰、胡可选，不想要就按“过”。', '碰：一对加别人的一张。吃：两张加一张凑门子。偎：自己翻出，手里有一对。提、跑：四张一样。', DISCLAIMER] }
+      ]
+    },
+    {
+      id: 'priority', title: '优先级和强制动作', blurb: '几家抢一张牌谁先，哪些动作是自动的',
+      steps: [
+        { type: 'say', title: '哪些自动，哪些要你按', facts: ['forced'],
+          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。'] },
+        { type: 'press', title: '能胡就先问你胡不胡', facts: ['ownhu', 'forced'],
+          text: ['你自己翻出了 七，手里有一对 七，本来要偎。可是这张牌能让你胡。', '能胡就先问你胡不胡。点对的按钮。'],
+          scene: [{ center: '七' }, { acts: true }, { fan: '七七|一二三|壹贰叁|四五六|肆伍陆', still: true }],
+          answer: 'hu',
+          wrong: {
+            chi: '手里是一对 七，不是用来吃的。这张牌能让你胡，先看胡。',
+            peng: '自己翻出的牌不用碰，一对加上它会自动偎。这张牌能让你胡，先看胡。',
+            pass: '按“过”就是不胡，这张牌会自动偎。可是这手牌能胡，想赢就别放过。'
+          },
+          ok: '对！偎、提、跑也要让路：能胡，牌桌先问你胡不胡，不胡才自动进行。' },
+        { type: 'say', title: '几家都想要同一张牌', facts: ['priority'],
+          text: ['一张牌几家都想要，按这个先后来：先问谁能胡；没人胡，能跑的人自动跑；再问谁能碰；最后才问谁能吃。', '胡最大，其次是碰，吃排在最后。'] },
+        { type: 'press', title: '这张牌归谁', facts: ['priority'],
+          text: ['上家翻出了 三。你手里有 四五，能吃；下家手里有两张 三，能碰；对家的牌正好能胡。', '三家都想要，这张牌归谁？'],
+          scene: [{ center: '三' }, { pick: [['s0', '你'], ['s1', '下家'], ['s2', '对家']] }, { fan: '四五|九十|壹贰|肆陆|柒拾|捌玖|六八', still: true }],
+          answer: 's2',
+          wrong: {
+            s0: '吃排在最后：有人能碰，有人能胡，先轮不到你。',
+            s1: '碰比吃先，可是对家能胡，胡比碰还先。'
+          },
+          ok: '对！先问能胡的，对家胡了，牌就是他的。他要是不胡，才轮到下家碰，最后才是你吃。' },
+        { type: 'say', title: '几家都能胡，先问谁', facts: ['multihu'],
+          text: ['几家都能胡同一张牌，这个游戏里按座次一家一家问：翻出的牌，先问翻牌的人，再问他的下家、下下家；打出的牌，从打牌人的下家问起。', '先说“胡”的人胡牌，后面的人不再问。'] },
+        { type: 'say', title: '开局：起手有提', facts: ['dealti', 'dealer2ti', 'fan2ti', 'deal'],
+          text: ['发完牌，手里有四张一样的，自动亮成提，不用翻牌。', '平时庄家先打一张牌；起手有两个提就不一样：庄家不补牌也不打牌，直接轮到下家翻牌；闲家补一张牌。'],
+          scene: [{ table: [{ kind: 'ti', cards: '五五五五' }, { kind: 'ti', cards: '伍伍伍伍' }] }] },
+        { type: 'say', title: '第一局谁坐庄', facts: ['firstdealer', 'dealer'],
+          text: ['第一局的庄家是随机的。之后谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['forced', 'ownhu', 'priority', 'multihu', 'dealer2ti', 'fan2ti', 'firstdealer'],
+          text: ['偎、提、跑自动进行，吃、碰、胡要你按；能胡的牌，先问你胡不胡。', '几家想要同一张牌：先胡，再自动跑，再碰，最后吃；几家都能胡，按座次问。', '起手有两个提：庄家不补不打，闲家补一张；第一局的庄家是随机的。', DISCLAIMER] }
       ]
     }
   ];
@@ -463,6 +507,8 @@
       : '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>') + '</div>' : '';
     return '<div class="tcenter">' + pile + S(c ? tiles(c)[0] : -1, { two: true, cls: 'hl', style: 'position:relative;' + big + 'transform:rotate(-4deg)' }) + '</div>';
   };
+  // 几个写着字的选项按钮（第 5、6 课）：按下去和 acts 里的四个印章一样，走 press 的判断（data-v 是选项的值）
+  const pickHtml = (opts) => '<div class="tacts tpick">' + opts.map((o) => '<button class="tpk" data-tact="press" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
   const actsHtml = () => '<div class="tacts">' + [['chi', '吃'], ['peng', '碰'], ['pass', '过']].map((a) => '<button class="seal" data-tact="press" data-v="' + a[0] + '">' + a[1] + '</button>').join('') +
     '<button class="seal hu" data-tact="press" data-v="hu" aria-label="胡">胡</button></div>';
   // 桌上亮着的牌：直接用 ui.js 画牌桌的函数（meldHtml 电脑、meldT 手机），和牌桌上一模一样（偎、提只翻开一张）
@@ -501,6 +547,7 @@
       else if (s.win) top += winHtml(s.win);
       else if (s.center) top += centerHtml(s.center, s.deck);
       else if (s.acts) top += actsHtml();
+      else if (s.pick) top += pickHtml(s.pick);
       else if (s.compare) top += cmpHtml(s.compare);
       else if (s.fan) {
         const stacks = stacksOf(s.fan), tg = s.target ? t1(s.target) : null;

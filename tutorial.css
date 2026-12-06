@@ -47,6 +47,9 @@
 .tcenter{display:flex;align-items:center;gap:36px;padding:8px 0}
 .tdeck{position:relative}
 .tacts{display:flex;align-items:center;gap:14px}
+.tpick{flex-wrap:wrap;justify-content:center}
+.tpk{min-width:120px;height:64px;padding:0 22px;border:2px solid rgba(239,234,219,.55);border-radius:14px;background:rgba(0,0,0,.28);font:700 20px 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif}
+.tpk:active{background:rgba(239,234,219,.18)}
 .tcmp{display:flex;flex-direction:column;gap:14px;width:100%}
 .tcr{background:rgba(0,0,0,.24);border-radius:14px;padding:12px 16px}
 .tcr b{font:900 20px 'Noto Serif SC','Songti SC','STSong','SimSun',serif;letter-spacing:2px}
@@ -142,6 +145,7 @@
 .tut.ph .tnav{left:0;right:0;bottom:0;height:108px;padding:0 12px;box-sizing:border-box;justify-content:space-between;gap:10px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5}
 .tut.ph .tn{height:64px;min-width:0;padding:0 14px;font-size:17px}
 .tut.ph .tn.pri{flex:1;font-size:19px;letter-spacing:2px}
+.tut.ph .tpk{min-width:96px;flex:1 1 auto;padding:0 12px;font-size:19px}
 .tut.ph .seal{width:64px;height:64px;font-size:24px}.tut.ph .seal.hu{width:92px;height:92px;font-size:44px}
 .tut.ph .tcenter{gap:18px}
 .tut.ph .tlist{left:0;margin:0;width:100%;padding:0 12px;box-sizing:border-box;top:84px}
