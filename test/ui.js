@@ -58,7 +58,6 @@ async function dealer(browser, mode, w, h, isPhone) {
     out.hidden = [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]].filter(([a, b]) => { const e = document.elementFromPoint(R.left + R.width * a, R.top + R.height * b); return !(e && (e === c || c.contains(e))); }).length;
     // a hidden one-line copy of the row (with other text, if given), to measure it without the layout around it
     const probe = (txt) => { const e = row.cloneNode(!txt); if (txt) e.textContent = txt; e.style.cssText += ';position:absolute;visibility:hidden;white-space:nowrap'; row.parentNode.appendChild(e); const r = e.getBoundingClientRect(); e.remove(); return r; };
-    out.lines = Math.round(row.getBoundingClientRect().height / probe('分').height * 10) / 10;
     let overlap = 0; const tw = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     for (let n; (n = tw.nextNode());) {
       if (c.contains(n) || !n.textContent.trim()) continue;
@@ -70,6 +69,8 @@ async function dealer(browser, mode, w, h, isPhone) {
     const sc = (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
     const v = (x) => Math.round(x / U.k * 10) / 10; // virtual px (the stage is scaled to the screen)
     out.width = v(probe().width); out.oldWidth = v(probe(old).width); out.room = v(block.getBoundingClientRect().width);
+    // one line: the text needs no more room than the row has (the row's height depends on the fonts, so it is not used)
+    out.rowWidth = v(row.getBoundingClientRect().width); out.fits = probe().width <= row.getBoundingClientRect().width + 1;
     return out;
   }, { mode, isPhone, d, score, dead, ming });
   const opp = await look(1, 12, false, false);
@@ -86,8 +87,8 @@ async function dealer(browser, mode, w, h, isPhone) {
     if (x.hidden) fail(tag, name + ': the chip is covered by another element (' + x.hidden + ' of 5 points)');
     if (x.overlap > 1) fail(tag, name + ': the chip overlaps a neighbouring text by ' + x.overlap + ' px²');
     if (x.width > x.oldWidth + 6) fail(tag, name + ': the score row is ' + x.width + ' px wide, more than 6 px wider than the old grey text needed (' + x.oldWidth + ' px)');
-    if (name.indexOf('+12') > 0 && x.lines > 1.4) fail(tag, name + ': the score row wraps (' + x.lines + ' lines)');
-    if (name.indexOf('+12') < 0) console.log(tag, name, 'row ' + x.width + ' of ' + x.room + ' px, ' + x.lines + ' line(s)');
+    if (name.indexOf('+12') > 0 && !x.fits) fail(tag, name + ': the score row wraps (its text needs ' + x.width + ' px, the row is ' + x.rowWidth + ' px wide)');
+    if (name.indexOf('+12') < 0) console.log(tag, name, 'row text ' + x.width + ' px in a ' + x.rowWidth + ' px row' + (x.fits ? '' : ', WRAPS'));
   }
   await ctx.close();
 }
