@@ -12,10 +12,15 @@
 // the right one (it advances); every drawn meld (the row of five, the 手里 ＋ 翻出 → 亮出来的 rows, 4-card 提 and 跑) has the right number of
 // tiles, face-down tiles and label (expected values written down here: 吃 3/0, 碰 3/0, 偎 3/2, 提 4/3, 跑 4/0), matches what the real table's
 // meldHtml / meldT draw for the same meld, and sits inside its row without overlapping the next one, on every phone size and on the desktop.
+// Layer 2 (各地规则的差异): the course list in two sections; the four lessons are walked too, the 4th with its comparison table (every cell
+// there, not cut off, inside the layer) and its small disclaimer line (at the head of every page, again at the foot of the last page);
+// saved progress in the old format (layer-1 ids only) and in garbage formats; a layer-2 lesson can be done first; a third rule set in MODES
+// still fits lesson 1 on the smallest phones.
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
+const TU = require('../tutorial.js');          // only for RESEARCH (what the table on the page must show); the page itself is what is tested
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
@@ -28,6 +33,7 @@ const fails = [];
 const MINS = {};          // smallest text on screen per page, over every screen that was checked
 const minsOf = (tag) => { const m = MINS[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px)' : ''; };
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
+const eq = (tag, what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(tag, what + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); };
 
 // Everything about the layout of the current screen, in screen pixels.
 const MEASURE = `(()=>{const R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
@@ -36,13 +42,14 @@ const vis=(e)=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
 const ov=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
 // 1. nothing but the hand fan leaves the screen sideways, nothing at all leaves it at the top
 for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.fan')&&!e.classList.contains('s'))continue;const r=R(e);const fanTile=e.classList.contains('s')&&e.closest('.fan');
- if(r.l<T.l-1||r.r>T.r+1||r.t<T.t-1||(!fanTile&&r.b>T.b+1))out.off.push((e.className&&e.className.baseVal===undefined?e.className:e.tagName)+':'+Math.round(r.l)+','+Math.round(r.t)+','+Math.round(r.r)+','+Math.round(r.b));}
+ const inList=!!e.closest('.tlist:not(.tdone)')&&!e.classList.contains('tlist');          // the course list scrolls: its rows are checked one by one in checkList
+ if(r.l<T.l-1||r.r>T.r+1||(!inList&&(r.t<T.t-1||(!fanTile&&r.b>T.b+1))))out.off.push((e.className&&e.className.baseVal===undefined?e.className:e.tagName)+':'+Math.round(r.l)+','+Math.round(r.t)+','+Math.round(r.r)+','+Math.round(r.b));}
 // 2. text blocks do not overflow their boxes
-for(const e of tut.querySelectorAll('.tcard,.tcr,.tlesson,.ttitle b,.tsoon div,.tnav button,.tbar button,.tcap'))if(vis(e)&&e.scrollWidth>e.clientWidth+1)out.clipped.push(e.className+':'+e.scrollWidth+'>'+e.clientWidth);
+for(const e of tut.querySelectorAll('.tcard,.tcr,.tmc,.tmr,.tlesson,.ttitle b,.tsoon div,.tnav button,.tbar button,.tcap,.ttab th,.ttab td,.tnote'))if(vis(e)&&e.scrollWidth>e.clientWidth+1)out.clipped.push(e.className+':'+e.scrollWidth+'>'+e.clientWidth);
 // 3. regions: card, scene content (not the fan), bars
 const card=tut.querySelector('.tcard'),nav=tut.querySelector('.tnav'),bar=tut.querySelector('.tbar');
 const items=[...tut.querySelectorAll('.tsc > *')].filter(vis);
-const named=[];if(card)named.push(['card',card]);items.forEach((e,i)=>named.push(['item'+i,e]));
+const named=[];if(card)named.push(['card',card]);items.forEach((e,i)=>named.push(['item'+i,e]));[...tut.querySelectorAll('.tnh')].filter(vis).forEach((e,i)=>named.push(['note'+i,e]));
 for(let i=0;i<named.length;i++)for(let j=i+1;j<named.length;j++){const o=ov(R(named[i][1]),R(named[j][1]));if(o>6)out.overlap.push(named[i][0]+'~'+named[j][0]+':'+Math.round(o));}
 if(nav&&getComputedStyle(nav).position==='absolute')for(const [n,e] of named){const o=ov(R(e),R(nav));if(o>6)out.overlap.push(n+'~nav:'+Math.round(o));}
 if(bar)for(const [n,e] of named){const o=ov(R(e),R(bar));if(o>6)out.overlap.push(n+'~bar:'+Math.round(o));}
@@ -105,6 +112,48 @@ async function meldChecks(pg, tag, where, melds) {
   if (r.overlap.length) fail(tag, where + ': melds overlap each other: ' + r.overlap.join(', '));
   if (r.clipped.length) fail(tag, where + ': melds do not fit their row: ' + r.clipped.join(', '));
 }
+// The course list is longer than the screen on a phone (two layers and the placeholders), so it scrolls. Every row, heading and line
+// must be reachable: scrolled into view it lies inside the list, nothing overlaps, a lesson row is what you hit at its centre, no sideways scroll.
+const LISTCHECK = `(()=>{const tut=document.getElementById('tut'),list=tut&&tut.querySelector('.tlist:not(.tdone)');if(!list)return {none:true};
+const Lr=list.getBoundingClientRect(),T=tut.getBoundingClientRect(),out={n:0,hidden:[],covered:[],overlap:[],sideways:list.scrollWidth>list.clientWidth+1,scrolls:list.scrollHeight>list.clientHeight+1,inTut:Lr.left>=T.left-1&&Lr.right<=T.right+1&&Lr.top>=T.top-1&&Lr.bottom<=T.bottom+1,heads:[...list.querySelectorAll('h2')].map(e=>e.textContent)};
+const items=[...list.querySelectorAll('h2,.tsub,.tlesson,.tsoon div,.tfoot')],boxes=[];
+for(const e of items){e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();out.n++;
+ if(r.left<Lr.left-1||r.right>Lr.right+1||r.top<Lr.top-1||r.bottom>Lr.bottom+1)out.hidden.push((e.className||e.tagName)+':'+Math.round(r.top)+'-'+Math.round(r.bottom));
+ if(e.matches('.tlesson')){const h=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);if(!h||!(h===e||e.contains(h)))out.covered.push('lesson '+e.dataset.i)}
+ boxes.push([e.className||e.tagName,e.offsetTop,e.offsetTop+e.offsetHeight])}
+const secs=[];for(const c of list.children){if(c.matches('h2'))secs.push([]);else if(c.matches('.tlesson')&&secs.length)secs[secs.length-1].push(+c.dataset.i)}out.secs=secs;out.subs=[...list.querySelectorAll('.tsub')].map(e=>e.textContent);
+boxes.sort((a,b)=>a[1]-b[1]);for(let i=1;i<boxes.length;i++)if(boxes[i][1]<boxes[i-1][2]-1)out.overlap.push(boxes[i-1][0]+'~'+boxes[i][0]);
+list.scrollTop=0;return out})()`;
+// Layer-2 page furniture. The lesson's small disclaimer line: one copy at the head of every page (between the title bar and the card),
+// one more at the foot of the last page (inside the card, under the text). The comparison table: every header and cell on the page,
+// nothing cut off, inside the layer.
+const PAGECHECK = `(()=>{const q=(s)=>document.querySelector(s),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}};
+const card=q('.tcard'),bar=q('.tbar'),heads=[...document.querySelectorAll('.tnh')],foots=[...document.querySelectorAll('.tnf')],tab=q('.ttab'),T=R(document.getElementById('tut')),out={heads:heads.map(e=>e.textContent),foots:foots.map(e=>e.textContent)};
+if(heads[0]&&card&&bar){const h=R(heads[0]);out.headOk=h.t>=R(bar).b-2&&h.b<=R(card).t+2}
+if(foots[0]&&card){const f=R(foots[0]),c=R(card),last=[...card.querySelectorAll('li,p:not(.tnf)')].pop();out.footOk=f.t>=c.t&&f.b<=c.b+1&&f.l>=c.l&&f.r<=c.r+1&&(!last||R(last).b<=f.t+1)}
+if(tab){const t=R(tab);out.tab={head:[...tab.tHead.rows[0].cells].map(c=>c.textContent),rows:[...tab.tBodies[0].rows].map(tr=>[...tr.cells].map(c=>c.textContent)),inside:t.l>=T.l-1&&t.r<=T.r+1&&t.t>=T.t-1&&t.b<=T.b+1,
+ cut:[...tab.querySelectorAll('th,td')].filter(c=>{const r=R(c);return c.scrollWidth>c.clientWidth+1||c.scrollHeight>c.clientHeight+1||r.l<t.l-1||r.r>t.r+1||r.b>t.b+1}).map(c=>c.textContent.slice(0,8)),
+ border:getComputedStyle(tab.tBodies[0].rows[0].cells[1]).borderBottomWidth}}
+return out})()`;
+async function pageCheck(pg, tag, what, note, table, last) {
+  const m = await pg.evaluate(PAGECHECK);
+  if (note) {
+    if (m.heads.length !== 1 || m.heads[0] !== note) fail(tag, what + ': the small disclaimer line is not at the head of the page (want exactly one): ' + JSON.stringify(m.heads));
+    else if (!m.headOk) fail(tag, what + ': the small disclaimer line is not between the title bar and the card');
+    if (last) {
+      if (m.foots.length !== 1 || m.foots[0] !== note) fail(tag, what + ': the last page has no copy of the small disclaimer line at its foot: ' + JSON.stringify(m.foots));
+      else if (!m.footOk) fail(tag, what + ': the foot copy of the small line is not inside the card, under the text');
+    } else if (m.foots.length) fail(tag, what + ': the foot copy of the small line belongs on the last page only');
+  } else if (m.heads.length || m.foots.length) fail(tag, what + ': a lesson without a disclaimer line shows one');
+  if (table) {
+    if (!m.tab) return fail(tag, what + ': the table is not on the page');
+    eq(tag, what + ': table header', m.tab.head, TU.RESEARCH_HEAD);
+    eq(tag, what + ': table rows', m.tab.rows, table.map((id) => TU.RESEARCH.find((r) => r.id === id).cells));
+    if (!m.tab.inside) fail(tag, what + ': the table is not inside the layer');
+    if (m.tab.cut.length) fail(tag, what + ': table cells cut off: ' + m.tab.cut.join(', '));
+    if (m.tab.border !== '0px') fail(tag, what + ': a cell has the page\'s global bottom border (style.css th/td leaking into the table): ' + m.tab.border);
+  } else if (m.tab) fail(tag, what + ': a table on a page that should not have one');
+}
 const safePoint = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();
 for(let y=r.top+3;y<r.bottom&&y<innerHeight-2;y+=3)for(let x=r.left+3;x<r.right;x+=3){const h=document.elementFromPoint(x,y),h2=document.elementFromPoint(x+5,y+5);if(h&&(h===e||e.contains(h))&&h2&&(h2===e||e.contains(h2)))return [x+2,y+2];}return null})()`;
 
@@ -138,6 +187,22 @@ async function check(pg, tag, what, shot) {
   const mins = (MINS[tag] = MINS[tag] || { sentence: 1e9, label: 1e9 }); mins.sentence = Math.min(mins.sentence, m.textPx.sentence); mins.label = Math.min(mins.label, m.textPx.label);
   if (m.handPx != null && m.handPx < 20) fail(tag, what + ': hand glyph only ' + m.handPx + ' px');
   if (shot) await pg.screenshot({ path: path.join(OUT, shot + '.png') });
+  return m;
+}
+
+async function checkList(pg, tag, what) {
+  const m = await pg.evaluate(LISTCHECK);
+  if (m.none) return fail(tag, what + ': no course list');
+  if (m.hidden.length) fail(tag, what + ': rows that cannot be scrolled into view: ' + m.hidden.slice(0, 4).join(' '));
+  if (m.covered.length) fail(tag, what + ': a lesson row is covered at its centre: ' + m.covered.join(', '));
+  if (m.overlap.length) fail(tag, what + ': rows overlap: ' + m.overlap.slice(0, 4).join(', '));
+  if (m.sideways) fail(tag, what + ': the list scrolls sideways');
+  // two sections: layer 1, then layer 2 with its hint line; each lesson under its own heading (data-i is the place in TUT.lessons, layer 1 first)
+  eq(tag, what + ': section headings', m.heads, ['第一层 · 字牌的基本规则', '第二层 · 各地规则的差异']);
+  if (m.subs.length !== 1 || m.subs[0].indexOf('建议先学第一层') < 0) fail(tag, what + ': the layer-2 section needs the line "建议先学第一层": ' + JSON.stringify(m.subs));
+  const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)');
+  eq(tag, what + ': lessons under each heading', m.secs, [1, 2].map((ly) => layers.map((x, i) => (x === ly ? i : -1)).filter((i) => i >= 0)));
+  if (!m.inTut) fail(tag, what + ': the list box is outside the layer');
   return m;
 }
 
@@ -179,19 +244,28 @@ async function startPage(pg, tag, phone) {
   await press(pg, phone, '[data-mode=qidong]');
 }
 
-async function walk(pg, tag, phone, name, w, h) {
-  const sfx = name + '-' + w + 'x' + h;
+// Walk every lesson of one layer (1 or 2) from the course list. TUT.lessons holds both layers in one row; data-i is the place in that row.
+// Layer 1: finishing the last lesson leads to the "all done" page; any other lesson (and every layer-2 lesson) leads back to the list.
+async function walk(pg, tag, phone, name, w, h, layer) {
+  layer = layer || 1;
+  const sfx = name + '-' + w + 'x' + h + (layer > 1 ? '-layer2' : '');
+  const meta = await pg.evaluate('TUT.lessons.map((l)=>({id:l.id,layer:l.layer||1}))');
+  const mine = meta.map((m, i) => Object.assign({ i: i }, m)).filter((m) => m.layer === layer);
+  if (!mine.length) fail(tag, 'no lessons in layer ' + layer);
   await check(pg, tag, 'list', sfx + '-tutorial-list');
-  const nLessons = await pg.evaluate('TUT.lessons.length'), ids = await pg.evaluate('TUT.lessons.map(l=>l.id)');
-  for (let li = 0; li < nLessons; li++) {
+  await checkList(pg, tag, 'list (layer ' + layer + ')');
+  for (const [k, m] of mine.entries()) {
+    const li = m.i;
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
-    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
+    const note = await pg.evaluate('TUT.lessons[' + li + '].note||null');
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
     for (let si = 0; si < steps.length; si++) {
       const s = steps[si], where = 'L' + (li + 1) + 'S' + (si + 1) + ' ' + s.type;
       const st0 = await stateOf(pg);
       if (st0.li !== li || st0.si !== si) fail(tag, where + ': expected to be here, state is ' + JSON.stringify(st0));
-      await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
+      await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0 || s.research) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
       if (s.melds.length) await meldChecks(pg, tag, where, s.melds);
+      await pageCheck(pg, tag, where, note, s.research, si === steps.length - 1);
       const nextDisabled = () => pg.evaluate('document.querySelector("[data-tact=next]").disabled');
       if (s.type === 'tap') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
@@ -219,11 +293,11 @@ async function walk(pg, tag, phone, name, w, h) {
         const wrongBtns = ['chi', 'peng', 'pass', 'hu'].filter((b) => b !== s.answer);
         for (const [wi, wrongBtn] of wrongBtns.entries()) {
           await press(pg, phone, '[data-tact=press][data-v=' + wrongBtn + ']');
-          const a = await stateOf(pg), hint = await pg.evaluate('(()=>{const e=document.querySelector(".tfb.bad");return e?e.textContent:null})()'), mine = s.wrongText[wrongBtn];
+          const a = await stateOf(pg), hint = await pg.evaluate('(()=>{const e=document.querySelector(".tfb.bad");return e?e.textContent:null})()'), wantHint = s.wrongText[wrongBtn];
           if (a.solved) fail(tag, where + ': the wrong button ' + wrongBtn + ' was accepted');
           if (a.wrong !== wi + 1) fail(tag, where + ': after the wrong button ' + wrongBtn + ' the wrong count is ' + a.wrong + ', want ' + (wi + 1));
           if (!hint) fail(tag, where + ': no hint after the wrong button ' + wrongBtn);
-          else if (!mine || (!/[{}]/.test(mine) && hint.indexOf(mine) < 0)) fail(tag, where + ': after the wrong button ' + wrongBtn + ' the hint is ' + JSON.stringify(hint) + ', not the one written for it ' + JSON.stringify(mine));
+          else if (!wantHint || (!/[{}]/.test(wantHint) && hint.indexOf(wantHint) < 0)) fail(tag, where + ': after the wrong button ' + wrongBtn + ' the hint is ' + JSON.stringify(hint) + ', not the one written for it ' + JSON.stringify(wantHint));
           if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled after the wrong button ' + wrongBtn);
           await check(pg, tag, where + ' after the wrong button ' + wrongBtn, null);
         }
@@ -244,8 +318,10 @@ async function walk(pg, tag, phone, name, w, h) {
       }
       await press(pg, phone, '[data-tact=next]');
     }
-    const a = await stateOf(pg);
-    if (li < nLessons - 1 && (a.screen !== 'list' || !a.done[ids[li]])) fail(tag, 'lesson ' + (li + 1) + ' finished but the state is ' + JSON.stringify(a));
+    const a = await stateOf(pg), lastOfLayer1 = layer === 1 && k === mine.length - 1;
+    if (lastOfLayer1) { if (a.screen !== 'done' || !a.finishedAll || !a.done[m.id]) fail(tag, 'the last layer-1 lesson ' + m.id + ' finished but the state is ' + JSON.stringify(a)); }
+    else if (a.screen !== 'list' || !a.done[m.id] || a.finishedAll) fail(tag, 'lesson ' + m.id + ' (layer ' + layer + ') finished: want the list with it marked done, the state is ' + JSON.stringify(a));
+    if (!lastOfLayer1) await checkList(pg, tag, 'list after ' + m.id);
   }
 }
 
@@ -283,20 +359,25 @@ async function runOne(browser, name, w, h, phone) {
   if (a.open) fail(tag, 'Esc did not close the tutorial');
   if ((await pg.evaluate('document.activeElement.dataset.act')) !== 'tutorial') fail(tag, 'focus did not return to the tutorial button');
   if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'Esc changed the start page');
-  // all lessons
+  // all layer-1 lessons, then the "all done" page (it is about layer 1 only)
   await press(pg, phone, '[data-act=tutorial]');
-  await walk(pg, tag, phone, name, w, h);
+  await walk(pg, tag, phone, name, w, h, 1);
   a = await stateOf(pg);
-  if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last lesson the state is ' + JSON.stringify(a));
+  if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last layer-1 lesson the state is ' + JSON.stringify(a));
   await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-done.png') });
   await press(pg, phone, '[data-tact=finish]');
   a = await stateOf(pg);
   if (a.open || !a.pulse || !(await pg.evaluate('document.querySelector("[data-act=start]").classList.contains("tpulse2")'))) fail(tag, 'finishing everything should highlight 开始: ' + JSON.stringify(a));
   if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'finishing changed the start page');
+  // layer 2: no gate; every lesson is walked from the list, finishing one leads back to the list (never to the "all done" page)
+  await press(pg, phone, '[data-act=tutorial]');
+  await walk(pg, tag, phone, name, w, h, 2);
+  await press(pg, phone, '[data-tact=exit]'); a = await stateOf(pg);
+  if (a.open || a.finishedAll || JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'leaving after layer 2 changed the start page, or counted as finishing everything again: ' + JSON.stringify(a));
   // progress and the hint survive a reload
   await pg.reload(); await pg.waitForTimeout(300);
-  const persisted = await pg.evaluate('({done:TUT.state().done,hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent,all:TUT.lessons.every(l=>TUT.state().done[l.id])})');
-  if (!persisted.all || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
+  const persisted = await pg.evaluate('({done:TUT.state().done,ids:TUT.lessons.map((l)=>l.id),hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent})');
+  if (persisted.ids.some((id) => !persisted.done[id]) || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
   // the game still starts, and the tutorial button is gone from the table
   await press(pg, phone, '[data-act=start]');
   if (await pg.evaluate('!!document.querySelector("[data-act=tutorial]")') || !(await pg.evaluate('U.started'))) fail(tag, 'starting a game after the tutorial did not work');
@@ -385,14 +466,85 @@ async function keyboard(browser, name) {
       }
       await pg.focus('[data-tact=next]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
     }
+    if ((await pg.evaluate('TUT.state().screen')) === 'done') {          // the last layer-1 lesson ends on the "all done" page: back to the list to go on with layer 2
+      await pg.focus('[data-tact=list]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
+    }
   }
-  if ((await pg.evaluate('TUT.state().screen')) !== 'done') fail(tag, 'the keyboard walk did not reach the end');
+  if ((await pg.evaluate('TUT.state().screen')) !== 'list' || (await pg.evaluate('TUT.lessons.some((l)=>!TUT.state().done[l.id])'))) fail(tag, 'the keyboard walk did not reach the end: ' + JSON.stringify(await pg.evaluate('TUT.state()')));
   // Tab stays inside the layer
   for (let i = 0; i < 6; i++) { await pg.keyboard.press('Tab'); if (!(await inTut())) { fail(tag, 'Tab left the tutorial'); break; } }
   await pg.keyboard.press('Shift+Tab'); if (!(await inTut())) fail(tag, 'Shift+Tab left the tutorial');
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(60);
   if (await pg.evaluate('TUT.state().open')) fail(tag, 'Esc did not leave');
   console.log(tag, 'ok');
+  await ctx.close();
+}
+
+// ---- Layer 2: saved progress, doing a layer-2 lesson first, a third rule set in MODES ----
+const SAVE_KEY = 'hnzp.tutorial.v1';
+async function openSaved(browser, name, w, h, phone, tag, raw) {          // a fresh page whose saved progress is `raw` (null: nothing saved)
+  const { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
+  await pg.evaluate(([k, v]) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }, [SAVE_KEY, raw]);
+  await pg.reload(); await pg.waitForTimeout(400);
+  return { ctx, pg };
+}
+async function clickThrough(pg, phone, li) {          // open lesson li from the list and press 下一步 / 完成本课 to the end (layer-2 lessons have no exercise)
+  await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
+  const n = await pg.evaluate('TUT.lessons[' + li + '].steps.length');
+  for (let i = 0; i < n; i++) await press(pg, phone, '[data-tact=next]');
+}
+const rowMarks = (pg) => pg.evaluate('[...document.querySelectorAll(".tlesson")].map((e)=>e.classList.contains("done"))');
+async function savedFlows(browser, name, w, h, phone) {
+  const tag = name + ' saved ' + (phone ? w + 'x' + h : 'desktop');
+  // (1) the format PR-A wrote: only layer-1 ids. Layer 1 stays done, layer 2 is not done; a layer-2 lesson finished from here goes back to the list
+  { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, '{"done":{"tiles":true,"goal":true,"round":true},"hint":true}');
+    await press(pg, phone, '[data-act=tutorial]');
+    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), first2 = layers.indexOf(2);
+    eq(tag, 'old save: layer-1 rows are done, layer-2 rows are not', await rowMarks(pg), layers.map((x) => x === 1));
+    await clickThrough(pg, phone, first2);
+    let a = await stateOf(pg);
+    if (a.screen !== 'list' || a.finishedAll || !a.done.tiles || !a.done.goal || !a.done.round || !a.done[await pg.evaluate('TUT.lessons[' + first2 + '].id')]) fail(tag, 'old save: finishing a layer-2 lesson should lead back to the list with the old marks kept: ' + JSON.stringify(a));
+    await check(pg, tag, 'list after a layer-2 lesson, old save', null); await checkList(pg, tag, 'list after a layer-2 lesson, old save');
+    await press(pg, phone, '[data-tact=exit]'); a = await stateOf(pg);
+    if (a.pulse) fail(tag, 'old save: leaving after a layer-2 lesson pulsed 开始, which is for finishing layer 1 only');
+    const saved = JSON.parse(await pg.evaluate((k) => localStorage.getItem(k), SAVE_KEY));
+    eq(tag, 'old save: what is written back (the old ids and the new one, hint kept)', [Object.keys(saved.done).sort(), saved.hint], [['goal', 'modes', 'round', 'tiles'], true]);
+    await pg.reload(); await pg.waitForTimeout(400); await press(pg, phone, '[data-act=tutorial]');
+    eq(tag, 'old save, after a reload: the marks', await rowMarks(pg), layers.map((x, i) => x === 1 || i === first2));
+    await ctx.close(); }
+  // (2) nothing saved: a layer-2 lesson can be done first; layer 1 is not marked done by it
+  { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, null);
+    await press(pg, phone, '[data-act=tutorial]');
+    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), first2 = layers.indexOf(2);
+    await clickThrough(pg, phone, first2);
+    const a = await stateOf(pg);
+    eq(tag, 'layer 2 first: back on the list, only that lesson is done, no "all done" page', [a.screen, Object.keys(a.done), a.finishedAll], ['list', ['modes'], false]);
+    eq(tag, 'layer 2 first: the marks', await rowMarks(pg), layers.map((x, i) => i === first2));
+    await ctx.close(); }
+}
+async function garbageSaves(browser, name) {          // whatever is in localStorage, the tutorial opens and nothing is done
+  for (const raw of ['not json', '[]', 'null', '{"done":[1,2],"hint":1}', '{"done":"tiles"}', '{"done":{"tiles":0,"goal":null,"x":false}}', '{"done":{"tiles":"yes"}}']) {
+    const tag = name + ' garbage save ' + raw.slice(0, 24), { ctx, pg } = await openSaved(browser, name, 1280, 800, false, tag, raw);
+    await press(pg, false, '[data-act=tutorial]');
+    const a = await stateOf(pg), want = raw === '{"done":{"tiles":"yes"}}' ? ['tiles'] : [];
+    eq(tag, 'which lessons are done', Object.keys(a.done).sort(), want);
+    await checkList(pg, tag, 'list');
+    await ctx.close();
+  }
+}
+async function thirdMode(browser, name, w, h, phone) {          // MODES gets a third rule set: lesson 1 grows a card, and still fits
+  const tag = name + ' third rule set ' + (phone ? w + 'x' + h : 'desktop'), { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
+  await pg.evaluate("MODES.zzmode={id:'zzmode',name:'测试玩法',n:5,deal:9,minHu:2,huDiscard:false,xing:true,mingPao:false}");
+  await press(pg, phone, '[data-act=tutorial]');
+  const li = await pg.evaluate('TUT.lessons.findIndex((l)=>l.id==="modes")'), n = await pg.evaluate('TUT.lessons[' + li + '].steps.length');
+  await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
+  for (let si = 0; si < n; si++) {
+    const what = 'lesson 1 step ' + (si + 1) + ' with three rule sets';
+    await check(pg, tag, what, si === 1 ? name + '-' + w + 'x' + h + '-tutorial-three-modes' : null);
+    const got = await pg.evaluate('[...document.querySelectorAll(".tmc h3")].map((e)=>e.textContent)'), has = await pg.evaluate('(TUT.lessons[' + li + '].steps[' + si + '].scene||[]).some((x)=>x.modes)');
+    eq(tag, what + ': one card per rule set', got, has ? await pg.evaluate('Object.keys(MODES).map((k)=>MODES[k].name)') : []);
+    await press(pg, phone, '[data-tact=next]');
+  }
   await ctx.close();
 }
 
@@ -405,6 +557,9 @@ async function keyboard(browser, name) {
     await hintFlows(browser, name);
     await resize(browser, name);
     await keyboard(browser, name);
+    await savedFlows(browser, name, 360, 640, true); await savedFlows(browser, name, 1280, 800, false); await garbageSaves(browser, name);
+    for (const [w, h] of [[360, 640], [375, 620]]) await thirdMode(browser, name, w, h, true);
+    await thirdMode(browser, name, 1280, 800, false);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
