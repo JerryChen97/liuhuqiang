@@ -856,6 +856,7 @@ Object.assign(CHECKS, {
   // 1. 课程数据格式 --------------------------------------------------------------------------------
   const L = TU.LESSONS, TYPES = ['say', 'look', 'tap', 'press', 'recap'], used = {}, stepText = {};
   eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round', 'melds', 'priority', 'pitfalls']);
+  eq('COMING: no placeholder is left on the course list (all six layer-1 lessons exist)', TU.COMING, []);
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）

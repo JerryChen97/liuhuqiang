@@ -138,7 +138,7 @@ for(const e of items){e.scrollIntoView({block:'nearest'});const r=e.getBoundingC
  boxes.push([e.className||e.tagName,e.offsetTop,e.offsetTop+e.offsetHeight])}
 const secs=[];for(const c of list.children){if(c.matches('h2'))secs.push([]);else if(c.matches('.tlesson')&&secs.length)secs[secs.length-1].push(+c.dataset.i)}out.secs=secs;out.subs=[...list.querySelectorAll('.tsub')].map(e=>e.textContent);
 boxes.sort((a,b)=>a[1]-b[1]);for(let i=1;i<boxes.length;i++)if(boxes[i][1]<boxes[i-1][2]-1)out.overlap.push(boxes[i-1][0]+'~'+boxes[i][0]);
-list.scrollTop=0;return out})()`;
+out.soon=list.querySelectorAll('.tsoon').length;list.scrollTop=0;return out})()`;
 // Layer-2 page furniture. The lesson's small disclaimer line: one copy at the head of every page (between the title bar and the card),
 // one more at the foot of the last page (inside the card, under the text). The comparison table: every header and cell on the page,
 // nothing cut off, inside the layer.
@@ -217,6 +217,7 @@ async function checkList(pg, tag, what) {
   if (m.covered.length) fail(tag, what + ': a lesson row is covered at its centre: ' + m.covered.join(', '));
   if (m.overlap.length) fail(tag, what + ': rows overlap: ' + m.overlap.slice(0, 4).join(', '));
   if (m.sideways) fail(tag, what + ': the list scrolls sideways');
+  if (m.soon) fail(tag, what + ': ' + m.soon + ' "敬请期待" placeholder(s) are still on the list (all six layer-1 lessons exist)');
   // two sections: layer 1, then layer 2 with its hint line; each lesson under its own heading (data-i is the place in TUT.lessons, layer 1 first)
   eq(tag, what + ': section headings', m.heads, ['第一层 · 字牌的基本规则', '第二层 · 各地规则的差异']);
   if (m.subs.length !== 1 || m.subs[0].indexOf('建议先学第一层') < 0) fail(tag, what + ': the layer-2 section needs the line "建议先学第一层": ' + JSON.stringify(m.subs));
