@@ -3,7 +3,8 @@
 // screen, buttons >= 44 px, every hand tile has >= 600 px² to tap, no horizontal scrollbar, no console errors);
 // wrong taps get a hint and block progress, right taps move on; back / skip / list / exit / Esc; exiting leaves the
 // chosen rule set and the 放炮 switch alone; finishing everything highlights 开始; the first-visit hint and progress
-// survive a reload; the whole tutorial can be done with the keyboard alone.
+// survive a reload; the layer follows a window resize between the phone and desktop layouts; the whole tutorial can be done
+// with the keyboard alone.
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
@@ -235,6 +236,26 @@ async function hintFlows(browser, name) {
   await ctx3.close();
 }
 
+// Resizing the window with a lesson open: the layer switches between the phone and the desktop layout, keeps its place
+// and its focus, stays alone on the page, and the page behind stays shut (inert) until the layer is left.
+async function resize(browser, name) {
+  const tag = name + ' resize', { ctx, pg } = await newPage(browser, name, 390, 700, true, tag);
+  await pg.tap('[data-act=tutorial]'); await pg.waitForTimeout(60);
+  await pg.tap('[data-tact=lesson][data-i="0"]'); await pg.waitForTimeout(60);
+  for (let i = 0; i < 2; i++) { await pg.tap('[data-tact=next]'); await pg.waitForTimeout(60); }
+  const look = () => pg.evaluate('({n:document.querySelectorAll("#tut").length,ph:document.getElementById("tut").classList.contains("ph"),inert:document.getElementById("stage").inert,li:TUT.state().li,si:TUT.state().si,focusIn:document.getElementById("tut").contains(document.activeElement)})');
+  for (const [w, h, ph] of [[1280, 800, false], [360, 640, true], [430, 932, true], [390, 700, true]]) {
+    await pg.setViewportSize({ width: w, height: h }); await pg.waitForTimeout(400);
+    const a = await look();
+    if (a.n !== 1 || a.ph !== ph || !a.inert || a.li !== 0 || a.si !== 2 || !a.focusIn) fail(tag, 'after resizing to ' + w + 'x' + h + ': ' + JSON.stringify(a));
+    await check(pg, tag, 'after resizing to ' + w + 'x' + h, null);
+  }
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(60);
+  if (await pg.evaluate('TUT.state().open || document.getElementById("stage").inert || !document.querySelector("[data-act=start]")')) fail(tag, 'could not leave the tutorial after resizing');
+  console.log(tag, 'ok');
+  await ctx.close();
+}
+
 // Keyboard only, desktop: every step can be done and focus never leaves the tutorial.
 async function keyboard(browser, name) {
   const tag = name + ' keyboard', { ctx, pg } = await newPage(browser, name, 1280, 800, false, tag);
@@ -276,6 +297,7 @@ async function keyboard(browser, name) {
     for (const [w, h] of PHONES) await runOne(browser, name, w, h, true);
     await runOne(browser, name, 1280, 800, false);
     await hintFlows(browser, name);
+    await resize(browser, name);
     await keyboard(browser, name);
     await browser.close();
   }
