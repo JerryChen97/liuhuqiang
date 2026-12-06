@@ -1,0 +1,261 @@
+// Browser checks for the 听牌 hint (tingHtml in ui.js, Game.ting in engine.js).
+//  1. A hand-built position whose answer is worked out by hand: which hand card is marked, what the box says
+//     before a card is picked, after picking a card that leaves a waiting hand and one that does not, and which
+//     wait is ringed when a card lands on the table.
+//  1b. A flip that its flipper must 偎/提 itself (a hidden pair, or a 偎 already on its table) is offered to nobody else: it must
+//     not be ringed, and the real engine must not ask me to win on it; the same flip by a seat without that is ringed and asked.
+//  2. Layout: the fullest box (eight cards, every one tagged) on a crowded table, in every state of the box, on
+//     every phone size and on the desktop table: no overlap with anything else, nothing outside the stage.
+//  3. Real games: at every discard the marks and the box agree with the engine, the box after playing a card
+//     equals the preview shown before, every win offered on a card on the table was a ringed wait, and every ring on a card
+//     that appears is followed by the win being offered to me, unless another seat wins first.
+// Usage: node test/ui-ting.js            (Chromium only)
+//        BROWSERS=chromium,webkit node test/ui-ting.js
+// Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
+const pw = require('playwright');
+const path = require('path'), fs = require('fs');
+const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
+const OUT = path.resolve(__dirname, '..', 'test-output');
+const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
+const ROUNDS = { phone: 4, desktop: 2 };
+const fails = [];
+const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+// Card numbers: 一..十 = 0..9, 壹..拾 = 10..19.
+// The position: 碰伍 and 偎三 on the table (6 胡息), in hand 二七十 四五六 捌捌 九. Only playing 九 leaves a waiting hand:
+//   三 the fourth copy makes a 提 or 跑, 捌捌 is the pair                        1 left (three are in my 偎)
+//   八 捌捌八                                                                   2 left (two lie in the discards)
+//   伍 the fourth copy makes a 跑, but a 碰 cannot 跑 a discarded card: 仅翻出   1 left
+//   捌 偎 or 碰                                                                 0 left (two in hand, two discarded)
+const RESET = `(()=>{U.result=null;U.chooser=false;U.sel=null;U.pending=null;U.lastDrop=null;G.cur=null;G.round=1;G.deck=Array(30).fill(0);
+for(const pl of G.players){pl.hand=Array(20).fill(0);pl.melds=[];pl.discards=[];pl.noChi=new Set();pl.noPeng=new Set();pl.passedHu=0;pl.dead=false;pl.mingpao=false;}})()`;
+const POSITION = `(()=>{const P=G.players,me=P[0];[1,6,9,3,4,5,17,17,8].forEach((t)=>me.hand[t]++);
+me.melds=[{kind:'peng',t:14,cards:[14,14,14],hu:3},{kind:'wei',t:2,cards:[2,2,2],hu:3}];me.discards=[5,19,10];
+P[1].hand[0]=3;P[1].hand[13]=4;P[1].hand[16]=4;P[2].hand[10]=3;P[2].hand[12]=4;P[2].hand[18]=4;P[3].hand[11]=3;P[3].hand[15]=4;P[3].hand[19]=3;
+P[1].discards=[7,4,17];P[2].discards=[7,1,17];P[3].discards=[0,11,3];
+U.msg='轮到你';U.pending={type:'discard',opts:discardable(me),resolve(){}};render();})()`;
+const PLAYED = (cur) => `(()=>{const me=G.players[0];if(U.pending){me.hand[8]--;me.discards.push(8);}U.pending=null;U.sel=null;const c=G.cur=${cur};
+U.msg=c?(c.p?'别家':'你')+(c.src==='flip'?'从牌墩翻出':'打出')+' <b>'+cname(c.c)+'</b>':'你打出 <b>九</b>，没人要';render();})()`;
+// A crowded table (five melds a seat, twenty discards) and the fullest hint the box can hold.
+const CROWD = `(()=>{const P=G.players;P.forEach((pl,i)=>{pl.discards=[];for(let k=0;k<20;k++)pl.discards.push((k*7+i)%20);pl.melds=[];for(let m=0;m<5;m++)pl.melds.push({kind:m?'chi':'pao',t:m,cards:m?[m,m+1,m+2]:[0,0,0,0],hu:m?0:6});});
+const me=P[0];me.hand=Array(20).fill(0);[1,1,2,3,5,5,6,8,11,12,14,15,17,18].forEach((t)=>me.hand[t]++);
+const full=[3,4,7,8,12,13,16,19].map((c,i)=>({c,left:1+i%3,ways:{self:9,flip:9},ok:['self','flip'],all:false,hu:9,lack:0,passed:false}));
+G.ting=()=>full;U.msg='阿祁从牌墩翻出 <b>叁</b>，没人要，落到阿祁的弃牌';})()`;
+const CROWD_STATE = { wait: `(()=>{U.pending=null;U.sel=null;G.cur={p:G.players.length-1,c:12,src:'flip'};render();})()`,
+  pick: `(()=>{G.cur=null;U.sel=null;U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render();})()`,
+  sel: `(()=>{G.cur=null;U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render();const c=document.querySelector('.fan button:not([disabled])');U.sel={g:+c.dataset.g,k:+c.dataset.k,t:+c.dataset.t};render();})()` };
+// What the box shows.
+const BOX = `(()=>{const e=document.querySelector('#stage .tgp');if(!e)return null;const tx=(n)=>n?n.innerText.replace(/\\s+/g,''):'';
+return {head:tx(e.querySelector('.tgh')),cells:[...e.querySelectorAll('.tgc[data-c]')].map((c)=>({c:+c.dataset.c,left:+tx(c.querySelector('b')),off:c.classList.contains('off'),now:c.classList.contains('now'),tag:tx(c.querySelector('small'))})),more:tx(e.querySelector('.tgc.more')),opts:[...e.querySelectorAll('.tgo')].map(tx),note:tx(e.querySelector('.tgn'))}})()`;
+const MARKS = `[...new Set([...document.querySelectorAll('.fan .s.tg')].map((b)=>+b.dataset.t))].sort((a,b)=>a-b)`;
+// What the engine says: the cards that can be played to leave a waiting hand, and the hint for one of them.
+const ENGINE_MARKS = `U.pending.opts.filter((t)=>(G.ting(0,t)||[]).some((w)=>w.ok.length&&w.left)).sort((a,b)=>a-b)`;
+const ENGINE = (drop) => `(()=>{const ws=G.ting(0${drop == null ? '' : ',' + drop});if(!ws)return null;const cur=G.cur,forced=!!cur&&cur.src==='flip'&&cur.p!==0&&G.flipForced(cur.p,cur.c),src=cur&&!forced&&(cur.p!==0||cur.src==='flip')?(cur.p===0?'self':cur.src):null;
+const row=(w)=>{const now=${drop == null}&&!!cur&&src!==null&&cur.c===w.c&&w.ok.indexOf(src)>=0;return {c:w.c,left:w.left,off:!now&&!(w.ok.length&&w.left),now,tagged:!(w.ok.length&&w.all),tag:w.ok.length?null:(w.passed?'过胡':'差'+w.lack+'胡')}};
+return {legal:ws.some((w)=>w.ok.length),sum:ws.reduce((a,w)=>a+(w.ok.length?w.left:0),0),rows:ws.filter((w)=>w.ok.length).map(row).concat(ws.filter((w)=>!w.ok.length).map(row))}})()`;
+// A point on hand card T that really hits that card.
+const POINT = (t) => `(()=>{const e=[...document.querySelectorAll('.fan button:not([disabled])')].find((b)=>+b.dataset.t===${t});if(!e)return null;const r=e.getBoundingClientRect();
+for(let y=r.top+3;y<r.bottom;y+=3)for(let x=r.left+3;x<r.right;x+=3){if(y>innerHeight-7||x<0||x>innerWidth-7)continue;const h=document.elementFromPoint(x,y),h2=document.elementFromPoint(x+6,y+6);if(h&&(h===e||e.contains(h))&&h2&&(h2===e||e.contains(h2)))return [x+3,y+3];}return null})()`;
+// The box against every other region of the table.
+const MEASURE = `(()=>{const st=document.getElementById('stage').getBoundingClientRect();const R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}};
+const q=(s)=>[...document.querySelectorAll('#stage '+s)].map(R);const box=q('.tgp')[0];if(!box)return null;
+const all={discards:q('[role=group]'),melds:q('.mt, .md'),pills:q('.pill'),message:q('[aria-live]:not(.tgp)'),buttons:q('.seal, .big'),tableCard:q('.s.hl:not(button)'),hand:q('.fan .s'),chips:q('.chip')};
+const ov=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
+const hits=[];for(const k in all)all[k].forEach((r,i)=>{const o=ov(box,r);if(o>6)hits.push(k+i+':'+Math.round(o))});
+const px=(sel)=>{const e=document.querySelector('#stage .tgp '+sel);return e?Math.round(parseFloat(getComputedStyle(e).fontSize)*U.k*10)/10:null};
+const cells=q('.tgp .tgc'),inside=cells.every((c)=>c.l>=box.l-1&&c.r<=box.r+1&&c.t>=box.t-1&&c.b<=box.b+1);
+return {hits,off:box.l<st.left-1||box.r>st.right+1||box.t<st.top-1||box.b>st.bottom+1,inside,cells:cells.length,box:[box.l,box.t,box.r-box.l,box.b-box.t].map(Math.round),tilePx:px('.t'),countPx:px('.tgc b'),tagPx:px('.tgc small'),headPx:px('.tgh')}})()`;
+// Another seat's flip of 八 that the flipper must 偎/提 itself, in the position of 1 with the two 八 taken off the discards (so that the
+// copies add up: a hidden pair or a 偎 plus the flip is three or four). REACT lets the real engine play the flip out and says who it asked to win.
+const FORCED = [ // what, what seat 1 has, the box with the card on the table, is seat 0 asked to win on it
+  { what: 'seat 1 holds a pair of 八 in hand', set: 'P[1].hand[7]=2;', cells: '2:1 7:3 14:1:仅翻出 17:0:off', asked: false },
+  { what: 'seat 1 has a 偎 of 八 on its table', set: "P[1].melds=[{kind:'wei',t:7,cards:[7,7,7],hu:3}];", cells: '2:1 7:0:off 14:1:仅翻出 17:0:off', asked: false },
+  { what: 'seat 1 has no 八 (control)', set: '', cells: '2:1 7:3:now 14:1:仅翻出 17:0:off', asked: true }
+];
+const REACT = `(async()=>{const asked=[],keep=G.io;G.io={askHu:async(p)=>{asked.push(p);return false},askPeng:async()=>false,askChi:async()=>null,askDiscard:async(p,o)=>o[0],event:async()=>{}};
+try{await G.react(1,7,'flip')}finally{G.io=keep}return asked})()`;
+// Hooks for the real games: when a card appears (a flip, or a discard) note whether its wait is ringed in that very frame, and note every
+// "win?" asked of seat 0 and every win. Checked when the games are over.
+const TRACE = `(()=>{window.__tr=[];const ev=io.event,hu=io.askHu;
+io.event=(type,d)=>{const r=ev(type,d);if(type==='flip'||type==='discard')__tr.push({k:'card',p:d.p,c:d.c,type,ring:!!document.querySelector('#stage .tgp .tgc.now[data-c="'+d.c+'"]')});else if(type==='win')__tr.push({k:'win',w:d.winner});else if(type==='deal')__tr.push({k:'deal'});return r};
+io.askHu=(p,h,c)=>{if(!p)__tr.push({k:'ask',c});return hu(p,h,c)}})()`;
+const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
+
+async function open(browser, name, w, h, phone, freeze) {
+  const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(), tag = name + ' ' + (phone ? w + 'x' + h : 'desktop');
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(400);
+  if ((await pg.evaluate('U.phone')) !== phone) fail(tag, 'wrong layout for this window');
+  // freeze: the game is started through the real button but stops at its first event, so positions can be set up by hand
+  if (freeze) await pg.evaluate('io.event = () => new Promise(() => {})');
+  if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
+  await pg.evaluate('U.fast = true');
+  if ((await pg.evaluate('typeof G.ting')) !== 'function') fail(tag, 'Game.ting is missing');
+  return { ctx, pg, tag };
+}
+const hit = async (pg, phone, t) => { const pt = await pg.evaluate(POINT(t)); if (!pt) return false; if (phone) await pg.touchscreen.tap(pt[0], pt[1]); else await pg.mouse.click(pt[0], pt[1]); await pg.waitForTimeout(40); return true; };
+const shot = (pg, name, w, h, what) => pg.screenshot({ path: path.join(OUT, 'ting-' + name + '-' + w + 'x' + h + '-' + what + '.png') });
+
+// 1. the hand-built position
+async function position(browser, name, w, h, phone) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+  const box = () => pg.evaluate(BOX);
+  const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
+  await pg.evaluate(RESET); await pg.evaluate(POSITION);
+  let m = await pg.evaluate(MARKS); if (!same(m, [8])) fail(tag, 'marked cards should be 九 only, got ' + JSON.stringify(m));
+  let b = await box();
+  if (!b || b.head !== '可以听牌' || !same(b.opts, ['打九听3种4张']) || b.cells.length) fail(tag, 'box before picking: ' + JSON.stringify(b));
+  await shot(pg, name, w, h, 'pick');
+  if (!(await hit(pg, phone, 8))) fail(tag, 'could not hit 九');
+  b = await box();
+  if (!b || b.head !== '打九听牌共4张') fail(tag, 'heading after picking 九: ' + (b && b.head));
+  if (cells(b) !== '2:1 7:2 14:1:仅翻出 17:0:off') fail(tag, 'waits after picking 九: ' + cells(b));
+  await pg.waitForTimeout(600); await shot(pg, name, w, h, 'picked'); // let the browser's own tap highlight fade first
+  if (!(await hit(pg, phone, 3))) fail(tag, 'could not hit 四');
+  b = await box();
+  if (!b || b.head !== '打四不听牌' || b.cells.length) fail(tag, 'box after picking 四: ' + JSON.stringify(b));
+  // 九 has been played; the hand waits
+  await pg.evaluate(PLAYED('null')); b = await box();
+  if (!b || b.head !== '听牌共4张' || cells(b) !== '2:1 7:2 14:1:仅翻出 17:0:off') fail(tag, 'box while waiting: ' + (b && b.head) + ' / ' + cells(b));
+  if ((await pg.evaluate(MARKS)).length) fail(tag, 'cards are marked when it is not my turn to play');
+  await pg.evaluate(PLAYED("{p:3,c:7,src:'flip'}")); b = await box();
+  if (cells(b) !== '2:1 7:1:now 14:1:仅翻出 17:0:off') fail(tag, '上家 flips 八: ' + cells(b));
+  await shot(pg, name, w, h, 'waiting');
+  await pg.evaluate(PLAYED("{p:3,c:14,src:'flip'}")); b = await box();
+  if (cells(b) !== '2:1 7:2 14:0:仅翻出:now 17:0:off') fail(tag, '上家 flips 伍: ' + cells(b));
+  await pg.evaluate(PLAYED("{p:2,c:14,src:'discard'}")); b = await box();
+  if (cells(b) !== '2:1 7:2 14:0:仅翻出:off 17:0:off') fail(tag, '对家 discards 伍 (a 碰 cannot 跑 a discard): ' + cells(b));
+  await pg.evaluate(PLAYED("{p:0,c:7,src:'flip'}")); b = await box();
+  if (cells(b) !== '2:1 7:1:now 14:1:仅翻出 17:0:off') fail(tag, 'my own flip of 八: ' + cells(b));
+  // 过胡: having passed a 9 胡息 win, 八 (9 胡息) is ruled out
+  await pg.evaluate("G.players[0].passedHu = 9"); await pg.evaluate(PLAYED('null')); b = await box();
+  if (!b || b.head !== '听牌共2张' || cells(b) !== '2:1 14:1:仅翻出 17:0:off 7:2:过胡:off') fail(tag, 'after passing a 9 胡息 win: ' + (b && b.head) + ' / ' + cells(b));
+  // 胡息不够: 碰十 (1 胡息) with 四五六 叁肆伍 陆柒捌 一二 in hand; 三 completes the hand at 4 胡息, 2 short of the line
+  await pg.evaluate("(()=>{const me=G.players[0];me.passedHu=0;me.melds=[{kind:'peng',t:9,cards:[9,9,9],hu:1}];me.hand=Array(20).fill(0);[3,4,5,12,13,14,15,16,17,0,1].forEach((t)=>me.hand[t]++);G.cur=null;render();})()");
+  b = await box();
+  if (!b || b.head !== '胡息不够，还不能胡' || cells(b) !== '2:4:差2胡:off') fail(tag, 'short of 胡息: ' + (b && b.head) + ' / ' + cells(b));
+  await ctx.close();
+}
+
+// 1b. a flip the flipper must 偎/提 itself
+async function forced(browser, name, w, h, phone) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+  const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
+  for (const s of FORCED) {
+    await pg.evaluate(RESET); await pg.evaluate(POSITION);
+    await pg.evaluate('(()=>{const P=G.players;P[1].discards=[4,17];P[2].discards=[1,17];' + s.set + '})()');
+    await pg.evaluate(PLAYED("{p:1,c:7,src:'flip'}"));
+    const b = await pg.evaluate(BOX), ring = !!b && b.cells.some((c) => c.c === 7 && c.now);
+    if (cells(b) !== s.cells) fail(tag, s.what + ' flips 八: box ' + cells(b) + ', expected ' + s.cells);
+    const asked = (await pg.evaluate(REACT)).indexOf(0) >= 0;
+    if (asked !== s.asked) fail(tag, s.what + ': the engine ' + (asked ? 'asks' : 'does not ask') + ' me to win on its flip of 八, this test assumed the opposite');
+    if (ring !== asked) fail(tag, s.what + ': 八 is ' + (ring ? '' : 'not ') + 'ringed but the engine ' + (asked ? 'asks' : 'does not ask') + ' me to win on it');
+  }
+  await ctx.close();
+}
+
+// 2. layout of the fullest box
+async function layout(browser, name, w, h, phone) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+  await pg.evaluate(RESET); await pg.evaluate(CROWD);
+  const seen = {};
+  for (const st of Object.keys(CROWD_STATE)) {
+    await pg.evaluate(CROWD_STATE[st]); await pg.waitForTimeout(250);
+    const m = await pg.evaluate(MEASURE);
+    await shot(pg, name, w, h, 'full-' + st);
+    if (!m) { fail(tag, 'no hint box in state ' + st); continue; }
+    if (m.hits.length) fail(tag, st + ': the hint box overlaps ' + m.hits.join(', '));
+    if (m.off) fail(tag, st + ': the hint box leaves the stage');
+    if (!m.inside) fail(tag, st + ': cards stick out of the hint box');
+    if (st !== 'pick' && m.cells !== (phone ? 8 : 6)) fail(tag, st + ': expected ' + (phone ? 8 : 6) + ' cells, got ' + m.cells);
+    if (m.tilePx !== null && m.tilePx < 12) fail(tag, st + ': card text only ' + m.tilePx + ' px');
+    if (m.countPx !== null && m.countPx < 11) fail(tag, st + ': count only ' + m.countPx + ' px');
+    if (m.tagPx !== null && m.tagPx < 8) fail(tag, st + ': tag only ' + m.tagPx + ' px');
+    seen[st] = m.box[2] + 'x' + m.box[3];
+    if (st === 'wait') Object.assign(seen, { tilePx: m.tilePx, countPx: m.countPx, tagPx: m.tagPx, headPx: m.headPx });
+  }
+  console.log(tag, 'layout', JSON.stringify(seen));
+  await ctx.close();
+}
+
+// A ring on a card that has just appeared: until the next card appears I must be asked to win on it, or a seat before me wins first.
+function checkRings(tag, tr, n) {
+  tr.forEach((e, i) => {
+    if (e.k !== 'card' || !e.ring) return;
+    n.rings++;
+    let asked = false, beaten = false;
+    for (let j = i + 1; j < tr.length && tr[j].k !== 'card' && tr[j].k !== 'deal'; j++) { if (tr[j].k === 'ask' && tr[j].c === e.c) asked = true; if (tr[j].k === 'win' && tr[j].w !== 0) beaten = true; }
+    if (asked) n.ringsAsked++; else if (beaten) n.ringsBeaten++; else fail(tag, 'card ' + e.c + ' (' + e.type + ' by seat ' + e.p + ') was ringed but I was never asked to win on it and no other seat won');
+  });
+}
+
+// 3. real games
+async function play(browser, name, w, h, phone) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, false);
+  await pg.evaluate(TRACE); // the first event after the start is slow (800 ms), so this is in place before any card appears
+  const n = { discards: 0, marked: 0, previews: 0, waitingBoxes: 0, winsOffered: 0, ringed: 0, rings: 0, ringsAsked: 0, ringsBeaten: 0 };
+  const rowsOf = (b, max) => (b ? b.cells.map((c) => [c.c, c.left, c.off, c.now, !!c.tag]) : []).slice(0, max);
+  const want = (e, max) => { const cut = e.rows.length > max ? max - 1 : e.rows.length; return e.rows.slice(0, cut).map((r) => [r.c, r.left, r.off, r.now, r.tagged]); };
+  const max = phone ? 8 : 6;
+  let rounds = 0; const ROUNDS_ = phone ? ROUNDS.phone : ROUNDS.desktop;
+  for (let i = 0; i < 2500 && rounds < ROUNDS_; i++) {
+    const st = await state(pg);
+    if (st === 'result') { rounds++; if (rounds < ROUNDS_) { if (phone) await pg.tap('[data-act=next]'); else await pg.click('[data-act=next]'); } }
+    else if (st === 'discard') {
+      n.discards++;
+      const marks = await pg.evaluate(MARKS), em = await pg.evaluate(ENGINE_MARKS);
+      if (!same(marks, em)) fail(tag, 'marked cards ' + JSON.stringify(marks) + ' but the engine says ' + JSON.stringify(em));
+      const b0 = await pg.evaluate(BOX);
+      if (!!b0 !== marks.length > 0 || (b0 && b0.head !== '可以听牌')) fail(tag, 'box before picking does not match the marks: ' + JSON.stringify(b0));
+      // play a marked card when there is one, otherwise what the computer players would play (that gets the hand to wait sooner)
+      const t = marks.length ? marks[n.marked++ % marks.length] : await pg.evaluate('AI.discard(G.players[0], U.pending.opts)');
+      if (!(await hit(pg, phone, t))) { fail(tag, 'could not hit card ' + t); break; }
+      if ((await pg.evaluate('U.sel && U.sel.t')) !== t) fail(tag, 'hit card ' + t + ' but it was not selected');
+      const b = await pg.evaluate(BOX), e = await pg.evaluate(ENGINE(t));
+      if (e.rows.length) {
+        n.previews++;
+        if (!b || !same(rowsOf(b, max), want(e, max))) fail(tag, 'preview for card ' + t + ': box ' + JSON.stringify(b && b.cells) + ' engine ' + JSON.stringify(e.rows));
+        else if (e.legal && b.head.indexOf('听牌共' + e.sum + '张') < 0) fail(tag, 'preview heading ' + b.head + ' but the engine counts ' + e.sum);
+        if (n.previews === 1) await shot(pg, name, w, h, 'game');
+      } else if (b && b.cells.length) fail(tag, 'box lists waits for card ' + t + ' but the engine has none');
+      if (phone) await pg.tap('[data-act=play]'); else await hit(pg, phone, t);
+      await pg.waitForTimeout(60);
+      if ((await state(pg)) === 'discard') { fail(tag, 'discard did not go through'); break; }
+      // straight after playing the card the box must repeat the preview (nothing else has changed yet)
+      const after = await pg.evaluate("(()=>{const c=G.cur;return !U.result&&!U.pending&&!!c&&c.p===0&&c.src==='discard'})()");
+      if (after && e.rows.length) { const b2 = await pg.evaluate(BOX); if (!b2 || !same(rowsOf(b2, max), rowsOf(b, max))) fail(tag, 'after playing card ' + t + ' the box differs from its preview'); else n.waitingBoxes++; }
+    }
+    else if (st === 'hu') {
+      const info = await pg.evaluate("({c:U.pending.c,onTable:!!G.cur})");
+      if (info.onTable) { n.winsOffered++; const b = await pg.evaluate(BOX); if (b && b.cells.some((c) => c.c === info.c && c.now)) n.ringed++; else fail(tag, 'offered a win on card ' + info.c + ' that the box does not ring: ' + JSON.stringify(b && b.cells)); }
+      if (phone) await pg.tap('[data-act=hu]'); else await pg.click('[data-act=hu]');
+    }
+    else if (st === 'peng') { if (phone) await pg.tap('[data-act=peng]'); else await pg.click('[data-act=peng]'); }
+    else if (st === 'chi') { if (phone) await pg.tap('[data-act=chi]'); else await pg.click('[data-act=chi]'); if (await pg.evaluate('U.chooser')) { if (phone) await pg.tap('[data-plan="0"]'); else await pg.click('[data-plan="0"]'); } }
+    await pg.waitForTimeout(100);
+  }
+  if (rounds < ROUNDS_) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
+  checkRings(tag, await pg.evaluate('window.__tr'), n);
+  console.log(tag, 'games', JSON.stringify(Object.assign({ rounds }, n)));
+  await ctx.close();
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
+    const browser = await pw[name].launch();
+    await position(browser, name, 390, 700, true);
+    await position(browser, name, 1280, 800, false);
+    await forced(browser, name, 390, 700, true);
+    await forced(browser, name, 1280, 800, false);
+    for (const [w, h] of PHONES) await layout(browser, name, w, h, true);
+    await layout(browser, name, 1280, 800, false);
+    await play(browser, name, 390, 700, true);
+    await play(browser, name, 1280, 800, false);
+    await browser.close();
+  }
+  if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
+  console.log('\nall 听牌 hint checks passed');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -20,8 +20,8 @@ function S(t, o) {
 }
 function meldHtml(m, mine) {
   let show = m.cards;
-  if (!mine && m.kind === 'wei') show = [-1, -1, m.t];
-  if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
+  if (m.kind === 'wei') show = [-1, -1, m.t];
+  if (m.kind === 'ti') show = [-1, -1, -1, m.t];
   return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + ' 胡' : '') + '</div></div>';
 }
 // every discard stays visible: two rows of short strips, squeezed closer when a seat has many
@@ -40,9 +40,11 @@ function backs(n) {
   for (let i = 0; i < n; i++) h += S(-1, { style: 'transform:rotate(' + ((Math.floor(i / 3) - (nb - 1) / 2) * 11).toFixed(1) + 'deg) translateY(' + ((i % 3) * 9) + 'px)' });
   return h;
 }
+// the 庄 mark: one helper for every seat, so the human seat gets the same gold chip as the three computers
+const dealerTag = (i) => (G.dealer === i ? ' <span class="zh">庄</span>' : '');
 function pill(i, style) {
   const pl = G.players[i], on = G.cur && G.cur.p === i;
-  return '<div class="pill' + (on ? ' on' : '') + '" style="' + style + '"><div class="av">' + AVA[i] + '</div><div><b>' + NAMES[i] + '</b>' + (G.dealer === i ? ' <span class="zh">庄</span>' : '') +
+  return '<div class="pill' + (on ? ' on' : '') + '" style="' + style + '"><div class="av">' + AVA[i] + '</div><div><b>' + NAMES[i] + '</b>' + dealerTag(i) +
     '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + (pl.mingpao ? '明跑 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
 }
 function stacksOf(hand) {
@@ -54,13 +56,13 @@ function stacksOf(hand) {
 }
 function fanHtml() {
   const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
-  const canPick = U.pending && U.pending.type === 'discard';
+  const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts();
   let h = '';
   st.forEach((g, gi) => {
     const ang = ((gi - (n - 1) / 2) * step).toFixed(1);
     g.forEach((t, k) => {
       const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * 42 - (sel ? 28 : 0)) + 'px)' });
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * 42 - (sel ? 28 : 0)) + 'px)' });
     });
   });
   return h;
@@ -74,7 +76,7 @@ function resultHtml() {
   let body;
   if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif">黄牌</h2><p class="mut" style="margin:0 0 24px">牌墩摸完没有人胡，庄家不变。</p>';
   else {
-    const N = G.n, cn = ['', '', '两', '三'][N - 1], w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (r.from === w ? '自己翻出' : NAMES[r.from] + ' 翻出') + '，' + cn + '家各付一份';
+    const N = G.n, cn = ['', '', '两', '三'][N - 1], w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (r.from === w ? '自摸' : NAMES[r.from] + ' 翻出') + '，' + cn + '家各付一份';
     body = '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px"><h2 style="margin:0;white-space:nowrap;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2><span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
       '<div class="res" style="display:flex;gap:40px;align-items:flex-start"><div><div class="row" style="position:static;gap:18px">' + groupsHtml(r.h.groups, r.h.card) + '</div>' +
       '<div style="margin-top:18px;font-size:15px">合计 <b class="gold" style="font-size:26px">' + r.h.hu + '</b> 胡息　' + (r.xing ? '翻醒 <b>' + cname(r.xing.card) + '</b> <span class="gold">' + r.xing.count + ' 醒</span>　' : '') + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + ((N - 1) * r.unit) + '</b> 分（' + r.unit + ' × ' + (N - 1) + '）' : '每家付 <b class="gold">' + r.unit + '</b> 分') + '</div></div>' +
@@ -99,6 +101,57 @@ function chooserHtml() {
     p.plans.map((pl, i) => '<button class="plan" data-plan="' + i + '">' + pl.map((g) => '<div class="md">' + g.map((t) => S(t)).join('') + '</div>').join('') + '</button>').join('') +
     '</div><div style="margin-top:18px;display:flex;justify-content:flex-end;gap:14px;align-items:center"><button class="chip" data-act="back" style="border:0;cursor:pointer;height:44px;padding:0 18px;font-size:14px">返回</button><button class="seal" data-act="pass">过</button></div></div></div>';
 }
+// ---- 听牌 hint (Game.ting): which cards complete the hand and how many copies of each are still unseen ----
+// While a discard is being chosen, U.pending.ting[t] is the hint for the hand without card t.
+// A card that wins only by some of the ways it can arrive gets a tag: 自摸 = own flip, 翻出 = flipped from the deck by anyone,
+// 打出 = discarded by another player, 别家 = another player's flip or discard.
+const WAYS = { self: '仅自摸', flip: '仅别家翻', discard: '仅打出', 'self,flip': '仅翻出', 'self,discard': '别家翻不胡', 'flip,discard': '仅别家' };
+function tingOpts() {
+  const p = U.pending; if (!p || p.type !== 'discard' || !G.ting) return null;
+  if (!p.ting) { p.ting = {}; for (const t of p.opts) p.ting[t] = G.ting(0, t) || []; }
+  return p.ting;
+}
+const tingOn = (ws) => ws.some((w) => w.ok.length);
+const tingLeft = (ws) => ws.reduce((a, w) => a + (w.ok.length ? w.left : 0), 0);
+const tingKinds = (ws) => ws.filter((w) => w.ok.length && w.left).length;
+// hot: the card on the table and the way it arrived, when the hand is waiting; the wait it completes is ringed
+function tingCells(ws, max, hot) {
+  const list = ws.filter((w) => w.ok.length).concat(ws.filter((w) => !w.ok.length)), cut = list.length > max ? max - 1 : list.length;
+  return '<div class="tgw">' + list.slice(0, cut).map((w) => {
+    const tag = w.ok.length ? (w.all ? '' : WAYS[w.ok.join()]) : w.passed ? '过胡' : '差 ' + w.lack + ' 胡';
+    const now = hot && hot.c === w.c && w.ok.indexOf(hot.src) >= 0;
+    return '<div class="tgc' + (now ? ' now' : w.ok.length && w.left ? '' : ' off') + '" data-c="' + w.c + '">' + T(w.c) + '<b>' + w.left + '</b>' + (tag ? '<small>' + tag + '</small>' : '') + '</div>';
+  }).join('') + (cut < list.length ? '<div class="tgc more">+' + (list.length - cut) + '</div>' : '') + '</div>';
+}
+// What the hint box says: the waits of the hand as it stands; or, while choosing a discard, the waits after
+// playing the selected card (with nothing selected: which cards can be played to leave a waiting hand).
+function tingHtml(cols) {
+  if (!U.started || U.result || !G.ting) return '';
+  const me = G.players[0], opts = tingOpts(), max = cols * 2;
+  const why = (ws) => (ws.some((w) => w.passed) ? '过胡，须超过 <b>' + me.passedHu + '</b> 胡' : '胡息不够');
+  if (!opts) {
+    const ws = G.ting(0), cur = G.cur; if (!ws || !ws.length) return '';
+    // another seat's flip that its flipper must 偎/提 itself (a hidden pair, or a 偎 of it on its table) is offered to nobody else: no ring
+    const forced = cur && cur.src === 'flip' && cur.p !== 0 && G.flipForced(cur.p, cur.c);
+    const hot = cur && !forced && (cur.p !== 0 || cur.src === 'flip') ? { c: cur.c, src: cur.p === 0 ? 'self' : cur.src } : null;
+    return '<div class="tgh">' + (tingOn(ws) ? '<b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张' : why(ws) + '，还不能胡') + '</div>' + tingCells(ws, max, hot);
+  }
+  const good = U.pending.opts.filter((t) => tingLeft(opts[t])); // worth playing: something it waits for can still turn up
+  if (U.sel) {
+    const ws = opts[U.sel.t] || [], c = '打 <b>' + cname(U.sel.t) + '</b>';
+    if (tingOn(ws)) return '<div class="tgh">' + c + ' <b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张</div>' + tingCells(ws, max);
+    if (ws.length) return '<div class="tgh">' + c + '：' + why(ws) + '</div>' + tingCells(ws, max);
+    return good.length ? '<div class="tgh">' + c + ' 不听牌</div>' : '';
+  }
+  if (!good.length) return '';
+  good.sort((a, b) => tingLeft(opts[b]) - tingLeft(opts[a]) || a - b);
+  return '<div class="tgh"><b class="gold">可以听牌</b></div>' + good.slice(0, 2).map((t) => '<div class="tgo">打' + T(t) + '听 ' + tingKinds(opts[t]) + ' 种 <b class="gold">' + tingLeft(opts[t]) + '</b> 张</div>').join('') + '<div class="tgn">' + (good.length > 2 ? '另有 ' + (good.length - 2) + ' 张能听 · ' : '') + '点牌看听哪几张</div>';
+}
+// The hint box at the given place, or `other` when there is nothing to say.
+function tingBox(style, cols, other) {
+  const h = tingHtml(cols);
+  return h ? '<div class="tgp" style="' + style + '" aria-live="polite">' + h + '</div>' : other;
+}
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
   const back = t == null || t < 0;
@@ -106,8 +159,8 @@ function T(t, cls, style) {
 }
 function meldT(m, mine, dir) {
   let show = m.cards;
-  if (!mine && m.kind === 'wei') show = [-1, -1, m.t];
-  if (!mine && m.kind === 'ti') show = [-1, -1, -1, m.t];
+  if (m.kind === 'wei') show = [-1, -1, m.t];
+  if (m.kind === 'ti') show = [-1, -1, -1, m.t];
   return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu : '') + '</span></div>';
 }
 function discT(i, W, right, rows) {
@@ -148,7 +201,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:34px">' + (U.fast ? '快' : '正常') + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
-    '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>' +
+    tingBox('left:8px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? S(G.cur.c, { two: true, cls: 'hl', style: 'left:206px;top:' + (cTop + 3) + 'px;width:52px;height:118px;font-size:34px;padding:6px 0;transform:rotate(-4deg)' }) : '') +
     '<div style="position:absolute;left:280px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
@@ -157,7 +210,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
     '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> <span class="mut">/ 起胡 ' + G.minHu + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
-    '<div class="mut">' + (me.score > 0 ? '+' : '') + me.score + ' 分' + (G.dealer === 0 ? ' · 庄' : '') + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + '</div></div>' +
+    '<div class="mut">' + dealerTag(0).trim() + ' ' + (me.score > 0 ? '+' : '') + me.score + ' 分' + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
 // Switching rule set restarts the page (scores start from zero again), so the chip needs a second tap within 3 s.
@@ -220,10 +273,11 @@ function draw() {
     '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
-    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span><span class="mut">起胡 ' + G.minHu + ' · ' + (me.score > 0 ? '+' : '') + me.score + ' 分' + (G.dealer === 0 ? ' · 庄' : '') + '</span></div>' +
+    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span><span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + (me.score > 0 ? '+' : '') + me.score + ' 分' + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
     '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
     '<div class="fan">' + fanHtml() + '</div>' +
+    tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
     '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button></div>' +
     chooserHtml() + resultHtml();
