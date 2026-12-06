@@ -43,7 +43,7 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .mt{display:flex;align-items:center}.mt.col{flex-direction:column}.mt.col .t{line-height:25px}.mt.col .t+.t{margin-top:-8px}.mt.hz .t+.t{margin-left:-2px}
 .lab2{font-size:11px;color:#C9D3CB;white-space:nowrap;margin:2px 4px}
 .ds2{display:flex;height:30px;margin-bottom:4px;opacity:.9}
-.ph .fan{left:-60px}.ph .fan .s{top:10px;touch-action:none}
+.ph .fan{left:-60px;isolation:isolate}.ph .fan .s{top:10px;touch-action:none}
 .ph .seal{width:56px;height:56px;font-size:22px}.ph .seal.hu{width:84px;height:84px;font-size:40px}
 .ph .pill{font-size:13px;padding:3px 8px 3px 3px;gap:6px}.ph .pill small{font-size:10.5px}.ph .av{width:30px;height:30px;line-height:30px;font-size:15px}
 .modes{display:flex;gap:12px;margin:0 0 16px}

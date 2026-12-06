@@ -48,10 +48,15 @@ function pill(i, style) {
     '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + (pl.mingpao ? '明跑 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
 }
 // How far apart the cards of one stack are drawn and how far the whole stack starts higher: [step, lift] in stage px, from the number of cards n and
-// a = how many degrees the stack stands off the middle of the fan. On a phone the bottom bar hides the foot of a 4- or 5-card stack, so those are drawn
-// a little tighter and lifted, the more the further out they stand (the fan sits lower there, so they still clear the discards above it).
-// The numbers are set by the deep stack gate in test/ui.js; the desktop table keeps 42 and no lift.
-const stackGeo = (n, a) => (U.phone && n > 3 ? (n > 4 ? [36, 14 + a] : [36, 0.6 * a]) : [42, 0]);
+// a = how many degrees the stack stands off the middle of the fan. A card's head character reaches 40.5 px below its top, so no stack on a phone is drawn
+// tighter than 40 apart. The bottom bar hides the foot of a 4- or 5-card stack, so those start higher, as high as they can go without touching the discards
+// and melds above the fan: those end 13 px above the card tops, and the fan bends away from them by 320 (1 - cos a) while the top corner of a tilted card
+// rises 24 sin a. The numbers are set by the deep stack gate in test/ui.js; the desktop table keeps 42 and no lift.
+const stackGeo = (n, a) => {
+  if (!U.phone || n < 4) return [42, 0];
+  const t = a * Math.PI / 180;
+  return [40, (320 * (1 - Math.cos(t)) - 24 * Math.sin(t) + 12.5) / Math.cos(t)];
+};
 function fanHtml() {
   const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
   const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts();
@@ -60,7 +65,7 @@ function fanHtml() {
     const ang = ((gi - (n - 1) / 2) * step).toFixed(1), geo = stackGeo(g.length, Math.abs(ang));
     g.forEach((t, k) => {
       const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' + (U.phone && g.length > 4 && k === 4 ? ';z-index:1' : '') });
     });
   });
   return h;
