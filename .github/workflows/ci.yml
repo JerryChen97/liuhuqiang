@@ -4,9 +4,12 @@ on:
   push:
     branches: [main]
 jobs:
-  test:
+  # The rules engine checks (no browser) and each browser's checks run as separate jobs, side by side.
+  # One job running everything took 17 to 20 minutes against a 20 minute limit, and hit the limit on a slow runner.
+  engine:
+    name: engine
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,14 +18,28 @@ jobs:
           cache: npm
       - name: Rules engine checks
         run: npm test
+  browser:
+    name: browser (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium webkit
-      - name: Browser checks (portrait phone sizes and desktop, Chromium and WebKit)
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser checks (portrait phone sizes and desktop, ${{ matrix.browser }})
         run: npm run test:ui
         env:
-          BROWSERS: chromium,webkit
+          BROWSERS: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.browser }}
           path: test-output
