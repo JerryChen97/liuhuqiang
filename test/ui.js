@@ -7,6 +7,8 @@ const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
+// 冷江 (three players, 20-21 cards in hand) is played at the tightest and the roomiest of these
+const PHONES_3P = [[375, 620], [390, 700], [430, 932]];
 const ROUNDS = 2;
 const fails = [];
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
@@ -30,23 +32,25 @@ const fanTop=Math.min(...q('.fan .s').map(r=>r.t));['disc','melds','msg','cur'].
 const off=[];keys.forEach(k=>all[k].forEach((a,x)=>{if(a.l<st.left-1||a.r>st.right+1||a.t<st.top-1||a.b>st.bottom+1)off.push(k+x)}));
 const seal=Math.min(...all.seals.map(r=>Math.min(r.r-r.l,r.b-r.t)));
 const fs=(sel)=>{const e=document.querySelector(sel);return e?parseFloat(getComputedStyle(e).fontSize)*U.k:0};const glyph=fs('#stage .t'),hand=fs('.fan .s');return {tileGlyphPx:Math.round(glyph*10)/10,handGlyphPx:Math.round(hand*10)/10,stage:[Math.round(st.width),Math.round(st.height)],phone:U.phone,H:U.H,overlaps:out,off,minSealPx:Math.round(seal),fanCards:q('.fan .s').length}})()`;
-const STRESS = `(()=>{U.result=null;U.chooser=false;G.cur={p:3,c:12,src:'flip'};for(let i=0;i<4;i++){const pl=G.players[i];pl.discards=[];for(let k=0;k<20;k++)pl.discards.push((k*7+i)%20);pl.melds=[];for(let m=0;m<5;m++)pl.melds.push({kind:m?'chi':'pao',t:m,cards:m?[m,m+1,m+2]:[0,0,0,0],hu:m?0:6});}const me=G.players[0];me.hand=Array(20).fill(0);[1,1,2,3,5,5,6,8,11,12,14,15,17,18].forEach(t=>me.hand[t]++);U.msg='阿祁从牌墩翻出 <b>叁</b>';U.pending={type:'discard',opts:[1],resolve(){}};render();})()`;
+const STRESS = `(()=>{U.result=null;U.chooser=false;const N=G.n,M=N===3?7:5;G.cur={p:N-1,c:12,src:'flip'};for(let i=0;i<N;i++){const pl=G.players[i];pl.discards=[];for(let k=0;k<20;k++)pl.discards.push((k*7+i)%20);pl.melds=[];for(let m=0;m<M;m++)pl.melds.push({kind:m?'chi':'pao',t:m,cards:m?[m,m+1,m+2]:[0,0,0,0],hu:m?0:6});}const me=G.players[0];me.hand=Array(20).fill(0);[1,1,2,3,5,5,6,8,11,12,14,15,17,18].concat(N===3?[0,4,7,9,10,13,16]:[]).forEach(t=>me.hand[t]++);U.msg='阿祁从牌墩翻出 <b>叁</b>';U.pending={type:'discard',opts:[1],resolve(){}};render();})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
-async function phone(browser, name, w, h) {
-  const tag = name + ' ' + w + 'x' + h;
+async function phone(browser, name, w, h, mode) {
+  const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' ' + w + 'x' + h + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(500);
   if (!(await pg.evaluate('U.phone'))) fail(tag, 'portrait layout not active');
+  if (mode !== 'qidong') await pg.tap('[data-mode=' + mode + ']');
   await pg.tap('[data-act=start]'); await pg.evaluate('U.fast=true');
+  if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
   let plays = 0, swipes = 0, rounds = 0, minArea = 1e9, shot = false;
   for (let i = 0; i < 700 && rounds < ROUNDS; i++) {
     const st = await state(pg);
-    if (st === 'result') { rounds++; if (rounds === 1) await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-result.png') }); if (rounds < ROUNDS) await pg.tap('[data-act=next]'); }
+    if (st === 'result') { rounds++; if (rounds === 1) await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-result.png') }); if (rounds < ROUNDS) await pg.tap('[data-act=next]'); }
     else if (st === 'discard') {
-      if (!shot) { shot = true; await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-play.png') }); }
+      if (!shot) { shot = true; await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-play.png') }); }
       const pt = await pg.evaluate(VIS('null'));
       if (pt.hidden) fail(tag, pt.hidden + ' hand card(s) cannot be tapped at all');
       minArea = Math.min(minArea, pt.minArea);
@@ -70,7 +74,7 @@ async function phone(browser, name, w, h) {
   if (minArea < 600) fail(tag, 'smallest tappable card area is ' + minArea + ' px²');
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE);
-  await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-stress.png') });
+  await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-stress.png') });
   if (m.overlaps.length) fail(tag, 'overlaps: ' + m.overlaps.join(', '));
   if (m.off.length) fail(tag, 'outside the stage: ' + m.off.join(', '));
   if (m.minSealPx < 44) fail(tag, 'action button only ' + m.minSealPx + ' px');
@@ -80,14 +84,19 @@ async function phone(browser, name, w, h) {
 }
 
 // Desktop table, keyboard only: focus must never be lost between prompts.
-async function desktop(browser, name) {
-  const tag = name + ' desktop';
+async function desktop(browser, name, mode) {
+  const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' desktop' + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(500);
   if (await pg.evaluate('U.phone')) fail(tag, 'phone layout active on a desktop window');
+  if (mode !== 'qidong') {
+    await pg.focus('[data-mode=' + mode + ']'); await pg.keyboard.press('Enter');
+    if (await pg.evaluate('document.activeElement.dataset.mode') !== mode) fail(tag, 'keyboard focus lost after choosing the rule set');
+  }
   await pg.focus('[data-act=start]'); await pg.keyboard.press('Enter'); await pg.evaluate('U.fast=true');
+  if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
   const focused = "(()=>{const a=document.activeElement;return !!(a&&a!==document.body&&document.getElementById('stage').contains(a))})()";
   let acted = 0, rounds = 0;
   for (let i = 0; i < 900 && rounds < ROUNDS; i++) {
@@ -105,7 +114,7 @@ async function desktop(browser, name) {
   if (rounds < ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE.replace("q('.mt')", "q('.row')"));
-  await pg.screenshot({ path: path.join(OUT, name + '-desktop-stress.png') });
+  await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-stress.png') });
   // on the desktop table the player's melds and discards sit beside the fan, so that check does not apply
   const ov = m.overlaps.filter((x) => x.indexOf('below fan top') < 0);
   if (ov.length) fail(tag, 'overlaps: ' + ov.join(', '));
@@ -118,8 +127,10 @@ async function desktop(browser, name) {
   fs.mkdirSync(OUT, { recursive: true });
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
-    for (const [w, h] of PHONES) await phone(browser, name, w, h);
-    await desktop(browser, name);
+    for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
+    await desktop(browser, name, 'qidong');
+    for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, 'lengjiang');
+    await desktop(browser, name, 'lengjiang');
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
