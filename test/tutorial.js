@@ -104,6 +104,9 @@ const PHRASES = {
   paopeng: { must: [/碰过的牌，只有从牌墩翻出的第四张才能跑/], not: [/碰过的牌[^。]{0,12}打出的牌?也?能跑/] },
   meldhu: { must: [/碰：小字 1，大字 3；偎：3，6；跑：6，9；提：9，12/, /吃按它成的门子算：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0/], not: [] },
   forced: { must: [/偎、提、跑是强制的/, /吃、碰、胡可选/], not: [/吃、碰、偎、提、跑[^。]{0,6}强制/] },
+  pengself: { must: [/碰着的，自己翻出第四张是跑，不是提/], not: [/碰着的[^。]{0,12}(?<!不)是提/] },
+  afterwei: { must: [/偎之后，还要打一张牌/], not: [/偎之后[^。]{0,6}(不用|不必|不要)打/] },
+  quadtwo: { must: [/第一个提或跑之后，还要打一张牌，第二个起不用/, /跑之后也要打一张牌（第二个提或跑起不用）/], not: [/(提|跑)之后[^。，；]{0,4}(都|一律)不用打/] },
   doors: { must: [/手里凑成的门子/, /桌上亮出来的牌/], not: [/(吃|碰|偎|提|跑)[^。；，]{0,4}(是|叫)门子/] },
   xiajia: { must: [/下一个轮到的人叫下家/], not: [] },
   anyone: { must: [/胡和碰，谁都可以拿牌/], not: [/(胡|碰)[^。；，]{0,6}只有[^。；，]{0,6}下家/] },
@@ -121,6 +124,10 @@ const STEP_PHRASES = {
   'goal#1': [/起胡线（胡牌至少要有的胡息数）/],
   'goal#2': [/碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 4 课讲）/],
   'goal#6': [/胡是胡牌，过是不要这张牌，碰和吃第 4 课讲/],
+  'goal#7': [/还要多一对一样的牌当将，第 4 课讲/],
+  'melds#6': [/偎之后，还要打一张牌/],
+  'melds#7': [/碰着的，自己翻出第四张是跑，不是提/, /第一个提或跑之后，还要打一张牌，第二个起不用/],
+  'melds#8': [/跑之后也要打一张牌（第二个提或跑起不用）/],
   'round#1': [/下一个轮到的人叫下家/, /谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄/],
   'round#2': [/牌墩（还没翻的牌叠成的一摞）/],
   'round#3': [/胡和碰，谁都可以拿牌/, /翻出的牌，翻牌人自己和他的下家能吃/, /别人打出的牌，只有下家能吃/, /叫放炮/, /弃牌（没人要的牌，放在各自面前）/, /吃或碰之后，那个人打一张牌/],
@@ -396,6 +403,31 @@ const CHECKS = {
       }
       const d = await SC.pao(c, 'peng', 'discard', 2), t = d.t;
       eq('paopeng ' + c + ' discarded by another seat: still a 碰, no question, the card lands in the discarder\'s discards', [d.r.asked, d.r.g.players[0].melds.map((x) => [x.kind, x.cards.length]), d.r.g.players[2].discards], [[], [['peng', 3]], [t]]);
+    }
+  },
+  async afterforced() {   // 偎、提、跑之后：偎总要打一张；第一个提或跑要打一张；第二个提或跑起不用打（牌数不多出来）。每个情形手牌加亮牌正好 14 张，翻出或打出的牌是第 15 张
+    const c = tl('七')[0], cases = [
+      // [名字, 座位 0 的牌, 谁翻出或打出, 来源, 做完之后一共几个提或跑（写死）, 引擎接着做什么（写死）]
+      ['偎（自己翻出，手里一对）', { hand: '七七' + junk(12, c) }, 0, 'flip', 0, 'discard'],
+      ['偎（已经有一个提）', { hand: '七七' + junk(8, c), melds: [mk('ti', '九')] }, 0, 'flip', 1, 'discard'],
+      ['第一个提（手里三张）', { hand: '七七七' + junk(11, c) }, 0, 'flip', 1, 'discard'],
+      ['第一个提（桌上偎着的）', { hand: junk(11, c), melds: [mk('wei', '七')] }, 0, 'flip', 1, 'discard'],
+      ['第一个跑（手里三张，别人翻出）', { hand: '七七七' + junk(11, c) }, 2, 'flip', 1, 'discard'],
+      ['第一个跑（桌上偎着的，别人打出）', { hand: junk(11, c), melds: [mk('wei', '七')] }, 2, 'discard', 1, 'discard'],
+      ['第一个跑（桌上碰着的，别人翻出）', { hand: junk(11, c), melds: [mk('peng', '七')] }, 2, 'flip', 1, 'discard'],
+      ['第二个提（手里三张，已经有一个跑）', { hand: '七七七' + junk(7, c), melds: [mk('pao', '九')] }, 0, 'flip', 2, 'draw'],
+      ['第二个提（桌上偎着的，已经有一个提）', { hand: junk(7, c), melds: [mk('wei', '七'), mk('ti', '九')] }, 0, 'flip', 2, 'draw'],
+      ['第二个跑（手里三张，已经有一个提）', { hand: '七七七' + junk(7, c), melds: [mk('ti', '九')] }, 2, 'flip', 2, 'draw'],
+      ['第二个跑（桌上偎着的，已经有一个跑，别人打出）', { hand: junk(7, c), melds: [mk('wei', '七'), mk('pao', '九')] }, 2, 'discard', 2, 'draw'],
+      ['第三个跑（已经有两个，手里本来该有 15 张）', { hand: '七七七' + junk(4, c), melds: [mk('ti', '九'), mk('pao', '十')] }, 2, 'flip', 3, 'draw']
+    ];
+    for (const [name, seat, P, src, quads, want] of cases) {
+      const r = rig({ 0: seat }, {}), pl = r.g.players[0], w = 'afterforced ' + name, isQ = (m) => m.kind === 'ti' || m.kind === 'pao', q0 = pl.melds.filter(isQ).length, start = 14 + Math.max(0, q0 - 1);
+      eq(w + ': the hand starts with the cards it should hold (14, and one more for each 提或跑 after the first)', E.total(pl), start);
+      const res = await r.g.react(P, c, src);
+      eq(w + ': nobody was asked', r.asked, []);
+      eq(w + ': the card makes one more; the cards it should hold are 14 + (提或跑的个数 − 1, at least 0)', [E.total(pl), E.target(pl, 14), pl.melds.filter(isQ).length], [start + 1, 14 + Math.max(0, quads - 1), quads]);
+      eq(w + ': what happens next (seat 0 discards, or the next seat flips)', [res.type, res.p], want === 'discard' ? ['discard', 0] : ['draw', 1]);
     }
   },
   async meldhu() {        // 亮出来的牌的胡息（预期值写死）：碰 1/3，偎 3/6，跑 6/9，提 9/12；吃按成的门子：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0
