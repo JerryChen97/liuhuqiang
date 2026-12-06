@@ -22,7 +22,8 @@ const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  
 //    KNOWN LIMIT: two 5-card stacks side by side (0.01 to 0.04% of deals) cannot keep DEEP_MIN with the stacks 40 apart and lifted no higher than the discards
 //    above allow: the two stacks hide each other's lower cards and the bottom bar the rest. Such a hand is held to DEEP_ADJ5 and printed as adj5, not skipped.
 //    The area is counted with elementFromPoint on a grid that starts at whole pixels (so it does not depend on where the engine puts a card's box to a
-//    fraction of a pixel): 4 px apart, and 2 px apart for the cards that come out under DEEP_REFINE, where a noisy count could cross DEEP_MIN.
+//    fraction of a pixel): 4 px apart, and for the cards that come out under DEEP_REFINE the smaller of two 2 px grids, started one pixel apart (one grid
+//    alone moves by up to 50 px² with where it starts).
 //  - the cards of a stack stay at least DEEP_STEP apart along the stack, so no card's head character (it reaches 40.5 px down) is covered by the next one;
 //    a card that is lifted by being selected is left out. The desktop keeps 42 and stackGeo answers [42, 0] there.
 //  - the STRESS table with a hand that has a 5-card stack in the middle, at the far right and at the far left of the fan, and a 4-card stack beside it:
@@ -45,11 +46,11 @@ function dealHands(seed, sizes, count, withFive) {
 }
 // per hand: smallest hittable area of an enabled card, cards with nothing to hit, the stack sizes left to right, and how far apart the cards of a stack are
 // drawn (the smallest and the largest distance between two neighbours of one stack, in stage px along the stack; a card lifted by being selected is left out).
-// The grid starts at whole pixels (x, y = 2, 6, 10 ... then 1, 3, 5 ... for the fine pass), whatever fraction of a pixel the engine gives a card's box.
+// The grid starts at whole pixels (x, y = 2, 6, 10 ... then both 0, 2, 4 ... and 1, 3, 5 ... for the fine pass), whatever fraction of a pixel the engine gives a card's box.
 const TAPS = (hands) => `(()=>{const out=[];const hit=(e,x,y)=>{if(y>innerHeight-1||x<0||x>innerWidth-1||y<0)return 0;const h=document.elementFromPoint(x,y);return h&&(h===e||e.contains(h))?1:0};
 const area=(e,s,o)=>{const r=e.getBoundingClientRect();let n=0;for(let x=Math.ceil(r.left/s)*s+o;x<r.right;x+=s)for(let y=Math.ceil(r.top/s)*s+o;y<r.bottom;y+=s)n+=hit(e,x,y);return n*s*s};
 for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();
-let min=1e9,hidden=0;for(const e of document.querySelectorAll('.fan button:not([disabled])')){let a=area(e,4,2);if(a<${DEEP_REFINE})a=area(e,2,1);if(!a)hidden++;min=Math.min(min,a)}
+let min=1e9,hidden=0;for(const e of document.querySelectorAll('.fan button:not([disabled])')){let a=area(e,4,2);if(a<${DEEP_REFINE})a=Math.min(area(e,2,0),area(e,2,1));if(!a)hidden++;min=Math.min(min,a)}
 const by={};for(const e of document.querySelectorAll('.fan button')){(by[e.dataset.g]=by[e.dataset.g]||[]).push(e)}let smin=1e9,smax=0;
 for(const g of Object.values(by)){g.sort((p,q)=>p.dataset.k-q.dataset.k);for(let i=1;i<g.length;i++){if(g[i].classList.contains('hl')||g[i-1].classList.contains('hl'))continue;const a=g[i-1].getBoundingClientRect(),b=g[i].getBoundingClientRect();const d=Math.hypot((a.left+a.right-b.left-b.right)/2,(a.top+a.bottom-b.top-b.bottom)/2)/U.k;smin=Math.min(smin,d);smax=Math.max(smax,d)}}
 out.push({min,hidden,smin,smax,stacks:stacksOf(me.hand).map((g)=>g.length).join('')})}return out})()`;
