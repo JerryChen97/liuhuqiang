@@ -114,6 +114,12 @@ const PHRASES = {
   dealer2ti: { must: [/庄家不补牌也不打牌，直接轮到下家翻牌/], not: [/庄家[^。；，]{0,6}(补一张|补牌再打)/] },
   fan2ti: { must: [/闲家补一张牌/], not: [/闲家[^。；]{0,6}不补/] },
   firstdealer: { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(固定|一定是|总是)/] },
+  chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再吃/] },
+  chou2: { must: [/你按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰/, /大字 叁 还能吃/], not: [/放过的牌[^。；]{0,10}(?<!不)(可以|能)再(吃|碰)/] },
+  bipai: { must: [/手里如果还有同样的牌，也要一起吃进去，这叫比牌；凑不成句子，就不能吃/], not: [/比牌[^。；]{0,8}(可以不|不用|不必)/] },
+  guohu: { must: [/放过一次胡之后，这一局里胡息没有比放过的那次高，就不会再问你胡不胡/, /要比放过的那次高，才会再问你/], not: [/放过[^。；]{0,12}(随时|还能再胡)/] },
+  sishou: { must: [/这叫死手：这一局不能胡、不能吃碰，但照常翻牌/, /桌上的偎、提、跑照样自动进行/], not: [/死手[^。；]{0,10}(?<!不)(能胡|可以胡|能吃|能碰)/] },
+  mingpaoptr: { must: [/有的玩法还有“打明跑”，第二层讲/], not: [/打明跑[^。；]{0,8}(是|就是)/] },
   doors: { must: [/手里凑成的门子/, /桌上亮出来的牌/], not: [/(吃|碰|偎|提|跑)[^。；，]{0,4}(是|叫)门子/] },
   xiajia: { must: [/下一个轮到的人叫下家/], not: [] },
   anyone: { must: [/胡和碰，谁都可以拿牌/], not: [/(胡|碰)[^。；，]{0,6}只有[^。；，]{0,6}下家/] },
@@ -208,14 +214,14 @@ function stackedRandom(order) {
   let i = 79; return () => rs[i--];
 }
 // 按摆好的牌发一局，记下前 n 个事件（“种类 + 座位 + :亮牌种类”）；hands 每人 deal 张，c0 是庄家多的一张
-async function openingEvents(hands, c0, dealer, opts, n) {
+async function openingEvents(hands, c0, dealer, opts, n, flips) {
   const ev = [], STOP = new Error('stop');
   const g = new E.Game({ askHu: async () => false, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0],
     event: async (type, d) => { ev.push(type + (d && d.p != null ? d.p : '') + (d && d.kind ? ':' + d.kind : '')); if (ev.length >= n) throw STOP; } }, Object.assign({ mode: 'qidong' }, opts || {}));
   g.dealer = dealer;
   const hs = hands.map((h) => tl(h)), order = []; hs.forEach((h) => { if (h.length !== g.deal) throw new Error('a dealt hand has ' + h.length + ' cards'); });
   for (let k = 0; k < g.deal; k++) for (let i = 0; i < g.n; i++) order.push(hs[i][k]);
-  order.push(tl(c0)[0]);
+  order.push(tl(c0)[0]); tl(flips || '').forEach((t) => order.push(t));          // flips：庄家多的那张之后，牌墩依次翻出的牌
   const saved = Math.random; Math.random = stackedRandom(order); let run;
   try { run = g.playRound(); } finally { Math.random = saved; }          // 洗牌在 playRound 的第一个 await 之前就做完了
   try { await run; } catch (e) { if (e !== STOP) throw e; }
@@ -530,6 +536,76 @@ const CHECKS = {
       eq('firstdealer ' + mode + ': every seat has been the dealer of a first round, and nobody else', [...seen].sort(), [...Array(n).keys()]);
     }
   },
+  async chou() {          // 臭牌：自己打出或翻出的牌（没人要，或被别人拿走），这一局里不能再吃同样的牌；按“过”放过的牌，同样的牌不能再吃（放过不碰的，不能再碰）；大字和小字是两种牌
+    const t3 = tl('三')[0], t5 = tl('五')[0], t3b = tl('叁')[0];
+    const seat = (h) => ({ 0: { hand: h + junk(14 - tl(h).length, t3) } });          // 座位 0 手里 14 张，其余的和 三 凑不成门子
+    const later = async (r, P, c, src) => { r.asked.length = 0; await r.g.react(P, c, src); return r.asked.map((a) => a.q + a.p); };          // 之后又翻出（或打出）一张：引擎问了谁什么
+    eq('chou control: with no history, 上家 flips 三 and seat 0 (holding 四五) is asked about 吃', await later(rig(seat('四五')), 3, t3, 'flip'), ['chi0']);
+    { const r = rig(seat('四五')); await r.g.react(0, t3, 'discard');
+      eq('chou own discard that nobody wants: it lands in seat 0\'s discards', r.g.players[0].discards, [t3]);
+      eq('chou own discard: a 三 flipped later by 上家: seat 0 is not asked', await later(r, 3, t3, 'flip'), []);
+      eq('chou own discard: a 三 discarded later by 上家: seat 0 is not asked', await later(r, 3, t3, 'discard'), []); }
+    { const r = rig(seat('')); await r.g.react(0, t3, 'flip'); r.g.players[0].hand = hand0('四五' + junk(12, t3));
+      eq('chou own flip that nobody wants: 上家 flips 三 later, seat 0 now holding 四五 is not asked', await later(r, 3, t3, 'flip'), []); }
+    { const r = rig({ 0: seat('四五')[0], 1: { hand: '四五' + junk(12, t3) } }, { chi: (p, pl) => pl[0] }); await r.g.react(0, t3, 'discard');
+      eq('chou own discard taken by seat 1 (吃): seat 1 has the 吃', r.g.players[1].melds.map((m) => m.kind), ['chi']);
+      eq('chou own discard taken by someone else: a 三 flipped later by 上家: seat 0 is not asked', await later(r, 3, t3, 'flip'), []); }
+    { const r = rig(seat('四五'));
+      eq('chou passed 吃: the first 三 asks seat 0, who says no', await later(r, 3, t3, 'flip'), ['chi0']);
+      eq('chou passed 吃: the next 三 flipped: not asked', await later(r, 3, t3, 'flip'), []);
+      eq('chou passed 吃: a 三 discarded by 上家: not asked', await later(r, 3, t3, 'discard'), []);
+      r.g.players[0].hand = hand0('肆伍' + junk(12, t3b));
+      eq('chou passed 三: the big 叁 is another card, seat 0 (holding 肆伍) is asked about 吃', await later(r, 3, t3b, 'flip'), ['chi0']); }
+    { const r = rig({ 0: { hand: '五五' + junk(12, t5) } });
+      eq('chou passed 碰: the first 五 asks seat 0 about 碰, who says no', await later(r, 3, t5, 'flip'), ['peng0']);
+      eq('chou passed 碰: the next 五 flipped: not asked', await later(r, 3, t5, 'flip'), []);
+      eq('chou passed 碰: a 五 discarded by the seat across: not asked', await later(r, 2, t5, 'discard'), []); }
+  },
+  async bipai() {         // 比牌：吃牌时手里如果还有同样的牌，也要一起吃进去（每张同样的牌各凑一个门子）；凑不成，引擎不问，不能吃
+    const t3 = tl('三')[0], names = (plans) => plans && plans.map((pl) => pl.map((g) => g.map(nm).join('')).sort().join('+')).sort();
+    for (const [name, hand, want, groups] of [
+      // [说明, 座位 0 的牌（14 张）, 引擎问了谁（写死）, 每一种吃法的门子（写死）]
+      ['手里没有同样的牌：一个门子', '四五' + junk(12, t3), ['chi0'], ['三四五']],
+      ['手里还有一张 三 和 一二：两个门子一起吃', '四五一二三' + junk(9, t3), ['chi0'], ['一二三+三四五']],
+      ['手里还有一张 三，凑不成句子：不能吃', '四五三' + junk(11, t3), [], null],
+      ['手里还有一张 三 和 二，二三四要用的 四 已经用在 三四五 里：不能吃', '四五三二' + junk(10, t3), [], null]
+    ]) {
+      let plans = null; const r = rig({ 0: { hand } }, { chi: (p, pl) => { plans = pl; return pl[0]; } }), res = await r.g.react(3, t3, 'flip');
+      eq('bipai ' + name + ': who is asked', r.asked.map((a) => a.q + a.p), want);
+      eq('bipai ' + name + ': the ways to 吃', names(plans), groups);
+      if (groups) eq('bipai ' + name + ': after 吃 the table has one 吃 per group, and seat 0 discards next', [r.g.players[0].melds.map((m) => m.kind), res.type], [groups[0].split('+').map(() => 'chi'), 'discard']);
+      else eq('bipai ' + name + ': nothing was eaten, the card lands in 上家\'s discards', [r.g.players[0].melds.length, r.g.players[3].discards], [0, [t3]]);
+    }
+  },
+  async guohu() {         // 过胡：放过一次胡之后，胡息没有比放过的那次高就不再问；更高才再问。座位 0 的牌 H 听两张：十 6 胡息，拾 9 胡息
+    const H = '三三七七九壹贰叁叁柒玖玖拾拾', a = tl('十')[0], b = tl('拾')[0];
+    eq('guohu: the hand\'s two winning cards, worked out by the engine and by the independent checker', [E.checkHu(pl0(H), a, 'flip').hu, specHu(pl0(H), a, 'flip', true), E.checkHu(pl0(H), b, 'flip').hu, specHu(pl0(H), b, 'flip', true)], [6, 6, 9, 9]);
+    const run = async (...moves) => { const r = rig({ 0: { hand: H } }, { hu: () => false }), out = []; for (const [P, c, src] of moves) { r.asked.length = 0; await r.g.react(P, c, src); out.push(r.asked.filter((x) => x.q === 'hu').map((x) => x.q + x.p + ':' + x.hu)); } return out; };
+    eq('guohu: the same 胡息 again, flipped or discarded: only the first is asked', await run([3, a, 'flip'], [3, a, 'flip'], [3, a, 'discard']), [['hu0:6'], [], []]);
+    eq('guohu: a lower 胡息 than the one passed (拾 9, then 十 6): not asked', await run([3, b, 'flip'], [3, a, 'flip']), [['hu0:9'], []]);
+    eq('guohu: a higher 胡息 than the one passed (十 6, then 拾 9): asked again', await run([3, a, 'flip'], [3, b, 'flip']), [['hu0:6'], ['hu0:9']]);
+    { const r = rig({ 0: { hand: H } }, { hu: (p) => r.asked.filter((x) => x.q === 'hu').length > 1 }); await r.g.react(3, a, 'flip'); const res = await r.g.react(3, b, 'flip');
+      eq('guohu: saying 胡 the second time wins, with 9 胡息', [res.win && res.win.winner, res.win && res.win.h.hu], [0, 9]); }
+  },
+  async sishou() {        // 死手（RL-13）：轮到打牌却无牌可打的一家，本局不能胡、不能吃碰，照常翻牌，仍会被强制跑、提
+    // 真发一局：座位 1 手里 七七 加四个坎，自己翻出 七，偎完手里只剩坎，没有牌可打：引擎标出死手，座位 2 照常翻牌；之后第四张 七 翻出来，座位 1 桌上的偎自动成跑
+    const hands = ['五五六六八八九九十十壹壹贰贰', '七七一一一二二二三三三四四四', '壹叁肆伍陆柒捌玖拾六八九十六', '肆伍陆柒捌玖拾壹叁肆伍陆柒捌'];
+    const r6 = await openingEvents(hands, '叁', 0, {}, 6, '七拾七'), r10 = await openingEvents(hands, '叁', 0, {}, 10, '七拾七');
+    eq('sishou: the events: 庄家 discards, seat 1 flips 七 and 偎 it, seat 1 is dead (nothing to discard)', r6.ev, ['deal', 'discard0', 'drop0', 'flip1', 'meld1:wei', 'dead1']);
+    eq('sishou: seat 1 is dead, has 12 cards in hand and none can be discarded', [r6.g.players.map((p) => p.dead), E.discardable(r6.g.players[1]), r6.g.players[1].hand.reduce((x, y) => x + y, 0)], [[false, true, false, false], [], 12]);
+    eq('sishou: the round goes on: seat 2 flips, and when the 4th 七 comes up the dead seat\'s 偎 becomes a 跑 by itself', r10.ev, ['deal', 'discard0', 'drop0', 'flip1', 'meld1:wei', 'dead1', 'flip2', 'drop2', 'flip3', 'meld1:pao']);
+    const t3 = tl('三')[0], t5 = tl('五')[0];
+    for (const [name, hand, c, alive] of [['胡', TU.WINS.A.hand, tl(TU.WINS.A.c)[0], ['hu0', 'chi0']], ['吃', '四五' + junk(12, t3), t3, ['chi0']], ['碰', '五五' + junk(12, t5), t5, ['peng0']]]) {
+      const a = rig({ 0: { hand } }, {}), d = rig({ 0: { hand } }, {}); d.g.players[0].dead = true;
+      await a.g.react(3, c, 'flip'); await d.g.react(3, c, 'flip');
+      eq('sishou ' + name + ' (not dead): asked', a.asked.map((x) => x.q + x.p), alive);
+      eq('sishou ' + name + ' (dead): not asked at all', d.asked.map((x) => x.q + x.p), []);
+    }
+    { const r = rig({ 0: { hand: '', melds: [mk('wei', '五')] } }); r.g.players[0].dead = true; await r.g.react(3, t5, 'flip');
+      eq('sishou: a dead seat\'s 偎 still becomes a 跑 when the 4th card comes, nobody asked', [r.asked, r.g.players[0].melds.map((m) => m.kind)], [[], ['pao']]); }
+    { const r = rig({ 0: { hand: '一二三壹贰叁七八九十十', melds: [mk('wei', '五')] } }, { hu: () => false }); await r.g.react(3, t5, 'flip');
+      eq('sishou control: a seat that is not dead, holding a winning hand, is asked about 胡 first, then the 跑 happens by itself', [r.asked.map((x) => x.q + x.p), r.g.players[0].melds.map((m) => m.kind)], [['hu0'], ['pao']]); }
+  },
   async meldhu() {        // 亮出来的牌的胡息（预期值写死）：碰 1/3，偎 3/6，跑 6/9，提 9/12；吃按成的门子：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0
     eq('meldhu: HU table', E.HU, HU_WANT);
     const got = {};
@@ -774,7 +850,7 @@ Object.assign(CHECKS, {
   const printTable = process.argv.includes('--table');
   // 1. 课程数据格式 --------------------------------------------------------------------------------
   const L = TU.LESSONS, TYPES = ['say', 'look', 'tap', 'press', 'recap'], used = {}, stepText = {};
-  eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round', 'melds', 'priority']);
+  eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round', 'melds', 'priority', 'pitfalls']);
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
@@ -958,6 +1034,39 @@ Object.assign(CHECKS, {
       eq(where + ' press: 胡 declined: the card goes to 下家 (碰), which is what the hint for the 对家-less case says', (await who({ hu: () => false, peng: () => true, chi: (p, pl) => pl[0] })).key, 's1');
       eq(where + ' press: 胡 and 碰 declined: you get it (吃)', (await who({ hu: () => false, peng: () => false, chi: (p, pl) => pl[0] })).key, 's0');
       eq(where + ' press: all three really want the card (the questions, in order, when everybody declines)', (await who({ hu: () => false, peng: () => false, chi: () => null })).q, ['hu2', 'peng1', 'chi0']); }
+  }
+  // 第 6 课的练习步：答案由引擎推。测试自己写一份答案表（和课程数据里的 answer 分开）
+  { const l = L.find((x) => x.id === 'pitfalls'), SPEC = { 2: 'no', 3: 'ask', 4: 'b', 5: 'no', 6: 'pao' };
+    const stepAt = (n) => l.steps[n - 1], fanOf = (st) => st.scene.find((x) => x.fan).fan, cOf = (st) => tl(st.scene.find((x) => x.center).center)[0], keysOf = (st) => st.scene.find((x) => x.pick).pick.map((o) => o[0]);
+    const asks = (r, q) => r.asked.some((a) => a.p === 0 && a.q === q);
+    for (const n of [2, 3, 4, 5, 6]) { const st = stepAt(n); eq('pitfalls#' + n + ' press: the lesson\'s answer is the one this test expects', st.answer, SPEC[n]); }
+    { const st = stepAt(2), f = fanOf(st), t = cOf(st), where = 'pitfalls#2';          // 臭牌：自己打出过的 三，没人要；之后上家又翻出 三
+      eq(where + ' press: the hand has 14 cards, 四五 among them, and the card is 三', [tl(f).length, f.split('|').indexOf('四五') >= 0, nm(t)], [14, true, '三']);
+      const r = rig({ 0: { hand: f } }); await r.g.react(0, t, 'discard'); r.asked.length = 0; await r.g.react(3, t, 'flip');
+      const c = rig({ 0: { hand: f } }); await c.g.react(3, t, 'flip');
+      eq(where + ' press: after seat 0 dropped a 三 itself, 上家\'s 三 is not asked about; without that it would be', [asks(r, 'chi') ? 'ask' : 'no', asks(c, 'chi') ? 'ask' : 'no'], [SPEC[2], 'ask']); }
+    { const st = stepAt(3), f = fanOf(st), t = cOf(st), where = 'pitfalls#3';          // 放过 三 之后翻出 叁
+      eq(where + ' press: the hand has 14 cards, 肆伍 among them, the card is the big 叁 and the text passes the small 三', [tl(f).length, f.split('|').indexOf('肆伍') >= 0, nm(t), /你放过了小字 三/.test(st.text.join(''))], [14, true, '叁', true]);
+      const r = rig({ 0: { hand: '四五' + junk(12, tl('三')[0]) } }); await r.g.react(3, tl('三')[0], 'flip');          // 座位 0 先对小字 三 按“过”
+      eq(where + ' press: the small 三 asked seat 0 first (that is the 过)', r.asked.map((a) => a.q + a.p), ['chi0']);
+      r.g.players[0].hand = hand0(f); r.asked.length = 0; await r.g.react(3, t, 'flip');
+      const c = rig({ 0: { hand: f } }); await c.g.react(3, tl('三')[0], 'flip'); c.asked.length = 0; await c.g.react(3, tl('三')[0], 'flip');
+      eq(where + ' press: the big 叁 is asked about; the small 三 again would not be', [asks(r, 'chi') ? 'ask' : 'no', asks(c, 'chi') ? 'ask' : 'no'], [SPEC[3], 'no']); }
+    { const st = stepAt(4), f = fanOf(st), t = cOf(st), where = 'pitfalls#4', keys = keysOf(st);          // 比牌
+      eq(where + ' press: the hand has 14 cards: 四五, 一二 and one 三 among them, the card is 三', [tl(f).length, ['四五', '一二', '三'].every((x) => f.split('|').indexOf(x) >= 0), nm(t)], [14, true, '三']);
+      eq(where + ' press: the options are only 三四五, 三四五 and 一二三, nothing', keys, ['a', 'b', 'c']);
+      let plans = null; const r = rig({ 0: { hand: f } }, { chi: (p, pl) => { plans = pl; return null; } }); await r.g.react(3, t, 'flip');
+      const got = !asks(r, 'chi') ? 'c' : plans[0].length === 1 ? 'a' : 'b';
+      eq(where + ' press: seat 0 is asked, and the only way to 吃 is two groups, 一二三 and 三四五', [got, plans && plans.map((pl) => pl.map((g) => g.map(nm).join('')).sort().join('+'))], [SPEC[4], ['一二三+三四五']]); }
+    { const st = stepAt(5), f = fanOf(st), t = cOf(st), where = 'pitfalls#5';          // 过胡：同样的 三 又翻出
+      eq(where + ' press: the hand is the 14-card winning hand of lesson 3 and the card wins on it, worth 6', [f, TU.WINS.A.hand === f, nm(t) === TU.WINS.A.c, specHu(pl0(f), t, 'flip', true)], [f, true, true, 6]);
+      const r = rig({ 0: { hand: f } }, { hu: () => false }); await r.g.react(3, t, 'flip'); const first = asks(r, 'hu'); r.asked.length = 0; await r.g.react(3, t, 'flip');
+      eq(where + ' press: the first 三 asked about 胡 (that is the 过), the second one is not asked about', [first, asks(r, 'hu') ? 'ask' : 'no'], [true, SPEC[5]]); }
+    { const st = stepAt(6), tb = st.scene.find((x) => x.table).table, t = cOf(st), where = 'pitfalls#6';          // 死手
+      eq(where + ' press: the table shows one 偎 of 五, and the card is the 4th 五', [tb.map((m) => m.kind + m.cards), nm(t)], [['wei五五五'], '五']);
+      const r = rig({ 0: { hand: '', melds: [mk('wei', '五')] } }); r.g.players[0].dead = true; await r.g.react(3, t, 'flip');
+      const got = r.asked.some((a) => a.p === 0 && a.q === 'hu') ? 'hu' : r.g.players[0].melds.some((m) => m.kind === 'pao') ? 'pao' : 'no';
+      eq(where + ' press: a dead seat is not asked about 胡, and the 偎 becomes a 跑', [got, r.asked.length], [SPEC[6], 0]); }
   }
   // 4. 检查本身是活的：改掉预期的一个数，检查就该报错 ---------------------------------------------------
   { const save = E.MODES.qidong.minHu; E.MODES.qidong.minHu = 7; const before = bad; quiet = true; try { CHECKS.minhu(); } catch (e) { /* */ } quiet = false; const caught = bad > before; bad = before; E.MODES.qidong.minHu = save;
