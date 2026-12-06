@@ -35,6 +35,63 @@ const fs=(sel)=>{const e=document.querySelector(sel);return e?parseFloat(getComp
 const STRESS = `(()=>{U.result=null;U.chooser=false;const N=G.n,M=N===3?7:5;G.cur={p:N-1,c:12,src:'flip'};for(let i=0;i<N;i++){const pl=G.players[i];pl.discards=[];for(let k=0;k<20;k++)pl.discards.push((k*7+i)%20);pl.melds=[];for(let m=0;m<M;m++)pl.melds.push({kind:m?'chi':'pao',t:m,cards:m?[m,m+1,m+2]:[0,0,0,0],hu:m?0:6});}const me=G.players[0];me.hand=Array(20).fill(0);[1,1,2,3,5,5,6,8,11,12,14,15,17,18].concat(N===3?[0,4,7,9,10,13,16]:[]).forEach(t=>me.hand[t]++);U.msg='阿祁从牌墩翻出 <b>叁</b>';U.pending={type:'discard',opts:[1],resolve(){}};render();})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
+// The player's own 庄 is the same gold chip as on the computers' name tags, first in the score row at the lower left
+// (desktop and phone); the old grey "· 庄" is gone. The chip is only there when the player is dealer, is not covered,
+// does not wrap the row and does not sit on a neighbouring text.
+async function dealer(browser, mode, w, h, isPhone) {
+  const tag = browser.browserType().name() + ' dealer ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const look = (d, score, dead, ming) => pg.evaluate(({ mode, isPhone, d, score, dead, ming }) => {
+    setSeats(MODES[mode].n); U.started = true; G = new Game(io, { mode, xingBonus: 1 }); U.pending = null; U.result = null;
+    G.dealer = d; const me = G.players[0]; me.score = score; me.dead = dead; me.mingpao = ming; render();
+    const st = document.getElementById('stage'), chips = [...st.querySelectorAll('.zh')], own = chips.filter((c) => !c.closest('.pill')), c = own[0] || chips[0];
+    const cs = (e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.color, s.fontSize, s.fontWeight, s.borderRadius, s.padding].join(' | '); };
+    const out = { chips: chips.length, own: own.length, pills: st.querySelectorAll('.pill .zh').length, oldGrey: st.textContent.indexOf('· 庄') >= 0, style: c ? cs(c) : '', text: c ? c.textContent : '' };
+    if (!own.length) return out;
+    // the score row: the line (phone) or the right-hand text (desktop) that carries the score and now starts with the chip
+    const row = c.parentElement, block = c.closest('[style*="position:absolute"]'), R = c.getBoundingClientRect(), S = st.getBoundingClientRect();
+    out.first = [...row.childNodes].find((n) => n.nodeType === 1 || n.textContent.trim()) === c;
+    out.hasScore = /分/.test(row.textContent) && block.contains(row);
+    out.inside = R.left >= Math.max(0, S.left) - 1 && R.right <= Math.min(innerWidth, S.right) + 1 && R.top >= Math.max(0, S.top) - 1 && R.bottom <= Math.min(innerHeight, S.bottom) + 1;
+    out.hidden = [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]].filter(([a, b]) => { const e = document.elementFromPoint(R.left + R.width * a, R.top + R.height * b); return !(e && (e === c || c.contains(e))); }).length;
+    // a hidden one-line copy of the row (with other text, if given), to measure it without the layout around it
+    const probe = (txt) => { const e = row.cloneNode(!txt); if (txt) e.textContent = txt; e.style.cssText += ';position:absolute;visibility:hidden;white-space:nowrap'; row.parentNode.appendChild(e); const r = e.getBoundingClientRect(); e.remove(); return r; };
+    out.lines = Math.round(row.getBoundingClientRect().height / probe('分').height * 10) / 10;
+    let overlap = 0; const tw = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let n; (n = tw.nextNode());) {
+      if (c.contains(n) || !n.textContent.trim()) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const q of rg.getClientRects()) overlap = Math.max(overlap, Math.max(0, Math.min(q.right, R.right) - Math.max(q.left, R.left)) * Math.max(0, Math.min(q.bottom, R.bottom) - Math.max(q.top, R.top)));
+    }
+    out.overlap = Math.round(overlap);
+    // width of the row on one line, against what the old grey text needed for the same state
+    const sc = (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
+    const v = (x) => Math.round(x / U.k * 10) / 10; // virtual px (the stage is scaled to the screen)
+    out.width = v(probe().width); out.oldWidth = v(probe(old).width); out.room = v(block.getBoundingClientRect().width);
+    return out;
+  }, { mode, isPhone, d, score, dead, ming });
+  const opp = await look(1, 12, false, false);
+  if (opp.own || opp.chips !== 1 || opp.pills !== 1) fail(tag, 'computer is dealer: want one chip, on its name tag only; got ' + opp.chips + ' chip(s), ' + opp.own + ' of them in the player\'s own row');
+  if (opp.oldGrey) fail(tag, 'the grey "· 庄" text is still there');
+  for (const [name, args] of [['dealer, +12', [0, 12, false, false]], ['dealer, -999, 死手, 明跑', [0, -999, true, true]]]) {
+    const x = await look(...args);
+    if (x.oldGrey) fail(tag, name + ': the grey "· 庄" text is still there');
+    if (x.chips !== 1 || x.own !== 1 || x.pills) { fail(tag, name + ': want exactly one 庄 chip, in the player\'s own score row; got ' + x.chips + ' chip(s), ' + x.own + ' in the own row, ' + x.pills + ' on name tags'); continue; }
+    if (x.text !== '庄') fail(tag, name + ': chip text is "' + x.text + '"');
+    if (x.style !== opp.style) fail(tag, name + ': chip looks different from the computers\' (' + x.style + ' vs ' + opp.style + ')');
+    if (!x.first || !x.hasScore) fail(tag, name + ': the chip is not the first item of the score row (first ' + x.first + ', row has the score ' + x.hasScore + ')');
+    if (!x.inside) fail(tag, name + ': the chip is outside the stage or the screen');
+    if (x.hidden) fail(tag, name + ': the chip is covered by another element (' + x.hidden + ' of 5 points)');
+    if (x.overlap > 1) fail(tag, name + ': the chip overlaps a neighbouring text by ' + x.overlap + ' px²');
+    if (x.width > x.oldWidth + 6) fail(tag, name + ': the score row is ' + x.width + ' px wide, more than 6 px wider than the old grey text needed (' + x.oldWidth + ' px)');
+    if (name.indexOf('+12') > 0 && x.lines > 1.4) fail(tag, name + ': the score row wraps (' + x.lines + ' lines)');
+    if (name.indexOf('+12') < 0) console.log(tag, name, 'row ' + x.width + ' of ' + x.room + ' px, ' + x.lines + ' line(s)');
+  }
+  await ctx.close();
+}
+
 async function phone(browser, name, w, h, mode) {
   const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' ' + w + 'x' + h + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 });
@@ -189,6 +246,10 @@ async function melds(browser, w, h, isPhone) {
   fs.mkdirSync(OUT, { recursive: true });
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
+    for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
+    await dealer(browser, 'qidong', 1280, 800, false);
+    for (const [w, h] of PHONES_3P) await dealer(browser, 'lengjiang', w, h, true);
+    await dealer(browser, 'lengjiang', 1280, 800, false);
     for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
     await desktop(browser, name, 'qidong');
     await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false);
