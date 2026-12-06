@@ -47,22 +47,26 @@ function pill(i, style) {
   return '<div class="pill' + (on ? ' on' : '') + '" style="' + style + '"><div class="av">' + AVA[i] + '</div><div><b>' + NAMES[i] + '</b>' + dealerTag(i) +
     '<small>' + (ROLE[i] ? ROLE[i] + ' · ' : '') + (pl.dead ? '死手 · ' : '') + (pl.mingpao ? '明跑 · ' : '') + handSize(pl) + ' 张 · ' + (pl.score > 0 ? '+' : '') + pl.score + ' 分</small></div></div>';
 }
-function stacksOf(hand) {
-  const gs = arrange(hand).groups.map((g) => g.slice().sort((a, b) => a - b));
-  const multi = gs.filter((g) => g.length > 1).sort((a, b) => a[0] - b[0]);
-  const singles = gs.filter((g) => g.length === 1).map((g) => g[0]).sort((a, b) => a - b);
-  for (let i = 0; i < singles.length; i += 3) multi.push(singles.slice(i, i + 3));
-  return multi;
-}
+// How far apart the cards of one stack are drawn and how far the whole stack starts higher: [step, lift] in stage px, from the number of cards n (a stack has
+// at most 4: stacks.js) and a = how many degrees the stack stands off the middle of the fan. Every stack is drawn 42 apart, as on main: a card's head character
+// reaches 40.5 px below its top, so no card reaches into the character above it. On a phone the bottom bar would hide the foot of the last card of a 4-card
+// stack toward the ends of the fan, so such a stack starts higher, as high as it can go without touching the discards and melds above the fan: those end 13 px
+// above the card tops, and the fan bends away from them by 320 (1 - cos a) while the top corner of a tilted card rises 24 sin a. The numbers are set by the
+// deep stack gate in test/ui.js; the desktop table and the stacks of 1-3 cards have no lift.
+const stackGeo = (n, a) => {
+  if (!U.phone || n < 4) return [42, 0];
+  const t = a * Math.PI / 180;
+  return [42, (320 * (1 - Math.cos(t)) - 24 * Math.sin(t) + 12.5) / Math.cos(t)];
+};
 function fanHtml() {
   const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
   const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts();
   let h = '';
   st.forEach((g, gi) => {
-    const ang = ((gi - (n - 1) / 2) * step).toFixed(1);
+    const ang = ((gi - (n - 1) / 2) * step).toFixed(1), geo = stackGeo(g.length, Math.abs(ang));
     g.forEach((t, k) => {
       const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * 42 - (sel ? 28 : 0)) + 'px)' });
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
     });
   });
   return h;
