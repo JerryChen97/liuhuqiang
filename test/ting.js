@@ -4,7 +4,11 @@
 //  2. preview: the hint for "hand without the card I am about to discard" equals the hint after discarding it;
 //  3. left: the copies a seat has not seen are exactly the copies in the deck and in the other hands;
 //  4. on a sample of positions, every entry is rebuilt from the independent checker in hucheck.js (specHu) and
-//     from 过胡 values tracked here, not read from the engine.
+//     from 过胡 values tracked here, not read from the engine;
+//  5. flipForced (what the hint box asks to know whether a flip by another seat can be offered to me at all): hand-written
+//     cases with literal answers, and on every flip the answer given before the engine reacts must match what the engine then
+//     does with the card: forced means the flipper wins on it or 偎/提s it itself and nobody else is asked, not forced means
+//     the flipper does not 偎/提 it.
 // Usage: node test/ting.js [rounds=600] [passProbability=0.5] [specSample=0.05]. Runs every rule set the engine has,
 // with and without 放炮 where the engine has that switch. Exits 1 on any violation.
 const E = require('../engine.js');
@@ -14,6 +18,36 @@ const V = {}, stat = {};
 const viol = (k, d) => { V[k] = (V[k] || 0) + 1; if (V[k] <= 2) console.log('VIOL', k, JSON.stringify(d)); };
 const inc = (k, n) => { stat[k] = (stat[k] || 0) + (n == null ? 1 : n); };
 const SRCS = ['self', 'flip', 'discard'];
+
+// flipForced on hand-written positions; the expected answers are literals. Seat 1 is about to flip 八 (card 7; 捌 = 17 is its twin).
+const meld = (kind, t) => ({ kind, t, cards: Array(kind === 'ti' || kind === 'pao' ? 4 : 3).fill(t), hu: 0 });
+const FORCED_CASES = [ // what, seat 1's hand cards, seat 1's melds, expected
+  ['a pair in hand', [7, 7], [], true],
+  ['three in hand', [7, 7, 7], [], true],
+  ['a 偎 of it on the table', [], [meld('wei', 7)], true],
+  ['one in hand', [7], [], false],
+  ['nothing at all', [], [], false],
+  ['a 提 of it on the table (all four)', [], [meld('ti', 7)], false],
+  ['a 碰 of it on the table (the fourth card makes a 跑, not a forced 偎)', [], [meld('peng', 7)], false],
+  ['a 偎 of another card', [], [meld('wei', 3)], false],
+  ['a pair of another card', [3, 3], [], false],
+  ['a pair of its twin 捌', [17, 17], [], false]
+];
+function flipForcedExamples() {
+  const snap = (g) => JSON.stringify(g, (k, v) => (v instanceof Set ? [...v] : v));
+  const rnd = Math.random; let randoms = 0; Math.random = () => { randoms++; return rnd(); };
+  try {
+    const ask = (what, g, p) => { const before = snap(g), r0 = randoms, got = g.flipForced(p, 7); inc('flipForcedExamples'); if (randoms !== r0) viol('flipForcedRandom', { what }); if (snap(g) !== before) viol('flipForcedChangedState', { what }); return got; };
+    for (const [what, hand, melds, want] of FORCED_CASES) {
+      const g = new E.Game({}, {}), pl = g.players[1];
+      for (const t of hand) pl.hand[t]++;
+      pl.melds = melds;
+      const got = ask(what, g, 1); if (got !== want) viol('flipForcedExample', { what, want, got });
+    }
+    const g = new E.Game({}, {}); g.players[2].hand[7] = 2; // the answer is about the seat asked, not the others
+    const got = [0, 1, 2, 3].map((p) => ask('seat ' + p, g, p)); if (JSON.stringify(got) !== '[false,false,true,false]') viol('flipForcedSeat', { got });
+  } finally { Math.random = rnd; }
+}
 
 async function run(label, opts) {
   let g, T;
@@ -57,17 +91,32 @@ async function run(label, opts) {
     T.exp = exp; T.card = c; T.asked = null; inc('cards'); inc('predictedOffers', exp.length);
   }
   const leftover = (where) => { if (T && T.exp && T.exp.length) viol('inHintButNotOffered', { label, where, card: T.card, left: T.exp }); if (T) T.exp = null; };
+  // flipForced is asked just before the engine reacts to a flip, then compared with the first thing that happens to the card
+  function flipStart(P, c) {
+    const forced = g.flipForced(P, c);
+    T.flip = { P, c, forced, asked: [] }; inc('flipForcedFlips'); if (forced) { inc('flipForcedTrue'); if (P !== 0) inc('flipForcedOther'); }
+  }
+  function flipEnd(type, d) {
+    const f = T.flip; T.flip = null;
+    const selfMeld = type === 'meld' && d.p === f.P && d.c === f.c && (d.kind === 'wei' || d.kind === 'ti'), selfWin = type === 'win' && d.winner === f.P;
+    if (f.forced) {
+      if (!selfMeld && !selfWin) viol('forcedButNotSelfMeld', { label, f, type, p: d.p != null ? d.p : d.winner, kind: d.kind });
+      if (f.asked.some((a) => a.q !== 'hu' || a.p !== f.P)) viol('forcedButOthersAsked', { label, f });
+      inc(selfMeld ? 'flipForcedSelfMeld' : 'flipForcedSelfWin');
+    } else if (selfMeld) viol('selfMeldButNotForced', { label, f });
+    else inc('flipNotForced');
+  }
   const io = {
     askHu: async (p, h, c) => {
-      inc('askHu');
+      inc('askHu'); if (T.flip) T.flip.asked.push({ q: 'hu', p });
       const e = T.exp && T.exp.length ? T.exp.shift() : null;
       if (!e || T.card !== c) viol('offeredButNotInHint', { label, p, c, hu: h.hu, passed: T.passedHu[p] });
       else if (e.p !== p) viol('offerOrder', { label, got: p, exp: e.p, c });
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
       const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; return yes;
     },
-    askPeng: async () => Math.random() > PASS,
-    askChi: async (p, c, plans) => (Math.random() > PASS ? E.AI.chi(g.players[p], c, plans) : null),
+    askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); return Math.random() > PASS; },
+    askChi: async (p, c, plans) => { if (T.flip) T.flip.asked.push({ q: 'chi', p }); return Math.random() > PASS ? E.AI.chi(g.players[p], c, plans) : null; },
     askDiscard: async (p, opts) => {
       const pl = g.players[p], before = pl.hand.join('');
       const t = Math.random() < 0.5 ? opts[Math.floor(Math.random() * opts.length)] : E.AI.discard(pl, opts);
@@ -84,8 +133,9 @@ async function run(label, opts) {
       return t;
     },
     event: async (type, d) => {
+      if (T && T.flip && (type === 'win' || type === 'meld' || type === 'drop')) flipEnd(type, d);
       if (type === 'deal') {
-        T = { passedHu: Array(N()).fill(0), exp: null, card: null, preview: null, asked: null };
+        T = { passedHu: Array(N()).fill(0), exp: null, card: null, preview: null, asked: null, flip: null };
         // the dealer may win on the opening card: the hint for "hand without that card" must say so
         const list = g.ting(d.dealer, d.shown);
         if (list === null) viol('dealNull', { label });
@@ -100,6 +150,7 @@ async function run(label, opts) {
       if (type === 'flip' || type === 'discard') {
         leftover(type);
         const P = d.p, c = d.c, n = N(), plP = g.players[P];
+        if (type === 'flip') flipStart(P, c);
         const hints = g.players.map((_, p) => g.ting(p));
         if (type === 'discard') {
           if (!T.preview || T.preview.p !== P || T.preview.t !== c) viol('noPreviewForDiscard', { label, P, c });
@@ -127,6 +178,7 @@ async function run(label, opts) {
 
 (async () => {
   const t0 = Date.now(), ran = [];
+  flipForcedExamples();
   for (const mode of (E.MODES ? Object.keys(E.MODES) : [null])) for (const huDiscard of [null, false]) {
     const opts = {}; if (mode) opts.mode = mode; if (huDiscard === false) opts.huDiscard = false;
     const label = (mode || 'default') + (huDiscard === false ? ' / no 放炮' : '');
@@ -134,6 +186,6 @@ async function run(label, opts) {
   }
   console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
   console.log(stat); console.log('violations', V);
-  for (const k of ['predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
+  for (const k of ['predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
   if (Object.keys(V).length) process.exit(1);
 })();

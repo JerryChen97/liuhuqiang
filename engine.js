@@ -238,6 +238,13 @@ class Game {
     if (drop != null) pl.hand[drop]++;
     return total(pl) - (drop != null ? 1 : 0) === target(pl, this.deal) ? out : null;
   }
+  // Would seat p's own flip of card c be forced into its own 偎 / 提? Then nobody else is asked about the card: react's flip branch
+  // lets p win on it by itself, otherwise takes it into p's own meld. Same condition as there: a pair or three of c in hand,
+  // or a 偎 of c already on the table. Read-only, so the 听牌 hint can ask it before the flip is played out.
+  flipForced(p, c) {
+    const pl = this.players[p];
+    return pl.hand[c] >= 2 || pl.melds.some((m) => m.kind === 'wei' && m.t === c);
+  }
   async settle(x) {
     const pl = this.players[x];
     for (;;) {
