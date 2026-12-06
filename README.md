@@ -31,7 +31,17 @@ node test/hucheck.js
 node test/flow.js
 ```
 
-三个脚本都应报告 0 处异常；后两个发现问题时以非零状态退出。
+三个脚本都应报告 0 处异常，发现问题时以非零状态退出（`npm test` 一次跑完三个）。
+
+浏览器测试（`test/ui.js`）用 Playwright 在真实浏览器内核里打牌：五种竖屏手机尺寸各打两局（点牌加“打出”、上划各半），检查点到的牌和选中的牌一致、每张手牌都有可点区域、没有元素重叠或出界、按钮和文字不小于下限；再用键盘在电脑版牌桌上打两局，检查焦点不丢。截图写到 `test-output/`。
+
+```
+npm ci
+npx playwright install chromium webkit
+BROWSERS=chromium,webkit npm run test:ui
+```
+
+GitHub Actions（`.github/workflows/ci.yml`）在每个 PR 和 `main` 的每次推送上跑以上全部，并把截图作为附件上传。
 
 ## 已实现的规则
 

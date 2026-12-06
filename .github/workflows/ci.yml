@@ -1,0 +1,28 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Rules engine checks
+        run: npm test
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Browser checks (portrait phone sizes and desktop, Chromium and WebKit)
+        run: npm run test:ui
+        env:
+          BROWSERS: chromium,webkit
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: test-output
