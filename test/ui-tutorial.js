@@ -8,6 +8,10 @@
 // pressing 开始 counts as having seen the hint; decorate() can run again on the same page without a second button; coming
 // back to a finished exercise step shows the same finished state as right after solving it. Text on every screen of the layer:
 // sentences not under 12 px and short labels not under 10 px as seen on the screen; the smallest sizes are printed.
+// Lesson 4 (亮出来的牌): every exercise step is tried with each wrong button (each gives its own hint, none lets the step through) and then
+// the right one (it advances); every drawn meld (the row of five, the 手里 ＋ 翻出 → 亮出来的 rows, 4-card 提 and 跑) has the right number of
+// tiles, face-down tiles and label (expected values written down here: 吃 3/0, 碰 3/0, 偎 3/2, 提 4/3, 跑 4/0), matches what the real table's
+// meldHtml / meldT draw for the same meld, and sits inside its row without overlapping the next one, on every phone size and on the desktop.
 // Layer 2 (各地规则的差异): the course list in two sections; the four lessons are walked too, the 4th with its comparison table (every cell
 // there, not cut off, inside the layer) and its small disclaimer line (at the head of every page, again at the foot of the last page);
 // saved progress in the old format (layer-1 ids only) and in garbage formats; a layer-2 lesson can be done first; a third rule set in MODES
@@ -22,6 +26,9 @@ const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
 const tid = (ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch));
+// 亮出来的牌：几张、盖着几张、牌桌上的标签（写死在这里；偎盖两张、提盖三张，和 ui.js 的牌桌一样）
+const MELD_N = { chi: 3, peng: 3, wei: 3, ti: 4, pao: 4 }, MELD_BACK = { chi: 0, peng: 0, wei: 2, ti: 3, pao: 0 }, MELD_LAB = { chi: '吃', peng: '碰', wei: '偎', ti: '提', pao: '跑' };
+const HU_WANT = { peng: [1, 3], wei: [3, 6], ti: [9, 12], pao: [6, 9] };          // 小字、大字的胡息（写死；吃的胡息写在场景数据里，和独立的表在 test/tutorial.js 里对过）
 const fails = [];
 const MINS = {};          // smallest text on screen per page, over every screen that was checked
 const minsOf = (tag) => { const m = MINS[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px)' : ''; };
@@ -63,6 +70,48 @@ for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.tz,.fan,.s,.t'
  if(px<(sentence?12:10)-0.05)tooSmall.push((e.className&&e.className.baseVal===undefined?e.tagName.toLowerCase()+'.'+e.className:e.tagName.toLowerCase())+' "'+own.slice(0,8)+'" '+Math.round(px*10)/10+' px')}
 return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,minTile:out.tiles.length?Math.min(...out.tiles):null,
  cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),textPx:textPx,tooSmall:tooSmall,hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
+// 教程里画出来的亮牌（.ttable 和 .tflow 里的 .tm），和牌桌上真用的 meldHtml（电脑）/ meldT（手机）对同一张亮牌画出来的比：张数、盖着几张、标签；
+// 再看每排里的亮牌有没有被挤出这一排、有没有互相压住。melds 是这一步场景数据里的亮牌（按画出来的先后）。
+const MELD_PROBE = (melds, HUW) => {
+  const R = (e) => e.getBoundingClientRect(), vis = (e) => { const r = R(e); return r.width > 0 && r.height > 0; };
+  const SNn = '一二三四五六七八九十', BNn = '壹贰叁肆伍陆柒捌玖拾', id = (ch) => (SNn.indexOf(ch) >= 0 ? SNn.indexOf(ch) : 10 + BNn.indexOf(ch));
+  const boxes = [...document.querySelectorAll('#tut .ttable .tm, #tut .tflow .tm')], ph = U.phone, out = { n: boxes.length, items: [], overlap: [], clipped: [] };
+  boxes.forEach((b, i) => {
+    const m = melds[i]; if (!m) return;
+    const tiles = [...b.querySelectorAll(ph ? '.t' : '.s')], cards = [...m.cards].map(id), real = document.createElement('div');
+    const rm = { kind: m.kind, t: m.kind === 'chi' ? -1 : cards[0], cards: cards, hu: m.hu != null ? m.hu : HUW[m.kind][cards[0] >= 10 ? 1 : 0] };
+    real.innerHTML = ph ? meldT(rm, true, 'col') : meldHtml(rm, true);
+    const lab = b.querySelector(ph ? '.lab2' : '.lab'), rlab = real.querySelector(ph ? '.lab2' : '.lab');
+    out.items.push({ kind: m.kind, cards: m.cards, tiles: tiles.length, back: tiles.filter((e) => e.classList.contains('bk')).length, hidden: tiles.filter((e) => !vis(e)).length,
+      up: tiles.filter((e) => !e.classList.contains('bk')).map((e) => e.textContent.trim()).join(''), lab: lab ? lab.textContent.trim() : null,
+      realTiles: real.querySelectorAll(ph ? '.t' : '.s').length, realBack: real.querySelectorAll('.bk').length, realLab: rlab ? rlab.textContent.trim() : null });
+  });
+  for (const row of document.querySelectorAll('#tut .ttable, #tut .tflow')) {
+    const rr = R(row), kids = [...row.children].filter(vis);
+    if (row.scrollWidth > row.clientWidth + 1) out.clipped.push('row ' + row.scrollWidth + '>' + row.clientWidth);
+    kids.forEach((k, i) => {
+      const r = R(k); if (r.left < rr.left - 1 || r.right > rr.right + 1 || r.top < rr.top - 1 || r.bottom > rr.bottom + 1) out.clipped.push((k.className || k.tagName) + ' leaves its row');
+      for (let j = i + 1; j < kids.length; j++) { const q = R(kids[j]), o = Math.max(0, Math.min(r.right, q.right) - Math.max(r.left, q.left)) * Math.max(0, Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top)); if (o > 6) out.overlap.push(i + '~' + j + ':' + Math.round(o)); }
+    });
+  }
+  return out;
+};
+async function meldChecks(pg, tag, where, melds) {
+  const r = await pg.evaluate(`(${MELD_PROBE.toString()})(${JSON.stringify(melds)}, ${JSON.stringify(HU_WANT)})`);
+  if (r.n !== melds.length) return fail(tag, where + ': ' + melds.length + ' melds in the data, ' + r.n + ' drawn');
+  r.items.forEach((it, i) => {
+    const w = where + ' meld ' + (i + 1) + ' (' + it.kind + ' ' + it.cards + ')';
+    if (it.tiles !== MELD_N[it.kind] || it.tiles !== [...it.cards].length) fail(tag, w + ': ' + it.tiles + ' tiles drawn, want ' + MELD_N[it.kind]);
+    if (it.back !== MELD_BACK[it.kind]) fail(tag, w + ': ' + it.back + ' face-down tiles, want ' + MELD_BACK[it.kind]);
+    if (it.tiles !== it.realTiles || it.back !== it.realBack) fail(tag, w + ': draws ' + it.tiles + ' tiles / ' + it.back + ' face-down, the real table draws ' + it.realTiles + ' / ' + it.realBack);
+    const up = MELD_BACK[it.kind] ? it.cards[0] : it.cards;
+    if (it.up !== up) fail(tag, w + ': face-up tiles read ' + it.up + ', want ' + up);
+    if (it.hidden) fail(tag, w + ': ' + it.hidden + ' tiles have no size on the screen');
+    if (!it.lab || it.lab.indexOf(MELD_LAB[it.kind]) !== 0 || it.lab !== it.realLab) fail(tag, w + ': label ' + JSON.stringify(it.lab) + ', want it to start with ' + MELD_LAB[it.kind] + ' and equal the real table\'s ' + JSON.stringify(it.realLab));
+  });
+  if (r.overlap.length) fail(tag, where + ': melds overlap each other: ' + r.overlap.join(', '));
+  if (r.clipped.length) fail(tag, where + ': melds do not fit their row: ' + r.clipped.join(', '));
+}
 // The course list is longer than the screen on a phone (two layers and the placeholders), so it scrolls. Every row, heading and line
 // must be reachable: scrolled into view it lies inside the list, nothing overlaps, a lesson row is what you hit at its centre, no sideways scroll.
 const LISTCHECK = `(()=>{const tut=document.getElementById('tut'),list=tut&&tut.querySelector('.tlist:not(.tdone)');if(!list)return {none:true};
@@ -209,13 +258,14 @@ async function walk(pg, tag, phone, name, w, h, layer) {
     const li = m.i;
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
     const note = await pg.evaluate('TUT.lessons[' + li + '].note||null');
-    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({table:(s.scene||[]).filter(x=>x.table).map(x=>x.table)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{})}))');
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
     for (let si = 0; si < steps.length; si++) {
       const s = steps[si], where = 'L' + (li + 1) + 'S' + (si + 1) + ' ' + s.type;
       const st0 = await stateOf(pg);
       if (st0.li !== li || st0.si !== si) fail(tag, where + ': expected to be here, state is ' + JSON.stringify(st0));
-      await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0 || s.table) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
-      await pageCheck(pg, tag, where, note, s.table, si === steps.length - 1);
+      await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0 || s.research) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
+      if (s.melds.length) await meldChecks(pg, tag, where, s.melds);
+      await pageCheck(pg, tag, where, note, s.research, si === steps.length - 1);
       const nextDisabled = () => pg.evaluate('document.querySelector("[data-tact=next]").disabled');
       if (s.type === 'tap') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
@@ -239,11 +289,18 @@ async function walk(pg, tag, phone, name, w, h, layer) {
         }
       } else if (s.type === 'press') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
-        await press(pg, phone, '[data-tact=press][data-v=chi]');
-        const a = await stateOf(pg);
-        if (a.solved) fail(tag, where + ': the wrong button was accepted');
-        if (!(await pg.evaluate('!!document.querySelector(".tfb.bad")'))) fail(tag, where + ': no hint after a wrong button');
-        await check(pg, tag, where + ' after a wrong button', null);
+        // 每一个不是答案的按钮都试一遍：各有自己写好的提示，都不能让这一步过关；然后按对的
+        const wrongBtns = ['chi', 'peng', 'pass', 'hu'].filter((b) => b !== s.answer);
+        for (const [wi, wrongBtn] of wrongBtns.entries()) {
+          await press(pg, phone, '[data-tact=press][data-v=' + wrongBtn + ']');
+          const a = await stateOf(pg), hint = await pg.evaluate('(()=>{const e=document.querySelector(".tfb.bad");return e?e.textContent:null})()'), wantHint = s.wrongText[wrongBtn];
+          if (a.solved) fail(tag, where + ': the wrong button ' + wrongBtn + ' was accepted');
+          if (a.wrong !== wi + 1) fail(tag, where + ': after the wrong button ' + wrongBtn + ' the wrong count is ' + a.wrong + ', want ' + (wi + 1));
+          if (!hint) fail(tag, where + ': no hint after the wrong button ' + wrongBtn);
+          else if (!wantHint || (!/[{}]/.test(wantHint) && hint.indexOf(wantHint) < 0)) fail(tag, where + ': after the wrong button ' + wrongBtn + ' the hint is ' + JSON.stringify(hint) + ', not the one written for it ' + JSON.stringify(wantHint));
+          if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled after the wrong button ' + wrongBtn);
+          await check(pg, tag, where + ' after the wrong button ' + wrongBtn, null);
+        }
         await press(pg, phone, '[data-tact=press][data-v=' + s.answer + ']');
       }
       if (s.type === 'tap' || s.type === 'press') {
@@ -272,6 +329,7 @@ async function runOne(browser, name, w, h, phone) {
   const tag = name + ' ' + (phone ? w + 'x' + h : 'desktop'), sfx = name + '-' + w + 'x' + h;
   const { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
   if ((await pg.evaluate('U.phone')) !== phone) fail(tag, 'wrong layout for the viewport');
+  { const labs = await pg.evaluate("['chi','peng','wei','ti','pao'].map((k)=>KIND[k]).join('')"); if (labs !== '吃碰偎提跑') fail(tag, 'the table\'s labels for 吃 碰 偎 提 跑 read ' + labs); }
   await startPage(pg, tag, phone);
   await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-start.png') });
   // choose 冷江 and switch 放炮 off, so that we can check they survive leaving the tutorial
@@ -424,6 +482,7 @@ async function keyboard(browser, name) {
 
 // ---- Layer 2: saved progress, doing a layer-2 lesson first, a third rule set in MODES ----
 const SAVE_KEY = 'hnzp.tutorial.v1';
+const OLD_L1 = ['tiles', 'goal', 'round'];          // the layer-1 lessons that existed when PR-A wrote its save format; a save with only these is a finished player who has not seen the later lessons
 async function openSaved(browser, name, w, h, phone, tag, raw) {          // a fresh page whose saved progress is `raw` (null: nothing saved)
   const { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
   await pg.evaluate(([k, v]) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }, [SAVE_KEY, raw]);
@@ -438,11 +497,13 @@ async function clickThrough(pg, phone, li) {          // open lesson li from the
 const rowMarks = (pg) => pg.evaluate('[...document.querySelectorAll(".tlesson")].map((e)=>e.classList.contains("done"))');
 async function savedFlows(browser, name, w, h, phone) {
   const tag = name + ' saved ' + (phone ? w + 'x' + h : 'desktop');
-  // (1) the format PR-A wrote: only layer-1 ids. Layer 1 stays done, layer 2 is not done; a layer-2 lesson finished from here goes back to the list
+  // (1) the format PR-A wrote: only the three layer-1 ids that existed then. Those three stay done; a layer-1 lesson added since (lesson 4) and all of layer 2 are not done;
+  //     a layer-2 lesson finished from here goes back to the list (never the "all done" page: layer 1 is not complete)
   { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, '{"done":{"tiles":true,"goal":true,"round":true},"hint":true}');
     await press(pg, phone, '[data-act=tutorial]');
-    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), first2 = layers.indexOf(2);
-    eq(tag, 'old save: layer-1 rows are done, layer-2 rows are not', await rowMarks(pg), layers.map((x) => x === 1));
+    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), ids = await pg.evaluate('TUT.lessons.map((l)=>l.id)'), first2 = layers.indexOf(2);
+    const oldDone = (i) => layers[i] === 1 && OLD_L1.indexOf(ids[i]) >= 0;
+    eq(tag, 'old save: the three old layer-1 rows are done, the lessons added since and layer 2 are not', await rowMarks(pg), layers.map((x, i) => oldDone(i)));
     await clickThrough(pg, phone, first2);
     let a = await stateOf(pg);
     if (a.screen !== 'list' || a.finishedAll || !a.done.tiles || !a.done.goal || !a.done.round || !a.done[await pg.evaluate('TUT.lessons[' + first2 + '].id')]) fail(tag, 'old save: finishing a layer-2 lesson should lead back to the list with the old marks kept: ' + JSON.stringify(a));
@@ -452,7 +513,7 @@ async function savedFlows(browser, name, w, h, phone) {
     const saved = JSON.parse(await pg.evaluate((k) => localStorage.getItem(k), SAVE_KEY));
     eq(tag, 'old save: what is written back (the old ids and the new one, hint kept)', [Object.keys(saved.done).sort(), saved.hint], [['goal', 'modes', 'round', 'tiles'], true]);
     await pg.reload(); await pg.waitForTimeout(400); await press(pg, phone, '[data-act=tutorial]');
-    eq(tag, 'old save, after a reload: the marks', await rowMarks(pg), layers.map((x, i) => x === 1 || i === first2));
+    eq(tag, 'old save, after a reload: the marks', await rowMarks(pg), layers.map((x, i) => oldDone(i) || i === first2));
     await ctx.close(); }
   // (2) nothing saved: a layer-2 lesson can be done first; layer 1 is not marked done by it
   { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, null);
