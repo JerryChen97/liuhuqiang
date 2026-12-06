@@ -1,22 +1,26 @@
 // Full-game checker: plays rounds with random passes and verifies turn order, claim priority,
 // forced actions, 臭牌, 过胡, hand sizes, scoring and dealer succession against an independent spec.
 // It runs every rule set listed in VARIANTS (player count, deal size, 起胡 line and the optional switches).
-// For the 娄底放炮罚 it also checks the forced win on a discard, the 名堂 scoring (re-derived here from the winning hand),
-// the dealer's 10 胡 for a drawn round, and every match settlement (written out again in this file).
+// Under 放炮罚 (冷江) it also checks the 名堂 scoring (re-derived here from the winning hand), the dealer's loss for a drawn round
+// (`huang`, written out per variant), every match settlement (written out again in this file), and, in the variants that
+// switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with the three unconfirmed details switched
+// on (放炮必胡, 打明跑, 10 胡 for a drawn round): what the 娄底放炮罚 rule pages describe.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
-  { name: 'lengjiang', opts: { mode: 'lengjiang' } },
-  { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false } },
-  { name: 'lengjiang-mingpao-xing', opts: { mode: 'lengjiang', mingPao: true, xing: true } },
-  { name: 'loudi', opts: { mode: 'loudi' } },
-  { name: 'loudi-no-fangpao', opts: { mode: 'loudi', huDiscard: false } }
+  { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
+  { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 0 },
+  { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 0 },
+  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
+  { name: 'lengjiang-strict-no-fangpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, huDiscard: false }, huang: 10 },
+  // three players under 几胡几分 with 打明跑 and 翻醒: nobody plays this now, but the engine still has the path and it stays checked
+  { name: 'lengjiang-share-mingpao-xing', opts: { mode: 'lengjiang', scoring: 'share', mingPao: true, xing: true } }
 ];
 const isRed = (t) => t % 10 === 1 || t % 10 === 6 || t % 10 === 9;
-// 娄底放炮罚 win value: 名堂 double the 胡息 or make the win count as 100; everything stacks, at most 200
+// 放炮罚 win value: 名堂 double the 胡息 or make the win count as 100; everything stacks, at most 200
 function specFangpao(r, x) {
   const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), reds = cards.filter(isRed).length, ids = [];
   let hundred = false, mult = 1;
@@ -166,7 +170,7 @@ async function run(variant, R) {
     inc('res:' + r.type);
     if (r.type === 'huang') {
       if (g.dealer !== prevDealer) viol('huangDealer', {}); if (g.deck.length) viol('huangDeckNotEmpty', {});
-      const d = g.players.map((p, k) => p.score - before[k]), e = Array(N).fill(0); if (g.scoring === 'fangpao') e[prevDealer] = -10;
+      const d = g.players.map((p, k) => p.score - before[k]), e = Array(N).fill(0); if (g.scoring === 'fangpao') e[prevDealer] = -variant.huang;
       if (d.join() !== e.join()) viol('huangPenalty', { d, e });
     }
     else {

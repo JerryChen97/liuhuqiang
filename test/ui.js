@@ -8,9 +8,9 @@ const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
-// the three-player rule sets (20-21 cards in hand) are played at the tightest and the roomiest of these
+// the three-player rule set (20-21 cards in hand) is played at the tightest and the roomiest of these
 const PHONES_3P = [[375, 620], [390, 700], [430, 932]];
-const MODES_3P = ['lengjiang', 'loudi'];
+const MODES_3P = ['lengjiang'];
 const ROUNDS = 2;
 const fails = [];
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
@@ -189,7 +189,8 @@ async function dealer(browser, mode, w, h, isPhone) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
-  const look = (d, score, dead, ming) => pg.evaluate(({ mode, isPhone, d, score, dead, ming }) => {
+  const fp = mode === 'lengjiang';   // 冷江 is scored by 放炮罚: its score row reads "本盘 12 / 100 胡", the others' "+12 分"
+  const look = (d, score, dead, ming) => pg.evaluate(({ mode, isPhone, d, score, dead, ming, fp }) => {
     setSeats(MODES[mode].n); U.started = true; G = new Game(io, { mode, xingBonus: 1 }); U.pending = null; U.result = null;
     G.dealer = d; const me = G.players[0]; me.score = score; me.dead = dead; me.mingpao = ming; render();
     const st = document.getElementById('stage'), chips = [...st.querySelectorAll('.zh')], own = chips.filter((c) => !c.closest('.pill')), c = own[0] || chips[0];
@@ -199,7 +200,7 @@ async function dealer(browser, mode, w, h, isPhone) {
     // the score row: the line (phone) or the right-hand text (desktop) that carries the score and now starts with the chip
     const row = c.parentElement, block = c.closest('[style*="position:absolute"]'), R = c.getBoundingClientRect(), S = st.getBoundingClientRect();
     out.first = [...row.childNodes].find((n) => n.nodeType === 1 || n.textContent.trim()) === c;
-    out.hasScore = /分/.test(row.textContent) && block.contains(row);
+    out.hasScore = (fp ? /本盘 -?\d+ \/ 100 胡/ : /分/).test(row.textContent) && block.contains(row);
     out.inside = R.left >= Math.max(0, S.left) - 1 && R.right <= Math.min(innerWidth, S.right) + 1 && R.top >= Math.max(0, S.top) - 1 && R.bottom <= Math.min(innerHeight, S.bottom) + 1;
     out.hidden = [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]].filter(([a, b]) => { const e = document.elementFromPoint(R.left + R.width * a, R.top + R.height * b); return !(e && (e === c || c.contains(e))); }).length;
     // a hidden one-line copy of the row (with other text, if given), to measure it without the layout around it
@@ -212,13 +213,13 @@ async function dealer(browser, mode, w, h, isPhone) {
     }
     out.overlap = Math.round(overlap);
     // width of the row on one line, against what the old grey text needed for the same state
-    const sc = (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
+    const sc = fp ? '本盘 ' + score + ' / 100 胡' : (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
     const v = (x) => Math.round(x / U.k * 10) / 10; // virtual px (the stage is scaled to the screen)
     out.width = v(probe().width); out.oldWidth = v(probe(old).width); out.room = v(block.getBoundingClientRect().width);
     // one line: the text needs no more room than the row has (the row's height depends on the fonts, so it is not used)
     out.rowWidth = v(row.getBoundingClientRect().width); out.fits = probe().width <= row.getBoundingClientRect().width + 1;
     return out;
-  }, { mode, isPhone, d, score, dead, ming });
+  }, { mode, isPhone, d, score, dead, ming, fp });
   const opp = await look(1, 12, false, false);
   if (opp.own || opp.chips !== 1 || opp.pills !== 1) fail(tag, 'computer is dealer: want one chip, on its name tag only; got ' + opp.chips + ' chip(s), ' + opp.own + ' of them in the player\'s own row');
   if (opp.oldGrey) fail(tag, 'the grey "· 庄" text is still there');
@@ -277,7 +278,7 @@ async function phone(browser, name, w, h, mode) {
   }
   if (rounds < ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
   if (minArea < 600) fail(tag, 'smallest tappable card area is ' + minArea + ' px²');
-  if (mode === 'loudi') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-settle.png') }); }
+  if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-settle.png') }); }
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE);
   await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-stress.png') });
@@ -292,12 +293,12 @@ async function phone(browser, name, w, h, mode) {
 // A 放炮罚 match that reaches 100 胡: the result page shows the settlement and the button says 下一盘; the click settles
 // the match (scores back to zero, the settled result booked) before the next hand starts.
 async function settleFlow(browser, name, w, h) {
-  const tag = name + ' ' + w + 'x' + h + ' loudi match settlement';
+  const tag = name + ' ' + w + 'x' + h + ' lengjiang match settlement';
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(500);
-  await pg.tap('[data-mode=loudi]'); await pg.tap('[data-act=start]');
+  await pg.tap('[data-mode=lengjiang]'); await pg.tap('[data-act=start]');
   await pg.evaluate('U.fast=true;G.players.forEach((p)=>{p.score=99})'); // the first win ends the match
   let done = false, hands = 0;
   for (let i = 0; i < 1500 && !done; i++) {
@@ -310,7 +311,7 @@ async function settleFlow(browser, name, w, h) {
         if (r.label !== '下一盘') fail(tag, 'the button says ' + r.label + ' instead of 下一盘');
         if (r.cols !== 4) fail(tag, 'the settlement table has ' + r.cols + ' columns, expected 4');
         await checkPanel(pg, tag, 'settlement page');
-        await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-loudi-settlement.png') });
+        await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-lengjiang-settlement.png') });
         const fin = await pg.evaluate('U.match.final');
         if (fin.reduce((a, b) => a + b, 0) !== 0) fail(tag, 'the settlement does not add up to zero: ' + fin);
         await pg.tap('[data-act=next]');
@@ -334,15 +335,20 @@ async function settleFlow(browser, name, w, h) {
 }
 
 // Result page wording. A win on the winner's own flip (src not 'discard', from === winner) reads 自摸, never
-// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". The results come from all-computer
+// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". 几胡几分 (祁东) names the payers, 放炮罚 (冷江)
+// does not and adds （堂出） to someone else's flip. The endings are written out here, per rule set. The results come from all-computer
 // rounds, one of each kind (winner is the player / a computer), so src, from and winner are what the engine produces.
+const RESULT_ENDINGS = {
+  qidong: (from) => ({ discard: from + ' 放炮，一人付三份', own: '自摸，三家各付一份', other: from + ' 翻出，三家各付一份' }),
+  lengjiang: (from) => ({ discard: from + ' 放炮', own: '自摸', other: from + ' 翻出（堂出）' })
+};
 async function zimo(browser, w, h, isPhone) {
   const tag = browser.browserType().name() + ' zimo ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
   const seen = [];
-  for (const [mode, cn] of [['qidong', '三'], ['lengjiang', '两']]) {
+  for (const mode of ['qidong', 'lengjiang']) {
     const got = await pg.evaluate(async (mode) => {
       const m = MODES[mode]; setSeats(m.n); U.started = true; U.result = null; U.pending = null;
       G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
@@ -358,7 +364,7 @@ async function zimo(browser, w, h, isPhone) {
     for (const k of Object.keys(got)) {
       const r = got[k];
       const res = await pg.evaluate((r) => { U.result = r; render(); return { line: document.querySelector('.ov h2 + .mut').textContent, all: document.querySelector('.ov').textContent, from: NAMES[r.from] }; }, r);
-      const want = k.indexOf('discard') === 0 ? res.from + ' 放炮，一人付' + cn + '份' : k.indexOf('own flip') === 0 ? '自摸，' + cn + '家各付一份' : res.from + ' 翻出，' + cn + '家各付一份';
+      const E = RESULT_ENDINGS[mode](res.from), want = k.indexOf('discard') === 0 ? E.discard : k.indexOf('own flip') === 0 ? E.own : E.other;
       if (!res.line.endsWith(' · ' + want)) fail(tag, mode + ' ' + k + ': result line is "' + res.line + '", want it to end with "' + want + '"');
       if (res.all.indexOf('自己翻出') >= 0) fail(tag, mode + ' ' + k + ': the result page still says 自己翻出');
       seen.push(k.indexOf('own flip') === 0 ? '自摸' : k.indexOf('discard') === 0 ? '放炮' : '翻出');
@@ -398,7 +404,7 @@ async function desktop(browser, name, mode) {
     await pg.waitForTimeout(100);
   }
   if (rounds < ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
-  if (mode === 'loudi') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-settle.png') }); }
+  if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-settle.png') }); }
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE.replace("q('.mt')", "q('.row')"));
   await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-stress.png') });
@@ -456,7 +462,7 @@ async function melds(browser, w, h, isPhone) {
     for (const mode of MODES_3P) {
       for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, mode);
       await desktop(browser, name, mode);
-      if (mode === 'loudi') await settleFlow(browser, name, 390, 700);
+      if (mode === 'lengjiang') await settleFlow(browser, name, 390, 700);
     }
     await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
     await browser.close();

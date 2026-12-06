@@ -29,11 +29,11 @@ const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++)
 const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
-  'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位' };
+  'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述' };
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
-const MODES_WANT = { qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true }, lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false } };
+const MODES_WANT = { qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true, scoring: 'share' }, lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false, scoring: 'fangpao' } };
 const HU_WANT = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // 第 4 课（简报里的调研表，没有逐页核对）：表和免责小字在测试里写死一份；课里的表和小字必须和它一样
 const NET_NOTE_WANT = '据网上几个平台和文章的规则页整理，没有和当地的打法核对；同一个玩法各家写的也常对不上。';
@@ -514,6 +514,87 @@ const CHECKS = {
   }
 };
 
+// 冷江的放炮罚（教程冷江课里的话）：名堂、累计到 100、剥皮、放炮的人扣多少。牌例是手写的 21 张（7 个门子），预期值手写，不读课程数据；
+// 门子的胡息直接给定（hu），门子只用来定红字的张数和红字在哪几个门子里。红字是二七十和贰柒拾。名堂的界限逐条测在 test/mingtang.js，这里只钉课里说的话。
+const REDS = [1, 6, 9, 11, 16, 19];
+const Gp = (kind, cards, hu) => ({ kind, cards: tl(cards), hu: hu || 0 });
+const BLK = ['一一一', '三四五', '八八八', '叁肆伍', '四五六', '捌捌捌', '肆伍陆'].map((c) => Gp(c[0] === c[1] ? 'kan' : 'seq', c));      // 7 个黑门子，没有红字
+const R4 = ['二二二', '七七七', '十十十', '贰贰贰'].map((c) => Gp('kan', c));                                                                // 4 个红坎：3、6、9、12 张红字
+const mtOf = (what, groups, hu, ctx, wantReds) => {          // 一手牌：先核对牌例自己（21 张，红字张数），再问引擎
+  const cards = [].concat(...groups.map((g) => g.cards)), reds = cards.filter((t) => REDS.indexOf(t) >= 0).length;
+  eq('fixture ' + what + ': cards and red cards', [cards.length, reds], [21, wantReds]);
+  const r = E.mingtang({ groups, hu, card: cards[0] }, Object.assign({ src: 'discard', deckLeft: 5 }, ctx || {}), 200);
+  return { ids: r.names.map((n) => n.id).sort(), shown: r.names.map((n) => n.name).sort(), x: r.x };
+};
+const PLAIN6 = R4.slice(0, 2).concat(BLK.slice(0, 5));          // 6 张红字在两个红门子里：自己没有名堂
+Object.assign(CHECKS, {
+  async ljmt2() {          // 翻倍的名堂：一点珠、一块匾、红胡（10 到 12 张红字）、自摸、海底胡；每一手 17 胡，翻倍是 34
+    const one = [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6));
+    const cases = [
+      ['一点珠: one red card', mtOf('一点珠', one, 17, null, 1), ['yidianhong'], ['一点珠'], 34],
+      ['一块匾: every red card in one all-red 门子', mtOf('一块匾', [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), 17, null, 3), ['yikuaibian'], ['一块匾'], 34],
+      ['红胡: 10 red cards', mtOf('10 red', R4.slice(0, 3).concat([Gp('seq', '一二三', 3)], BLK.slice(0, 3)), 17, null, 10), ['honghu'], ['红胡'], 34],
+      ['红胡: 12 red cards', mtOf('12 red', R4.concat(BLK.slice(0, 3)), 17, null, 12), ['honghu'], ['红胡'], 34],
+      ['9 red cards: no 名堂', mtOf('9 red', R4.slice(0, 3).concat(BLK.slice(0, 4)), 17, null, 9), [], [], 17],
+      ['2 red cards: no 名堂', mtOf('2 red', [Gp('seq', '一二三', 3), Gp('seq', '六七八')].concat(BLK.slice(0, 5)), 17, null, 2), [], [], 17],
+      ['自摸', mtOf('自摸', PLAIN6, 17, { src: 'self' }, 6), ['zimo'], ['自摸'], 34],
+      ['海底胡: another player\'s flip of the last card', mtOf('海底胡', PLAIN6, 17, { src: 'flip', deckLeft: 0 }, 6), ['haidi'], ['海底胡'], 34],
+      ['a discard is never 海底胡', mtOf('discard', PLAIN6, 17, { src: 'discard', deckLeft: 0 }, 6), [], [], 17]
+    ];
+    for (const [what, got, ids, shown, x] of cases) eq('ljmt2 ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
+  },
+  async ljmt100() {          // 直接算 100 的名堂：十三红（红字 13 张或以上）、乌胡（没有红字）
+    const cases = [
+      ['乌胡: no red card', mtOf('0 red', BLK, 17, null, 0), ['wuhu'], ['乌胡'], 100],
+      ['十三红: 13 red cards', mtOf('13 red', R4.concat([Gp('seq', '陆柒捌')], BLK.slice(0, 2)), 17, null, 13), ['shisanhong'], ['十三红'], 100],
+      ['十三红: 14 red cards', mtOf('14 red', R4.concat([Gp('pair', '柒柒'), Gp('ti', '一一一一', 9)], BLK.slice(0, 1)), 17, null, 14), ['shisanhong'], ['十三红'], 100],
+      ['12 red cards stay 红胡, not 100', mtOf('12 red', R4.concat(BLK.slice(0, 3)), 17, null, 12), ['honghu'], ['红胡'], 34]
+    ];
+    for (const [what, got, ids, shown, x] of cases) eq('ljmt100 ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
+  },
+  async ljmtnet() {          // 朋友没说到、网上规则页写的四个：天胡、地胡、三十胡（算 100）、卡胡（×2）
+    const cases = [
+      ['天胡 = 100', mtOf('天胡', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6), ['tian'], ['天胡'], 100],
+      ['地胡 = 100', mtOf('地胡', PLAIN6, 17, { src: 'discard', di: true }, 6), ['di'], ['地胡'], 100],
+      ['三十胡: exactly 30 胡 counts 100', mtOf('三十胡', PLAIN6, 30, null, 6), ['sanshihu'], ['三十胡'], 100],
+      ['卡胡: exactly 20 胡 counts double', mtOf('卡胡', PLAIN6, 20, null, 6), ['kahu'], ['卡胡'], 40]
+    ];
+    for (const [what, got, ids, shown, x] of cases) eq('ljmtnet ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
+  },
+  async ljmatch() {          // 胡息一局一局累计；有人满 100 胡就结算（99 还不结算）
+    eq('ljmatch: the match target of 冷江 is 100', E.MODES.lengjiang.matchTarget, 100);
+    const g = new E.Game(noop, { mode: 'lengjiang' }), one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 };      // 一点珠：17 × 2 = 34 一局
+    g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7;
+    const scores = [], over = [];
+    for (let i = 0; i < 3; i++) { await g.win(1, one, 'discard', 2); scores.push(g.players.map((p) => p.score).join()); over.push(g.matchOver()); }
+    eq('ljmatch: three hands of 34 add up (the winner gains, the discarder loses it)', scores, ['0,34,-34', '0,68,-68', '0,102,-102']);
+    eq('ljmatch: 68 does not end the match, 102 does', over, [false, false, true]);
+    const m = new E.Game(noop, { mode: 'lengjiang' });
+    for (const [sc, want] of [[[99, 0, 0], false], [[100, 0, 0], true], [[40, 100, 20], true], [[0, 0, 0], false]]) { m.players.forEach((p, i) => { p.score = sc[i]; }); eq('ljmatch: a match ends when somebody has 100 (' + sc + ')', m.matchOver(), want); }
+  },
+  async ljpeel() {          // 剥皮：两两比胡息，高的从低的那里拿走差；朋友的算例 100 / 30 / 40 得 +130 / −80 / −50
+    const settle = (hu) => { const g = new E.Game(noop, { mode: 'lengjiang' }); g.players.forEach((p, i) => { p.score = hu[i]; }); return g.settleMatch(); };
+    const PAIRS = [[0, 1, 70], [0, 2, 60], [1, 2, -10]];          // 朋友写的两两输赢：[谁, 对谁, 赢多少]
+    const byPairs = [0, 0, 0]; for (const [a, b, v] of PAIRS) { byPairs[a] += v; byPairs[b] -= v; }
+    eq('ljpeel: the friend\'s pair amounts add up to +130 / -80 / -50', byPairs, [130, -80, -50]);
+    eq('ljpeel: 100 / 30 / 40 settles to +130 / -80 / -50', settle([100, 30, 40]).final, [130, -80, -50]);
+    eq('ljpeel: 101 / 85 / 22 (the Zhihu example) settles to +90 / +60 / -150', settle([101, 85, 22]).final, [90, 60, -150]);
+    const pairwise = (v) => v.map((a, i) => v.reduce((sum, b, j) => (j === i ? sum : sum + a - b), 0));          // 每一对比一比，自己写一遍
+    eq('ljpeel: comparing every pair gives the same (100 / 30 / 40)', pairwise([100, 30, 40]), [130, -80, -50]);
+    eq('ljpeel: comparing every pair gives the same (100 / 90 / 20, the Zhihu example rounded to tens)', pairwise([100, 90, 20]), [90, 60, -150]);
+  },
+  async ljpay() {          // 放炮的人扣的和胡牌的人得的一样（最多 100）；自摸或胡别人翻出的牌，别人不扣
+    eq('ljpay: the most a discarder loses in 冷江 is 100', E.MODES.lengjiang.loss, 100);
+    const one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 }, block = (hu) => ({ groups: [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), hu, card: 1 });
+    const run = async (h, src, from) => { const g = new E.Game(noop, { mode: 'lengjiang' }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7; return g.win(1, h, src, from); };
+    eq('ljpay: a win on a discard, 一点珠 17 × 2 = 34: the winner gets 34, the discarder loses 34, the third seat nothing', (await run(one, 'discard', 2)).pays, [0, 34, -34]);
+    eq('ljpay: 一块匾 on a discard, 17 胡: the discarder loses the doubled number', (await run(block(17), 'discard', 2)).pays, [0, 34, -34]);
+    eq('ljpay: 一块匾 on a discard, 51 胡: the winner gets 102, the discarder loses 100 at most', (await run(block(51), 'discard', 2)).pays, [0, 102, -100]);
+    eq('ljpay: 自摸 (17 × 2 × 2 = 68): nobody pays', (await run(one, 'self', 1)).pays, [0, 68, 0]);
+    eq('ljpay: a win on another player\'s flip (17 × 2 = 34): nobody pays', (await run(one, 'flip', 2)).pays, [0, 34, 0]);
+  }
+});
+
 // 第二层用到的引擎检查 ---------------------------------------------------------------------------
 // 每个玩法：一手刚好在起胡线上胡的牌，一手差一点的牌（手里 14 / 20 张，加上最后那张）。冷江的两手：20 张里 壹壹壹 贰贰贰 三三三 三个坎 = 6 + 6 + 3 = 15 胡息，
 // 把 三三三 换成 五六七 就只有 12 胡息。
@@ -573,8 +654,9 @@ Object.assign(CHECKS, {
       mkSeat(g, 1, '一二 四五六 七八九 十十拾', [{ kind: 'peng', t: tl('柒')[0], cards: tl('柒柒柒'), hu: E.HU.peng[1] }]); g.deck = [0, 0, tl('柒')[0]];
       const h = E.checkHu(g.players[1], tl('三')[0], 'flip'), r = await g.win(1, h, 'flip', 0);
       eq('xing: cards shown on the table count (碰 柒柒柒, the 醒牌 is 柒: 3 醒)', [r.xing.count, r.unit], [3, h.hu + 3 * g.xingBonus]); }
-    const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing and pays the 胡息 alone', [lj.res.xing, lj.res.unit], [null, 15]);
-    const lj2 = await run('lengjiang', { xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
+    const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing; this hand has no 名堂, so the 本局胡数 is its 胡息', [lj.res.xing, lj.res.unit], [null, 15]);
+    const lj0 = await run('lengjiang', { xing: true }, tl('三')[0]); eq('xing: the 放炮罚 pages have no 翻醒, so 冷江 ignores the switch', [lj0.res.xing], [null]);
+    const lj2 = await run('lengjiang', { scoring: 'share', xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 scored 几胡几分 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
     eq('xing: what one 醒 is worth is still the placeholder the README names', new E.Game(noop, {}).xingBonus, 1);
   },
   async mingpao() {          // 打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提
@@ -606,8 +688,9 @@ Object.assign(CHECKS, {
 });
 
 Object.assign(CHECKS, {
-  async score() {          // 算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份
-    for (const mode of Object.keys(TABLE)) {
+  async score() {          // 算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份（祁东的算法；冷江按放炮罚算，见 ljpay 等）
+    eq('score: which rule sets are scored 几胡几分', Object.keys(MODES_WANT).filter((m) => E.MODES[m].scoring === 'share'), Object.keys(MODES_WANT).filter((m) => MODES_WANT[m].scoring === 'share'));
+    for (const mode of Object.keys(TABLE).filter((m) => MODES_WANT[m].scoring === 'share')) {
       const T0 = TABLE[mode], N = MODES_WANT[mode].n, c = tl(T0.c)[0];
       for (const [src, from] of [['flip', 0], ['discard', N - 1]]) {
         const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win);
@@ -645,7 +728,8 @@ Object.assign(CHECKS, {
   eq('lessons', L.map((l) => l.id), ['tiles', 'goal', 'round', 'melds']);
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
-  const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'] };
+  const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
+    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、朋友的算例
   for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);
@@ -897,17 +981,30 @@ Object.assign(CHECKS, {
     // 课文里出现的数字，正好是这个玩法的人数、每人张数、庄家张数、起胡线（写死的预期；课文里手写的数字另由“raw number”检查拦住）
     eq('lesson modes: the only number in the text is how many rule sets there are', digits(text(lesson('modes'))), [String(Object.keys(MODES_WANT).length)]);
     eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6', digits(text(lesson('qidong'))), ['14', '15', '4', '6']);
-    eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15', digits(text(lesson('lengjiang'))), ['15', '20', '21', '3']);
-    // 冷江：第一段写明暂定
-    eq('lesson lengjiang: the first paragraph says it is provisional', lesson('lengjiang').steps[0].text[0], '这个玩法的规则按网上公布的娄底放炮罚暂定，还没和冷江的实际打法核对。');
+    // 冷江：3 人、20 张、庄家 21 张、起胡线 15 来自 MODES；手写的：红字 10 到 12 张、13 张起（10、12、13），算 100（100），朋友的算例 100 / 30 / 40 得 +130 / −80 / −50
+    eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15, and what the friend\'s 名堂 and example say', digits(text(lesson('lengjiang'))), ['10', '100', '12', '13', '130', '15', '20', '21', '3', '30', '40', '50', '80']);
+    // 冷江：第一段、副标题写明这是一位朋友说的，只有他一个人说过
+    eq('lesson lengjiang: the first paragraph says whose word it is', lesson('lengjiang').steps[0].text[0], '按一位冷江朋友说的，只有他一个人说过，没有和更多人核对。');
     eq('DISC_LJ is that sentence', TU.DISC_LJ, lesson('lengjiang').steps[0].text[0]);
+    eq('lesson lengjiang: the subtitle', lesson('lengjiang').blurb, '按一位冷江朋友说的，只有他一个人说过，没有和更多人核对');
     // 每醒几分是占位值：不写数字，写“还没定”
     for (const l of TU.LESSONS2) for (const st of l.steps) for (const p of st.text) { const t = TU.fmt(p);
       if (/每醒[^。；，]{0,6}[0-9一二两三四五六七八九十]\s*分|醒[^。；，]{0,4}加\s*[0-9一二两三四五六七八九十]\s*分/.test(t)) fail('lesson ' + l.id, 'a number of points per 醒 is written in the text (it is a placeholder, RL-17): ' + t); }
     if (text(lesson('qidong')).indexOf('每醒加几分，现在还没定') < 0) fail('lesson qidong', 'it must say that the points per 醒 are not decided');
-    // 娄底放炮罚不在 MODES 里，不是这个游戏的玩法：只出现在冷江课第一段和第 4 课
-    for (const id of ['modes', 'qidong']) if (text(lesson(id)).indexOf('娄底') >= 0) fail('lesson ' + id, '娄底放炮罚 is not a rule set of this game (not in MODES); it may only be named in the provisional sentence of the 冷江 lesson and in layer 2 lesson 4');
-    if (text(lesson('lengjiang')).split(TU.DISC_LJ).join('').indexOf('娄底') >= 0) fail('lesson lengjiang', '娄底放炮罚 may only be named in the provisional first paragraph');
+    // 娄底放炮罚不在 MODES 里，不是这个游戏的玩法：课里只有第 4 课（规则页的表）写它，别的课都不写
+    for (const id of ['modes', 'qidong']) if (text(lesson(id)).indexOf('娄底') >= 0) fail('lesson ' + id, '娄底放炮罚 is not a rule set of this game (not in MODES); only layer 2 lesson 4 (the table of what the rule pages write) names it');
+    if (text(lesson('lengjiang')).indexOf('娄底') >= 0) fail('lesson lengjiang', '娄底放炮罚 is not a rule set of this game, and the 冷江 lesson says what a friend said, so it does not name it');
+    eq('MODES has exactly the two rule sets (娄底放炮罚 is not one of them: 冷江字牌 is scored by 放炮罚)', Object.keys(E.MODES), ['qidong', 'lengjiang']);
+    eq('MODES: how each rule set is scored', Object.keys(MODES_WANT).map((k) => E.MODES[k].scoring), Object.keys(MODES_WANT).map((k) => MODES_WANT[k].scoring));
+    // 冷江课说的放炮罚：每个名堂的叫法和引擎里显示的一样；用的是“放炮罚”“剥皮”；不再写几胡几分；不写“冷江就是这样打”；每条规则话的出处是朋友（RL-24）或网页（RL-23）
+    { const t3 = lesson('lengjiang').steps.map((st) => st.text.map((p) => TU.fmt(p)).join('')), all = t3.join('\n');
+      for (const name of ['一点珠', '一块匾', '红胡', '十三红', '乌胡', '自摸', '海底胡', '天胡', '地胡', '三十胡', '卡胡']) if (t3[2].indexOf(name) < 0) fail('lesson lengjiang', 'the 名堂 page does not name ' + name);
+      for (const w of ['放炮罚', '剥皮', '累计', '满 100']) if (all.indexOf(w) < 0) fail('lesson lengjiang', 'the lesson never says ' + w);
+      for (const re of [/一点红/, /几胡几分/, /按网上公布/, /(冷江|当地)[^。；，]{0,4}(就是|都是|都)这(样|么)(打|算)/, /就是这样打|都是这样打|就是这么打|都这么打|都这样打/]) if (re.test(all)) fail('lesson lengjiang', 'the text says something it must not (' + re + ')');
+      for (const id of ['lj_mt2', 'lj_mt100', 'lj_mt_net', 'lj_match', 'lj_peel', 'lj_pay']) if (![].concat(TU.FACTS[id].ledger || []).some((rl) => rl === 'RL-24' || rl === 'RL-23')) fail('fact ' + id, 'a rule of the 放炮罚 must cite RL-24 (the friend) or RL-23 (the rule pages)');
+      eq('lesson lengjiang: the rules a friend said cite RL-24', ['lj_mt2', 'lj_mt100', 'lj_peel'].map((id) => [].concat(TU.FACTS[id].ledger).indexOf('RL-24') >= 0), [true, true, true]);
+      eq('lesson lengjiang: the rules only the rule pages write cite RL-23 (and say so)', ['lj_mt_net'].map((id) => [[].concat(TU.FACTS[id].ledger).indexOf('RL-23') >= 0, /网上/.test(TU.FACTS[id].text)]), [[true, true]]);
+      eq('lesson lengjiang: 满 100 才结算 is the rule pages\' word, and the lesson says so', [/网上规则页这样写/.test(t3[3]), [].concat(TU.FACTS.lj_match.ledger).indexOf('RL-23') >= 0], [true, true]); }
     // 课文跟着 MODES：冷江的开关翻过来，话也变；祁东的打明跑关掉，话也变
     const withMode = (mutate, undo, f) => { mutate(); try { f(); } finally { undo(); } };
     withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
@@ -944,7 +1041,8 @@ Object.assign(CHECKS, {
       if (/祁东|衡阳|郴州|邵阳|常德|怀化|长沙|永州|娄底|湘乡/.test(p) && !/写/.test(p)) fail('lesson elsewhere', 'a paragraph names a place without saying that it is what the rule pages write: ' + p);
       if (/王牌|累计/.test(p) && !/别的地方/.test(p)) fail('lesson elsewhere', '王牌 and 累计到 100 may only be written as "别的地方有这样的规则": ' + p); });
     // 这个游戏没有的东西不能写成有：王牌、累计到 100、折囤只在这一课、而且只作“别的地方有”
-    for (const o of TU.LESSONS2.filter((x) => x.id !== 'elsewhere')) o.steps.forEach((st) => text(st).forEach((p) => { if (/王牌|累计|折囤/.test(p)) fail('lesson ' + o.id, 'a rule this game does not have is written about outside the lesson "elsewhere": ' + p); }));
+    // （累计到 100 才结算是冷江的放炮罚做的事，所以冷江课可以写；别的课不写）
+    for (const o of TU.LESSONS2.filter((x) => x.id !== 'elsewhere')) o.steps.forEach((st) => text(st).forEach((p) => { if (/王牌|折囤/.test(p) || (o.id !== 'lengjiang' && /累计/.test(p))) fail('lesson ' + o.id, 'a rule this game does not have is written about outside the lesson "elsewhere": ' + p); }));
     // 研究档的断言自己的数字
     eq('fact net_conflict: its numbers', [...new Set(TU.FACTS.net_conflict.text.match(/\d+/g))].sort(), ['14', '6', '9']);
     eq('fact net_extra: its numbers', TU.FACTS.net_extra.text.match(/\d+/g), ['100']);

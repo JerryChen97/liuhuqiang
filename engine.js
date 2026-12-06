@@ -8,15 +8,16 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // huDiscard = a card discarded by another player may be won on (放炮); mustHuDiscard = then the player must win;
 // xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰.
 // scoring 'share': 几胡几分, every other player pays one share (the discarder pays all of them).
-// scoring 'fangpao': 娄底放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
+// scoring 'fangpao': 放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
 // 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
 // and the match is settled once somebody reaches `matchTarget`.
-// loudi = 娄底放炮罚 as the 多乐 and 白金岛 rule pages publish it (and a Zhihu write-up for the final settlement). 冷水江 belongs
-// to 娄底, but no page about 冷江 itself was found, so 冷江 is not assumed to be the same: it keeps its own entry.
+// 冷江 plays 放炮罚 as one 冷江 friend describes it (名堂, 胡息 added up to 100, 剥皮 settlement; RL-24). What he did not mention
+// follows the 娄底放炮罚 rule pages (白金岛, 多乐, 老友, 福游网络, a Zhihu write-up; RL-23): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
+// Three details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
+// not forced), mingPao false, huangPenalty 0 (a drawn round costs nothing). Game's options of the same names override them per game.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, scoring: 'share' },
-  loudi: { id: 'loudi', name: '娄底放炮罚', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: true, xing: false, mingPao: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10 }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
 };
 
 function comboHu(g) {
@@ -157,7 +158,7 @@ function arrange(hand) {
   const r = f();
   return { v: r.v + base, groups: fixed.concat(r.g) };
 }
-// 名堂 of a winning hand h (as returned by checkHu) in the 娄底放炮罚. ctx: src of the winning card, deckLeft (cards left
+// 名堂 of a winning hand h (as returned by checkHu) under 放炮罚. ctx: src of the winning card, deckLeft (cards left
 // in the deck after it), tian (the dealer's opening hand), di (a player wins on the dealer's first discard).
 // 'x2' names double the 胡息; 'hundred' names make the win count as 100. Returns { names, reds, base, x }.
 function mingtang(h, ctx, cap) {
@@ -167,7 +168,7 @@ function mingtang(h, ctx, cap) {
   if (ctx.di) add('di', '地胡', 'hundred');
   if (reds >= 13) add('shisanhong', '十三红', 'hundred'); else if (reds >= 10) add('honghu', '红胡', 'x2');
   if (reds === 0) add('wuhu', '乌胡', 'hundred');
-  if (reds === 1) add('yidianhong', '一点红', 'x2');
+  if (reds === 1) add('yidianhong', '一点珠', 'x2'); // 冷江 say 一点珠, the rule pages 一点红; the id stays yidianhong
   // 一块匾: every red card sits in one 门子, and that 门子 is red from end to end
   const rg = h.groups.filter((g) => g.cards.some(red));
   if (rg.length === 1 && rg[0].kind !== 'pair' && rg[0].cards.every(red)) add('yikuaibian', '一块匾', 'x2');
@@ -207,7 +208,7 @@ const AI = {
 };
 
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / scoring may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / scoring / huangPenalty may be overridden per game.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
@@ -224,7 +225,7 @@ class Game {
     this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
-    this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = base.huangPenalty || 0;
+    this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
     this.players = Array.from({ length: this.n }, () => ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
     this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;

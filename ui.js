@@ -123,8 +123,7 @@ function startHtml() {
     '<div class="modes">' + modes + '</div>' +
     '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (m.mustHuDiscard ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>偎、提、跑自动进行；吃、碰、胡由你决定。</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '胡息一局一局累计，有人满 ' + m.matchTarget + ' 胡就结算；放炮的人扣胡息，有名堂的牌翻倍（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
     '<button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
-    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">冷江的细则（能不能胡打出的牌、怎么算分）还没和你们核对，和你们的打法不一样就点上面的开关。</p>' : '') +
-    (m.id === 'loudi' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">照网上公布的娄底放炮罚规则做的，还没和你们的打法核对。冷水江属娄底，冷江是不是这样打，等你们确认。</p>' : '') +
+    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">冷江按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的几处先按暂定的做。</p>' : '') +
     '<div style="margin-top:20px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
 function chooserHtml() {
