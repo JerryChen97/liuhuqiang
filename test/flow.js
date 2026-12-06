@@ -26,8 +26,11 @@ function specFangpao(r, x) {
   if (reds >= 13) h100('shisanhong'); else if (reds >= 10) x2('honghu');
   if (reds === 0) h100('wuhu');
   if (reds === 1) x2('yidianhong');
-  const redGroups = r.h.groups.filter((gr) => gr.cards.some(isRed));
-  if (redGroups.length === 1 && redGroups[0].kind !== 'pair' && redGroups[0].cards.every(isRed)) x2('yikuaibian');
+  // 一块匾 (the 冷江 friend: 只有一注牌为红色): all the red cards lie in one 门子, that 门子 has no black card in it, and it is not the 将.
+  // Written from that sentence and not from engine.js: the 将 is told apart by its size (the only group of two cards), not by the
+  // engine's kind label, and every kind of 门子 counts (一句话, 绞牌, 坎, 碰, 偎, 提, 跑, 吃). `kind` is only used for the counters.
+  const homes = new Set(); r.h.groups.forEach((gr, gi) => gr.cards.forEach((c) => { if (isRed(c)) homes.add(gi); }));
+  if (homes.size === 1) { const only = r.h.groups[[...homes][0]]; if (only.cards.length >= 3 && only.cards.every(isRed)) { x2('yikuaibian'); ids.push('yikuaibian:' + only.kind); } }
   if (r.h.hu === 30) h100('sanshihu');
   if (r.h.hu === 20) x2('kahu');
   if (r.src !== 'discard' && x.deckLeft === 0) x2('haidi');

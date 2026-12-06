@@ -32,6 +32,40 @@ r = mt(pad([G('pair', [1, 1]), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('k
 eq('a red pair alone is not 一块匾 (sources disagree; see README)', ids(r).includes('yikuaibian'), false);
 r = mt(pad([G('seq', [0, 1, 2], 3), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [3, 4, 5]), G('pair', [8, 8])], 17));
 eq('a mixed 门子 (一二三) is 一点红, not 一块匾', ids(r), ['yidianhong']);
+// 一块匾, which 门子 count. The rule as the 冷江 friend put it: "只有一注牌为红色" (RL-24), and he named no kind. So: every red card
+// sits in one 门子, that 门子 is red from end to end, and it is not the 将; its kind does not matter (一句话 二七十 / 贰柒拾, 绞牌,
+// 坎, 碰, 偎, 提, 跑, and a 吃 of 二七十 all count). One hand per kind, written out by hand: the other groups are black
+// (一 三 四 五 八 九 and the big ones: card 0 2 3 4 7 8 and 10 12 13 14 17 18). A hand has 21 cards, one more for every 提 or 跑 after
+// the first, and a 将 (a pair) exactly when it has a 提 or 跑.
+const B3 = (n) => [G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [3, 4, 5]), G('kan', [17, 17, 17], 6)].slice(0, n); // n black 门子 of three
+const BP = () => G('pair', [8, 8]); // a black 将
+const KB = [['一句话 二七十', G('seq', [1, 6, 9], 3), 6], ['一句话 贰柒拾', G('seq', [11, 16, 19], 6), 6], ['绞牌 二二贰', G('jiao', [1, 1, 11]), 6], ['坎 二二二', G('kan', [1, 1, 1], 3), 6],
+  ['碰 柒柒柒', G('peng', [6, 6, 6], 1), 6], ['偎 十十十', G('wei', [9, 9, 9], 3), 6], ['吃 二七十', G('chi', [1, 6, 9], 3), 6], ['提 贰贰贰贰', G('ti', [11, 11, 11, 11], 12), 5], ['跑 拾拾拾拾', G('pao', [19, 19, 19, 19], 9), 5]];
+for (const [what, g, nBlack] of KB) {
+  const four = g.cards.length === 4, groups = [g].concat(four ? [BP()] : [], B3(nBlack));
+  eq('the sample hand with ' + what + ' has 21 cards', groups.reduce((a, x) => a + x.cards.length, 0), 21);
+  r = mt(pad(groups, 17)); eq('一块匾: the only red 门子 is a ' + what, [ids(r), r.x], [['yikuaibian'], 34]);
+}
+// what does not count
+r = mt(pad([G('pair', [1, 1]), G('ti', [0, 0, 0, 0], 9)].concat(B3(5)), 17));
+eq('一块匾: a red 将 is not one (二二 are the only red cards)', [ids(r), r.x], [[], 17]);
+r = mt(pad([G('pair', [11, 11]), G('pao', [7, 7, 7, 7], 6)].concat(B3(5)), 17));
+eq('一块匾: a red 将 is not one (贰贰 are the only red cards, next to a black 跑)', [ids(r), r.x], [[], 17]);
+r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [16, 16, 16], 6)].concat(B3(5)), 17));
+eq('一块匾: two red 门子 are not one (二二二 and 柒柒柒)', [ids(r), r.x], [[], 17]);
+r = mt(pad([G('seq', [1, 6, 9], 3), G('jiao', [19, 19, 9])].concat(B3(5)), 17));
+eq('一块匾: two red 门子 are not one (二七十 and 十拾拾)', [ids(r), r.x], [[], 17]);
+r = mt(pad([G('seq', [0, 1, 2], 3)].concat(B3(6)), 17));
+eq('一块匾: a 门子 with a black card in it (一二三: only 二 is red) is no 一块匾, it is 一点珠', [ids(r), r.x], [['yidianhong'], 34]);
+r = mt(pad([G('seq', [5, 6, 7])].concat(B3(6)), 17));
+eq('一块匾: the red card in the middle of 六七八 is no 一块匾 either', [ids(r), r.x], [['yidianhong'], 34]);
+r = mt(pad([G('kan', [1, 1, 1], 3), G('seq', [5, 6, 7])].concat(B3(5)), 17));
+eq('一块匾: an all-red 门子 and one more red card in a black 门子 (4 red cards) is not one', [ids(r), r.x], [[], 17]);
+r = mt(pad([G('kan', [1, 1, 1], 3), G('pair', [16, 16]), G('ti', [0, 0, 0, 0], 9)].concat(B3(4)), 17));
+eq('一块匾: an all-red 门子 and a red 将 (5 red cards) is not one', [ids(r), r.x], [[], 17]);
+// it stacks like the others: ×2 for 一块匾, ×2 for 自摸, ×2 for 海底
+r = mt(pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), 17), { src: 'self', deckLeft: 0 });
+eq('一块匾 · 自摸 · 海底: 17 × 2 × 2 × 2', [ids(r), r.x], [['haidi', 'yikuaibian', 'zimo'], 136]);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('seq', [2, 3, 4]), G('kan', [0, 0, 0], 3), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 30));
 eq('三十胡 = 100', ids(r).includes('sanshihu') && r.x >= 100, true);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('seq', [2, 3, 4]), G('kan', [0, 0, 0], 3), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 20));
