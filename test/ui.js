@@ -83,6 +83,41 @@ async function phone(browser, name, w, h, mode) {
   await ctx.close();
 }
 
+// Result page wording. A win on the winner's own flip (src not 'discard', from === winner) reads 自摸, never
+// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". The results come from all-computer
+// rounds, one of each kind (winner is the player / a computer), so src, from and winner are what the engine produces.
+async function zimo(browser, w, h, isPhone) {
+  const tag = browser.browserType().name() + ' zimo ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const seen = [];
+  for (const [mode, cn] of [['qidong', '三'], ['lengjiang', '两']]) {
+    const got = await pg.evaluate(async (mode) => {
+      const m = MODES[mode]; setSeats(m.n); U.started = true; U.result = null; U.pending = null;
+      G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
+      const found = {}, KINDS = 6;
+      for (let i = 0; i < 4000 && Object.keys(found).length < KINDS; i++) {
+        const r = await G.playRound(); if (r.type !== 'win') continue;
+        const k = (r.src === 'discard' ? 'discard' : r.from === r.winner ? 'own flip' : 'other flip') + (r.winner === 0 ? ' won by you' : ' won by a computer');
+        if (!found[k]) found[k] = JSON.parse(JSON.stringify(r));
+      }
+      return found;
+    }, mode);
+    if (Object.keys(got).length !== 6) fail(tag, mode + ': only found ' + JSON.stringify(Object.keys(got)) + ' in 4000 all-computer rounds');
+    for (const k of Object.keys(got)) {
+      const r = got[k];
+      const res = await pg.evaluate((r) => { U.result = r; render(); return { line: document.querySelector('.ov h2 + .mut').textContent, all: document.querySelector('.ov').textContent, from: NAMES[r.from] }; }, r);
+      const want = k.indexOf('discard') === 0 ? res.from + ' 放炮，一人付' + cn + '份' : k.indexOf('own flip') === 0 ? '自摸，' + cn + '家各付一份' : res.from + ' 翻出，' + cn + '家各付一份';
+      if (!res.line.endsWith(' · ' + want)) fail(tag, mode + ' ' + k + ': result line is "' + res.line + '", want it to end with "' + want + '"');
+      if (res.all.indexOf('自己翻出') >= 0) fail(tag, mode + ' ' + k + ': the result page still says 自己翻出');
+      seen.push(k.indexOf('own flip') === 0 ? '自摸' : k.indexOf('discard') === 0 ? '放炮' : '翻出');
+    }
+  }
+  console.log(tag, 'result lines checked: ' + seen.length + ' (' + seen.filter((x) => x === '自摸').length + ' 自摸, ' + seen.filter((x) => x === '翻出').length + ' 翻出, ' + seen.filter((x) => x === '放炮').length + ' 放炮)');
+  await ctx.close();
+}
+
 // Desktop table, keyboard only: focus must never be lost between prompts.
 async function desktop(browser, name, mode) {
   const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' desktop' + (mode === 'qidong' ? '' : ' ' + mode);
@@ -156,6 +191,7 @@ async function melds(browser, w, h, isPhone) {
     const browser = await pw[name].launch();
     for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
     await desktop(browser, name, 'qidong');
+    await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false);
     for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, 'lengjiang');
     await desktop(browser, name, 'lengjiang');
     await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);

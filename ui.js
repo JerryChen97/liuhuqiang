@@ -74,7 +74,7 @@ function resultHtml() {
   let body;
   if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif">黄牌</h2><p class="mut" style="margin:0 0 24px">牌墩摸完没有人胡，庄家不变。</p>';
   else {
-    const N = G.n, cn = ['', '', '两', '三'][N - 1], w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (r.from === w ? '自己翻出' : NAMES[r.from] + ' 翻出') + '，' + cn + '家各付一份';
+    const N = G.n, cn = ['', '', '两', '三'][N - 1], w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (r.from === w ? '自摸' : NAMES[r.from] + ' 翻出') + '，' + cn + '家各付一份';
     body = '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px"><h2 style="margin:0;white-space:nowrap;font:900 56px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2><span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
       '<div class="res" style="display:flex;gap:40px;align-items:flex-start"><div><div class="row" style="position:static;gap:18px">' + groupsHtml(r.h.groups, r.h.card) + '</div>' +
       '<div style="margin-top:18px;font-size:15px">合计 <b class="gold" style="font-size:26px">' + r.h.hu + '</b> 胡息　' + (r.xing ? '翻醒 <b>' + cname(r.xing.card) + '</b> <span class="gold">' + r.xing.count + ' 醒</span>　' : '') + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + ((N - 1) * r.unit) + '</b> 分（' + r.unit + ' × ' + (N - 1) + '）' : '每家付 <b class="gold">' + r.unit + '</b> 分') + '</div></div>' +
