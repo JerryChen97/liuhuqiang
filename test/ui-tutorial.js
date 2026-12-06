@@ -482,6 +482,7 @@ async function keyboard(browser, name) {
 
 // ---- Layer 2: saved progress, doing a layer-2 lesson first, a third rule set in MODES ----
 const SAVE_KEY = 'hnzp.tutorial.v1';
+const OLD_L1 = ['tiles', 'goal', 'round'];          // the layer-1 lessons that existed when PR-A wrote its save format; a save with only these is a finished player who has not seen the later lessons
 async function openSaved(browser, name, w, h, phone, tag, raw) {          // a fresh page whose saved progress is `raw` (null: nothing saved)
   const { ctx, pg } = await newPage(browser, name, w, h, phone, tag);
   await pg.evaluate(([k, v]) => { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); }, [SAVE_KEY, raw]);
@@ -496,11 +497,13 @@ async function clickThrough(pg, phone, li) {          // open lesson li from the
 const rowMarks = (pg) => pg.evaluate('[...document.querySelectorAll(".tlesson")].map((e)=>e.classList.contains("done"))');
 async function savedFlows(browser, name, w, h, phone) {
   const tag = name + ' saved ' + (phone ? w + 'x' + h : 'desktop');
-  // (1) the format PR-A wrote: only layer-1 ids. Layer 1 stays done, layer 2 is not done; a layer-2 lesson finished from here goes back to the list
+  // (1) the format PR-A wrote: only the three layer-1 ids that existed then. Those three stay done; a layer-1 lesson added since (lesson 4) and all of layer 2 are not done;
+  //     a layer-2 lesson finished from here goes back to the list (never the "all done" page: layer 1 is not complete)
   { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, '{"done":{"tiles":true,"goal":true,"round":true},"hint":true}');
     await press(pg, phone, '[data-act=tutorial]');
-    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), first2 = layers.indexOf(2);
-    eq(tag, 'old save: layer-1 rows are done, layer-2 rows are not', await rowMarks(pg), layers.map((x) => x === 1));
+    const layers = await pg.evaluate('TUT.lessons.map((l)=>l.layer||1)'), ids = await pg.evaluate('TUT.lessons.map((l)=>l.id)'), first2 = layers.indexOf(2);
+    const oldDone = (i) => layers[i] === 1 && OLD_L1.indexOf(ids[i]) >= 0;
+    eq(tag, 'old save: the three old layer-1 rows are done, the lessons added since and layer 2 are not', await rowMarks(pg), layers.map((x, i) => oldDone(i)));
     await clickThrough(pg, phone, first2);
     let a = await stateOf(pg);
     if (a.screen !== 'list' || a.finishedAll || !a.done.tiles || !a.done.goal || !a.done.round || !a.done[await pg.evaluate('TUT.lessons[' + first2 + '].id')]) fail(tag, 'old save: finishing a layer-2 lesson should lead back to the list with the old marks kept: ' + JSON.stringify(a));
@@ -510,7 +513,7 @@ async function savedFlows(browser, name, w, h, phone) {
     const saved = JSON.parse(await pg.evaluate((k) => localStorage.getItem(k), SAVE_KEY));
     eq(tag, 'old save: what is written back (the old ids and the new one, hint kept)', [Object.keys(saved.done).sort(), saved.hint], [['goal', 'modes', 'round', 'tiles'], true]);
     await pg.reload(); await pg.waitForTimeout(400); await press(pg, phone, '[data-act=tutorial]');
-    eq(tag, 'old save, after a reload: the marks', await rowMarks(pg), layers.map((x, i) => x === 1 || i === first2));
+    eq(tag, 'old save, after a reload: the marks', await rowMarks(pg), layers.map((x, i) => oldDone(i) || i === first2));
     await ctx.close(); }
   // (2) nothing saved: a layer-2 lesson can be done first; layer 1 is not marked done by it
   { const { ctx, pg } = await openSaved(browser, name, w, h, phone, tag, null);
