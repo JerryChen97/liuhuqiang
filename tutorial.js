@@ -170,7 +170,59 @@
     { n: 1, title: '第一层 · 字牌的基本规则' },
     { n: 2, title: '第二层 · 各地规则的差异', hint: '建议先学第一层；不先学也能看。' }
   ];
-  const LESSONS2 = [];
+  const DISC_STD = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';      // 台账里不是“已裁定”的规则（RL-14、15、17、21、22 等）讲到的课，小结最后一段用它
+  const LESSONS2 = [
+    {
+      id: 'modes', layer: 2, title: '玩法对照', blurb: '这个游戏里的几种玩法，各有什么不同',
+      steps: [
+        { type: 'say', title: '有几种玩法', facts: ['modes'],
+          text: ['开局页上能选玩法，现在有 {modeCount} 种：{modeNames}。', '它们的差别在这几项：几个人、每人几张牌、几胡起胡，还有放炮、翻醒、打明跑是开还是关。下面按这个顺序看。'] },
+        { type: 'look', title: '几个人，几张牌，几胡起胡', facts: ['modes'],
+          text: ['每种玩法有自己的人数和张数：每人几张牌，庄家多一张。起胡线是胡息要够的数，不够不能胡。'],
+          scene: [{ modes: true, show: ['n', 'deal', 'dealer', 'minHu'] }] },
+        { type: 'look', title: '放炮、翻醒、打明跑', facts: ['modes', 'fangpao', 'xing', 'mingpao'],
+          text: ['这三项是开关，每种玩法里开还是关，看下面的卡。', '放炮：别人打出的牌也能胡。', '翻醒：胡牌之后翻一张牌，按它加分。', '打明跑：打出别人已经偎了的那张牌之后，打牌的人本局不能再吃、碰。'],
+          scene: [{ modes: true, show: ['fang', 'xing', 'mingPao'] }] },
+        { type: 'recap', title: '这一课学了什么', facts: ['modes', 'fangpao', 'xing', 'mingpao'],
+          text: ['开局页选玩法；每种玩法有自己的人数、张数和起胡线。', '放炮、翻醒、打明跑是开关，各玩法里开或关不一样。', '接下来看{name:qidong}和{name:lengjiang}，各一课。', DISC_STD] }
+      ]
+    }
+  ];
+  Object.assign(FACTS, {
+    modes: { text: '开局页上选玩法；每种玩法有自己的人数、每人几张（庄家多一张）、起胡线，以及放炮、翻醒、打明跑三个开关（MODES）', readme: '| 玩法 | 人数 | 每人张数 | 起胡 | 翻醒 | 打明跑 |', engine: 'modeshape', ui: '开局页的玩法按钮「N 人 · 每人 N 张 · N 胡起胡」（ui.js startHtml）', ledger: ['RL-01', 'RL-02', 'RL-21', 'RL-22'] },
+    fangpao: { text: '放炮：别人打出的牌也能胡；关掉放炮开关后只能胡牌墩翻出的牌', readme: '翻出的牌和别人打出的牌（放炮）都能胡；关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ui: '开局页的“别人打出的牌也能胡（放炮）”开关', ledger: 'RL-02' },
+    xing: { text: '翻醒：胡牌之后从牌墩翻一张牌，胡牌的这手牌里和它一样的牌有几张就是几醒；每醒几分还没定（占位值）', readme: '胡后翻醒，每醒加 1 分（占位值，真实数值待确认）', engine: 'xing', ledger: ['RL-16', 'RL-17'] },
+    mingpao: { text: '打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', readme: '打出别人已经偎了的那张牌（让对方成跑）之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', engine: 'mingpao', ledger: 'RL-14' }
+  });
+
+  // ---- 第二层的数字和开关：全部从 MODES 取，课文里不手写 ----
+  // 第 1 课一种玩法一张卡（MODES 里加了玩法，卡自动多一张）；第 2、3 课文字里的 {n:…} {fang:…} 等也走这里（fmt 先问 tok2）。
+  const onOff = (v) => (v ? '开' : '关');
+  const MROWS = {          // 卡片的行：[标签, 值怎么写, 开关在 MODES 里的字段（只有开关才有）]
+    n: ['人数', (m) => m.n + ' 人'],
+    deal: ['每人', (m) => m.deal + ' 张'],
+    dealer: ['庄家', (m) => (m.deal + 1) + ' 张'],
+    minHu: ['起胡线', (m) => m.minHu + ' 胡'],
+    fang: ['放炮', (m) => onOff(m.huDiscard), 'huDiscard'],
+    xing: ['翻醒', (m) => onOff(m.xing), 'xing'],
+    mingPao: ['打明跑', (m) => onOff(m.mingPao), 'mingPao']
+  };
+  function modeCards(ids, show) {
+    const M = EN.MODES;
+    return (ids || Object.keys(M)).map((id) => ({ id: id, name: M[id].name, rows: (show || Object.keys(MROWS)).map((k) => ({ k: k, label: MROWS[k][0], value: MROWS[k][1](M[id]), sw: MROWS[k][2] ? !!M[id][MROWS[k][2]] : null })) }));
+  }
+  function tok2(k, a) {
+    const M = EN.MODES, m = a && M[a];
+    if (k === 'modeCount') return Object.keys(M).length;
+    if (k === 'modeNames') return Object.keys(M).map((id) => M[id].name).join('、');
+    if (!m) return undefined;
+    if (k === 'name') return m.name;
+    if (k === 'n') return m.n;
+    if (k === 'fang') return m.huDiscard ? '能' : '不能';
+    if (k === 'xing') return m.xing ? '要' : '不';
+    if (k === 'mingPao') return m.mingPao ? '有' : '没有';
+    return undefined;
+  }
   const layerOf = (l) => l.layer || 1;
   const lessonsAll = () => LESSONS.concat(LESSONS2);
   // 课程列表分成的几段；每段的课按所在层归类（没写 layer 的是第一层）
@@ -191,6 +243,7 @@
   // 文字里的 {…}：换成引擎里的值
   function fmt(s) {
     return s.replace(/\{([A-Za-z0-9]+)(?::([A-Za-z]+))?\}/g, (m, k, a) => {
+      const v2 = tok2(k, a); if (v2 !== undefined) return v2;      // 第二层的玩法名、人数、开关
       if (k === 'minHu') return EN.MODES[a].minHu;
       if (k === 'deal') return EN.MODES[a].deal;
       if (k === 'deal1') return EN.MODES[a].deal + 1;
@@ -200,7 +253,7 @@
     });
   }
 
-  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf }; return; }
+  if (NODE) { module.exports = { LESSONS, LESSONS2, COMING, FACTS, WINS, tiles, stacksOf, plOf, winOf, fmt, t1, sections, layer1Done, parseSaved, layerOf, modeCards, DISC_STD }; return; }
 
   // =============================================================================================
   // 以下只在浏览器里。依赖 ui.js 的 S、T、groupsHtml、U、render 和 engine.js 的 checkHu。
@@ -259,11 +312,16 @@
       '<div class="ttot">合计 <b class="gold">' + r.hu + '</b> 胡息 · 起胡 ' + minHu + ' · <b class="' + (ok ? 'yes' : 'no') + '">' + (ok ? '够了，能胡' : '不够，不能胡') + '</b></div>';
   }
 
+  // 一种玩法一张卡：{ modes: true | ['qidong', …], show: ['n', 'deal', …] }（行的内容见 modeCards）
+  const modeCardsHtml = (s) => '<div class="tmodes">' + modeCards(Array.isArray(s.modes) ? s.modes : null, s.show).map((c) => '<div class="tmc"><h3>' + c.name + '</h3><div class="tmrs">' +
+    c.rows.map((r) => '<div class="tmr"><span>' + r.label + '</span><b' + (r.sw == null ? '' : r.sw ? ' class="on"' : ' class="off"') + '>' + r.value + '</b></div>').join('') + '</div></div>').join('') + '</div>';
+
   // ---- 一步的场景 ----
   function targetOf(step) { const f = step.scene.find((x) => x.fan && x.target); return f ? t1(f.target) : null; }
   function sceneHtml(step) {
     let top = '', bottom = '';
     (step.scene || []).forEach((s) => {
+      if (s.modes) { top += modeCardsHtml(s); return; }
       if (s.rows) top += rowsHtml(s.rows);
       else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + (g.hu ? ' ' + g.hu : '') : KINDS[g.kind])).join('') + '</div>';
       else if (s.melds) top += '<div class="tz tgs">' + s.melds.map((g) => grp(g.cards, label(g), 'tm')).join('') + '</div>';

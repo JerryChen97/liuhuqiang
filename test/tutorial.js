@@ -21,6 +21,9 @@ const fail = (where, what) => { bad++; if (!quiet) console.log('FAIL', where + '
 const eq = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(where, 'got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); };
 const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++); return h; };
 const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
+// 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
+const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
+  'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位' };
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
@@ -199,6 +202,92 @@ const CHECKS = {
   }
 };
 
+// 第二层用到的引擎检查 ---------------------------------------------------------------------------
+// 每个玩法：一手刚好在起胡线上胡的牌，一手差一点的牌（手里 14 / 20 张，加上最后那张）。冷江的两手：20 张里 壹壹壹 贰贰贰 三三三 三个坎 = 6 + 6 + 3 = 15 胡息，
+// 把 三三三 换成 五六七 就只有 12 胡息。
+const LJ_HAND = '壹壹壹 贰贰贰 三三三 四五六 七八九 肆伍陆 柒捌', LJ_LOW = '壹壹壹 贰贰贰 五六七 四五六 七八九 肆伍陆 柒捌', LJ_C = '玖';
+const TABLE = {
+  qidong: { win: TU.WINS.A.hand, c: TU.WINS.A.c, hu: 6, low: TU.WINS.B.hand, lowC: TU.WINS.B.c, lowHu: 3 },
+  lengjiang: { win: LJ_HAND, c: LJ_C, hu: 15, low: LJ_LOW, lowC: LJ_C, lowHu: 12 }
+};
+const FILLER = { qidong: '一三五七九 贰肆陆捌拾 壹叁伍柒', lengjiang: '一三五七九 二四六八十 壹叁伍柒玖 贰肆陆捌拾' };      // 谁也胡不了的散牌（14 / 20 张）
+const mkSeat = (g, i, hand, melds) => { const p = g.players[i]; p.hand = hand0(hand); p.melds = melds || []; p.discards = []; p.noChi = new Set(); p.noPeng = new Set(); p.passedHu = 0; p.dead = false; p.mingpao = false; return p; };
+const fillSeats = (g, mode, except) => g.players.forEach((_, i) => { if (!except || except.indexOf(i) < 0) mkSeat(g, i, FILLER[mode]); });
+Object.assign(CHECKS, {
+  async modeshape() {          // 每个玩法的人数、每人几张（庄家多一张）、起胡线：引擎真是这样做的
+    for (const mode of Object.keys(MODES_WANT)) {
+      const W = MODES_WANT[mode], T0 = TABLE[mode], c = tl(T0.c)[0];
+      let snap = null, D = null; const STOP = new Error('stop');
+      const g = new E.Game(Object.assign({}, noop, { event: async (type, d) => { if (type === 'deal') { D = d.dealer; snap = g.players.map((p) => p.hand.reduce((a, b) => a + b, 0)); throw STOP; } } }), { mode });
+      try { await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
+      eq('modeshape ' + mode + ': seats', g.players.length, W.n);
+      eq('modeshape ' + mode + ': every hand at the deal (the dealer holds one more)', snap.map((v, p) => (p === D ? v - 1 : v)), Array(W.n).fill(W.deal));
+      eq('modeshape ' + mode + ': the dealer\'s hand', snap[D], W.deal + 1);
+      // 起胡线：刚好在线上的牌，引擎会问胡；差一点的，不问
+      eq('modeshape ' + mode + ': the test hands are worth ' + T0.hu + ' and ' + T0.lowHu, [E.checkHu(pl0(T0.win), c, 'flip').hu, specHu(pl0(T0.win), c, 'flip', true), E.checkHu(pl0(T0.low), tl(T0.lowC)[0], 'flip').hu, specHu(pl0(T0.low), tl(T0.lowC)[0], 'flip', true)], [T0.hu, T0.hu, T0.lowHu, T0.lowHu]);
+      eq('modeshape ' + mode + ': the hand at the line is the line', T0.hu, W.minHu);
+      const hi = await tryHu(T0.win, T0.c, mode), lo = await tryHu(T0.low, T0.lowC, mode);
+      eq('modeshape ' + mode + ': at the line the engine asks and the hand wins', [hi.asked, hi.won], [[T0.hu], true]);
+      eq('modeshape ' + mode + ': under the line the engine does not ask', [lo.asked, lo.won], [[], false]);
+    }
+  },
+  async fangpao() {          // 放炮：别人打出的牌，开关开着就问能胡的人，关着就不问；牌墩翻出的牌，开着关着都问
+    for (const mode of Object.keys(TABLE)) {
+      const T0 = TABLE[mode], c = tl(T0.c)[0];
+      eq('fangpao ' + mode + ': the filler hands cannot win on the test card', [E.checkHu(pl0(FILLER[mode]), c, 'flip'), E.checkHu(pl0(FILLER[mode]), c, 'discard')], [null, null]);
+      for (const on of [true, false]) for (const src of ['discard', 'flip']) {
+        const asked = [], g = new E.Game(Object.assign({}, noop, { askHu: async (p) => { asked.push(p); return false; } }), { mode, huDiscard: on });
+        fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win);
+        await g.react(0, c, src);
+        eq('fangpao ' + mode + ' switch ' + (on ? 'on' : 'off') + ', card from the ' + src + ': who is asked about 胡', asked, src === 'discard' && !on ? [] : [1]);
+      }
+    }
+  },
+  async xing() {          // 翻醒：胡牌之后翻牌墩顶上的一张；胡牌的这手牌里和它一样的牌有几张就是几醒；不翻醒的玩法不翻
+    const run = async (mode, opts, top) => {
+      const T0 = TABLE[mode], g = new E.Game(noop, Object.assign({ mode }, opts || {})), c = tl(T0.c)[0];
+      fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.deck = [0, 0, top];
+      const h = E.checkHu(g.players[1], c, 'flip');
+      return { res: await g.win(1, h, 'flip', 0), g, h };
+    };
+    // 祁东的牌例：一二 二七十 三四五 六七八 九九玖 加翻出的 三，一共 15 张：二 2 张、三 2 张、九 2 张、玖 1 张、十 1 张，壹 拾 没有
+    for (const [top, want] of [['二', 2], ['三', 2], ['九', 2], ['玖', 1], ['十', 1], ['壹', 0], ['拾', 0]]) {
+      const { res, g, h } = await run('qidong', {}, tl(top)[0]);
+      eq('xing: flipped ' + top, [res.xing && nm(res.xing.card), res.xing && res.xing.count, res.xing && res.xing.fromDeck], [top, want, true]);
+      eq('xing: the amount paid per person is the 胡息 plus 醒数 times what one 醒 is worth (' + top + ')', res.unit, h.hu + want * g.xingBonus);
+    }
+    const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing and pays the 胡息 alone', [lj.res.xing, lj.res.unit], [null, 15]);
+    const lj2 = await run('lengjiang', { xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
+    eq('xing: what one 醒 is worth is still the placeholder the README names', new E.Game(noop, {}).xingBonus, 1);
+  },
+  async mingpao() {          // 打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提
+    for (const mode of Object.keys(TABLE)) for (const [opts, flagged] of [[{}, MODES_WANT[mode].mingPao], [{ mingPao: true }, true], [{ mingPao: false }, false]]) {
+      const N = MODES_WANT[mode].n, last = N - 1, T0 = TABLE[mode], d = tl('十')[0], e = tl('五')[0], f = tl('四')[0];
+      const tag = 'mingpao ' + mode + ' ' + JSON.stringify(opts) + ': ', rec = { hu: [], peng: [], chi: [] };
+      const g = new E.Game(Object.assign({}, noop, { askHu: async (p) => { rec.hu.push(p); return false; }, askPeng: async (p) => { rec.peng.push(p); return false; }, askChi: async (p) => { rec.chi.push(p); return null; } }), Object.assign({ mode }, opts));
+      const setHand = (i, str) => { g.players[i].hand = hand0(str); };
+      const clear = () => { rec.hu.length = 0; rec.peng.length = 0; rec.chi.length = 0; };
+      fillSeats(g, mode);
+      // 座 1 偎着一张 十，座 0 打出第四张
+      mkSeat(g, 1, FILLER[mode], [{ kind: 'wei', t: d, cards: [d, d, d], hu: E.HU.wei[0] }]);
+      await g.react(0, d, 'discard');
+      eq(tag + 'the discarder is barred (flag), and the 偎 became a 跑', [g.players[0].mingpao, g.players[1].melds[0].kind], [flagged, 'pao']);
+      // 吃、碰：座 0 手里有一对 五，座 last 打出 五：开关开着，座 0 不会被问碰；关着就会
+      clear(); setHand(0, '五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(last, e, 'discard');
+      eq(tag + 'asked about 碰 after a pair of 五 is discarded', rec.peng.indexOf(0) >= 0, !flagged);
+      clear(); setHand(0, '二三 五七九 一六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(last, f, 'discard');
+      eq(tag + 'asked about 吃 (二三 + 四)', rec.chi.indexOf(0) >= 0, !flagged);
+      // 仍可以胡
+      clear(); setHand(0, T0.win); await g.react(last, tl(T0.c)[0], 'discard');
+      eq(tag + 'still asked about 胡', rec.hu.indexOf(0) >= 0, true);
+      // 仍会被强制偎：自己翻出的牌和手里一对一样的，不问就偎
+      clear(); setHand(0, '五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); g.players[0].melds = [];
+      await g.react(0, e, 'flip');
+      eq(tag + 'still forced to 偎 on its own flip, without being asked', [g.players[0].melds.map((m) => m.kind).join(), rec.peng.indexOf(0) >= 0], ['wei', false]);
+    }
+  }
+});
+
 (async () => {
   const printTable = process.argv.includes('--table');
   // 1. 课程数据格式 --------------------------------------------------------------------------------
@@ -256,7 +345,8 @@ const CHECKS = {
   for (const id of Object.keys(TU.FACTS)) {
     const f = TU.FACTS[id];
     if (!f.text) fail('fact ' + id, 'no text');
-    if (!(f.readme || f.engine || f.ledger || f.ui || f.common)) fail('fact ' + id, 'no source');
+    if (!(f.readme || f.engine || f.ledger || f.ui || f.common || f.research)) fail('fact ' + id, 'no source');
+    [].concat(f.ledger || []).forEach((rl) => { if (!LEDGER_STATUS[rl]) fail('fact ' + id, 'unknown ledger id ' + rl); });
     if (f.readme && README.indexOf(f.readme) < 0) fail('fact ' + id, 'README no longer contains: ' + f.readme);
     if (f.engine && !CHECKS[f.engine]) fail('fact ' + id, 'no engine check named ' + f.engine);
     if (!used[id]) fail('fact ' + id, 'not used by any step');
@@ -335,6 +425,57 @@ const CHECKS = {
       if (r) { eq('parseSaved(' + JSON.stringify(bad) + ') has the shape', [typeof r.done, Array.isArray(r.done), typeof r.hint], ['object', false, 'boolean']); eq('parseSaved(' + JSON.stringify(bad) + '): nothing is done', Object.keys(r.done).length, 0); }
     }
     eq('parseSaved: hint is read from a bad done', TU.parseSaved('{"done":5,"hint":true}').hint, true); }
+  // 6. 第二层第 1 课（玩法对照）：每个数字和开关都从 MODES 来 ----------------------------------------------
+  // 写死的预期：一种玩法一张卡的每一行 [标签, 值]
+  const CARDS_WANT = {
+    qidong: [['人数', '4 人'], ['每人', '14 张'], ['庄家', '15 张'], ['起胡线', '6 胡'], ['放炮', '开'], ['翻醒', '开'], ['打明跑', '开']],
+    lengjiang: [['人数', '3 人'], ['每人', '20 张'], ['庄家', '21 张'], ['起胡线', '15 胡'], ['放炮', '开'], ['翻醒', '关'], ['打明跑', '关']]
+  };
+  const checkCards = () => {          // 卡片必须和写死的预期一样；MODES 里有几种玩法就有几张卡
+    const cards = TU.modeCards();
+    eq('cards: one per rule set in MODES', cards.map((c) => c.id), Object.keys(E.MODES));
+    for (const c of cards) { eq('cards: name of ' + c.id, c.name, E.MODES[c.id].name); if (CARDS_WANT[c.id]) eq('cards: rows of ' + c.id, c.rows.map((r) => [r.label, r.value]), CARDS_WANT[c.id]); }
+  };
+  checkCards();
+  { const l = TU.LESSONS2.find((x) => x.id === 'modes'), scenes = [].concat(...l.steps.map((s) => (s.scene || []).filter((x) => x.modes)));
+    if (!scenes.length) fail('lesson modes', 'no mode cards in the lesson');
+    scenes.forEach((x) => { if (x.modes !== true) fail('lesson modes', 'a mode-card scene must be { modes: true }, so that every rule set in MODES gets a card (got ' + JSON.stringify(x.modes) + ')'); });
+    eq('lesson modes: the cards show all of 人数、每人、庄家、起胡线、放炮、翻醒、打明跑', [...new Set([].concat(...scenes.map((x) => x.show || [])))].sort(), ['dealer', 'deal', 'fang', 'minHu', 'mingPao', 'n', 'xing'].sort());
+    eq('lesson modes: a card row is only asked for by a known name', [].concat(...scenes.map((x) => x.show || [])).filter((k) => !TU.modeCards(null, [k])[0].rows[0].label).length, 0);
+    eq('lesson modes: the number of rule sets in the text is the number in MODES', TU.fmt('{modeCount}'), String(Object.keys(MODES_WANT).length));
+    eq('lesson modes: the names in the text are the names in MODES', TU.fmt('{modeNames}'), Object.keys(E.MODES).map((k) => MODES_WANT[k] ? { qidong: '祁东六胡抢', lengjiang: '冷江字牌' }[k] : E.MODES[k].name).join('、')); }
+  // 改 MODES：课文和卡片必须跟着变，写死预期的检查必须变红（这就是“从 MODES 生成”的证明）
+  { const text = () => JSON.stringify(TU.LESSONS2.map((l) => l.steps.map((s) => s.text.map((p) => TU.fmt(p)))));
+    const base = { cards: JSON.stringify(TU.modeCards()), text: text() };
+    const red = (f) => { const before = bad; quiet = true; try { f(); } catch (e) { /* */ } quiet = false; const caught = bad > before; bad = before; return caught; };
+    const withMode = (mutate, undo, f) => { mutate(); try { f(); } finally { undo(); } };
+    // (a) 祁东的起胡线改成 7
+    withMode(() => { E.MODES.qidong.minHu = 7; }, () => { E.MODES.qidong.minHu = 6; }, () => {
+      eq('MODES.qidong.minHu = 7: the card says 7 胡', TU.modeCards().find((c) => c.id === 'qidong').rows.find((r) => r.label === '起胡线').value, '7 胡');
+      eq('MODES.qidong.minHu = 7: the text token follows', TU.fmt('{minHu:qidong}'), '7');
+      if (JSON.stringify(TU.modeCards()) === base.cards) fail('MODES', 'the cards did not change when MODES.qidong.minHu changed');
+      if (!red(checkCards)) fail('meta', 'the hard-coded card check did not go red when MODES.qidong.minHu changed to 7'); });
+    // (b) 冷江改成翻醒、打明跑、不能胡打出的牌：开关的值跟着变
+    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
+      const rows = TU.modeCards().find((c) => c.id === 'lengjiang').rows;
+      eq('MODES.lengjiang switches flipped: the cards follow', ['放炮', '翻醒', '打明跑'].map((k) => rows.find((r) => r.label === k).value), ['关', '开', '开']);
+      eq('MODES.lengjiang switches flipped: the text tokens follow', [TU.fmt('{fang:lengjiang}'), TU.fmt('{xing:lengjiang}'), TU.fmt('{mingPao:lengjiang}')], ['不能', '要', '有']);
+      if (!red(checkCards)) fail('meta', 'the hard-coded card check did not go red when the MODES.lengjiang switches changed'); });
+    // (c) MODES 里多一种玩法：多一张卡，名字和人数都进课文
+    withMode(() => { E.MODES.zzmode = { id: 'zzmode', name: '测试玩法', n: 5, deal: 9, minHu: 2, huDiscard: false, xing: true, mingPao: false }; }, () => { delete E.MODES.zzmode; }, () => {
+      const cards = TU.modeCards();
+      eq('a new rule set in MODES: one more card', cards.map((c) => c.id), Object.keys(E.MODES));
+      eq('a new rule set in MODES: its card', cards[cards.length - 1].rows.map((r) => r.value), ['5 人', '9 张', '10 张', '2 胡', '关', '开', '关']);
+      eq('a new rule set in MODES: the count and the names in the text', [TU.fmt('{modeCount}'), TU.fmt('{modeNames}').indexOf('测试玩法') >= 0], ['3', true]);
+      eq('a new rule set in MODES: its tokens', [TU.fmt('{n:zzmode}'), TU.fmt('{deal:zzmode}'), TU.fmt('{deal1:zzmode}'), TU.fmt('{minHu:zzmode}'), TU.fmt('{name:zzmode}')], ['5', '9', '10', '2', '测试玩法']); });
+    eq('MODES restored: the cards and the text are what they were', [JSON.stringify(TU.modeCards()), text()], [base.cards, base.text]); }
+  // 7. 第二层的免责句：讲到台账里不是“已裁定”的规则的课，小结最后一段必须是那句话 ------------------------------
+  for (const l of TU.LESSONS2) {
+    const facts = [].concat(...l.steps.map((s) => s.facts || [])), unsettled = facts.filter((f) => [].concat((TU.FACTS[f] || {}).ledger || []).some((rl) => LEDGER_STATUS[rl] !== '已裁定'));
+    const recap = l.steps[l.steps.length - 1], last = recap.text[recap.text.length - 1];
+    if (unsettled.length && last.indexOf(TU.DISC_STD) < 0) fail('lesson ' + l.id, 'it uses rules whose ledger status is not 已裁定 (' + [...new Set(unsettled)].join(',') + '), so the last paragraph of the recap must be: ' + TU.DISC_STD);
+  }
+  eq('the standard disclaimer sentence', TU.DISC_STD, '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。');
   if (printTable) {
     console.log('| 断言 | 出处 | 用在 |\n|---|---|---|');
     for (const id of Object.keys(TU.FACTS)) {
@@ -348,6 +489,6 @@ const CHECKS = {
     }
     return;
   }
-  console.log({ lessons: L.map((l) => l.id + ':' + l.steps.length), facts: Object.keys(TU.FACTS).length, engineChecks: [...new Set(Object.values(TU.FACTS).map((f) => f.engine).filter(Boolean))].length, failures: bad });
+  console.log({ lessons: L.concat(TU.LESSONS2).map((l) => l.id + ':' + l.steps.length), facts: Object.keys(TU.FACTS).length, engineChecks: [...new Set(Object.values(TU.FACTS).map((f) => f.engine).filter(Boolean))].length, failures: bad });
   if (bad) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });

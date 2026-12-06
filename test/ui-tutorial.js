@@ -29,9 +29,10 @@ const vis=(e)=>{const r=e.getBoundingClientRect();return r.width>0&&r.height>0};
 const ov=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t));
 // 1. nothing but the hand fan leaves the screen sideways, nothing at all leaves it at the top
 for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.fan')&&!e.classList.contains('s'))continue;const r=R(e);const fanTile=e.classList.contains('s')&&e.closest('.fan');
- if(r.l<T.l-1||r.r>T.r+1||r.t<T.t-1||(!fanTile&&r.b>T.b+1))out.off.push((e.className&&e.className.baseVal===undefined?e.className:e.tagName)+':'+Math.round(r.l)+','+Math.round(r.t)+','+Math.round(r.r)+','+Math.round(r.b));}
+ const inList=!!e.closest('.tlist:not(.tdone)')&&!e.classList.contains('tlist');          // the course list scrolls: its rows are checked one by one in checkList
+ if(r.l<T.l-1||r.r>T.r+1||(!inList&&(r.t<T.t-1||(!fanTile&&r.b>T.b+1))))out.off.push((e.className&&e.className.baseVal===undefined?e.className:e.tagName)+':'+Math.round(r.l)+','+Math.round(r.t)+','+Math.round(r.r)+','+Math.round(r.b));}
 // 2. text blocks do not overflow their boxes
-for(const e of tut.querySelectorAll('.tcard,.tcr,.tlesson,.ttitle b,.tsoon div,.tnav button,.tbar button,.tcap'))if(vis(e)&&e.scrollWidth>e.clientWidth+1)out.clipped.push(e.className+':'+e.scrollWidth+'>'+e.clientWidth);
+for(const e of tut.querySelectorAll('.tcard,.tcr,.tmc,.tmr,.tlesson,.ttitle b,.tsoon div,.tnav button,.tbar button,.tcap'))if(vis(e)&&e.scrollWidth>e.clientWidth+1)out.clipped.push(e.className+':'+e.scrollWidth+'>'+e.clientWidth);
 // 3. regions: card, scene content (not the fan), bars
 const card=tut.querySelector('.tcard'),nav=tut.querySelector('.tnav'),bar=tut.querySelector('.tbar');
 const items=[...tut.querySelectorAll('.tsc > *')].filter(vis);
@@ -56,6 +57,17 @@ for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.tz,.fan,.s,.t'
  if(px<(sentence?12:10)-0.05)tooSmall.push((e.className&&e.className.baseVal===undefined?e.tagName.toLowerCase()+'.'+e.className:e.tagName.toLowerCase())+' "'+own.slice(0,8)+'" '+Math.round(px*10)/10+' px')}
 return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,minTile:out.tiles.length?Math.min(...out.tiles):null,
  cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),textPx:textPx,tooSmall:tooSmall,hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
+// The course list is longer than the screen on a phone (two layers and the placeholders), so it scrolls. Every row, heading and line
+// must be reachable: scrolled into view it lies inside the list, nothing overlaps, a lesson row is what you hit at its centre, no sideways scroll.
+const LISTCHECK = `(()=>{const tut=document.getElementById('tut'),list=tut&&tut.querySelector('.tlist:not(.tdone)');if(!list)return {none:true};
+const Lr=list.getBoundingClientRect(),T=tut.getBoundingClientRect(),out={n:0,hidden:[],covered:[],overlap:[],sideways:list.scrollWidth>list.clientWidth+1,scrolls:list.scrollHeight>list.clientHeight+1,inTut:Lr.left>=T.left-1&&Lr.right<=T.right+1&&Lr.top>=T.top-1&&Lr.bottom<=T.bottom+1,heads:[...list.querySelectorAll('h2')].map(e=>e.textContent)};
+const items=[...list.querySelectorAll('h2,.tsub,.tlesson,.tsoon div,.tfoot')],boxes=[];
+for(const e of items){e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();out.n++;
+ if(r.left<Lr.left-1||r.right>Lr.right+1||r.top<Lr.top-1||r.bottom>Lr.bottom+1)out.hidden.push((e.className||e.tagName)+':'+Math.round(r.top)+'-'+Math.round(r.bottom));
+ if(e.matches('.tlesson')){const h=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);if(!h||!(h===e||e.contains(h)))out.covered.push('lesson '+e.dataset.i)}
+ boxes.push([e.className||e.tagName,e.offsetTop,e.offsetTop+e.offsetHeight])}
+boxes.sort((a,b)=>a[1]-b[1]);for(let i=1;i<boxes.length;i++)if(boxes[i][1]<boxes[i-1][2]-1)out.overlap.push(boxes[i-1][0]+'~'+boxes[i][0]);
+list.scrollTop=0;return out})()`;
 const safePoint = (sel) => `(()=>{const e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const r=e.getBoundingClientRect();
 for(let y=r.top+3;y<r.bottom&&y<innerHeight-2;y+=3)for(let x=r.left+3;x<r.right;x+=3){const h=document.elementFromPoint(x,y),h2=document.elementFromPoint(x+5,y+5);if(h&&(h===e||e.contains(h))&&h2&&(h2===e||e.contains(h2)))return [x+2,y+2];}return null})()`;
 
@@ -89,6 +101,17 @@ async function check(pg, tag, what, shot) {
   const mins = (MINS[tag] = MINS[tag] || { sentence: 1e9, label: 1e9 }); mins.sentence = Math.min(mins.sentence, m.textPx.sentence); mins.label = Math.min(mins.label, m.textPx.label);
   if (m.handPx != null && m.handPx < 20) fail(tag, what + ': hand glyph only ' + m.handPx + ' px');
   if (shot) await pg.screenshot({ path: path.join(OUT, shot + '.png') });
+  return m;
+}
+
+async function checkList(pg, tag, what) {
+  const m = await pg.evaluate(LISTCHECK);
+  if (m.none) return fail(tag, what + ': no course list');
+  if (m.hidden.length) fail(tag, what + ': rows that cannot be scrolled into view: ' + m.hidden.slice(0, 4).join(' '));
+  if (m.covered.length) fail(tag, what + ': a lesson row is covered at its centre: ' + m.covered.join(', '));
+  if (m.overlap.length) fail(tag, what + ': rows overlap: ' + m.overlap.slice(0, 4).join(', '));
+  if (m.sideways) fail(tag, what + ': the list scrolls sideways');
+  if (!m.inTut) fail(tag, what + ': the list box is outside the layer');
   return m;
 }
 
@@ -130,11 +153,18 @@ async function startPage(pg, tag, phone) {
   await press(pg, phone, '[data-mode=qidong]');
 }
 
-async function walk(pg, tag, phone, name, w, h) {
-  const sfx = name + '-' + w + 'x' + h;
+// Walk every lesson of one layer (1 or 2) from the course list. TUT.lessons holds both layers in one row; data-i is the place in that row.
+// Layer 1: finishing the last lesson leads to the "all done" page; any other lesson (and every layer-2 lesson) leads back to the list.
+async function walk(pg, tag, phone, name, w, h, layer) {
+  layer = layer || 1;
+  const sfx = name + '-' + w + 'x' + h + (layer > 1 ? '-layer2' : '');
+  const meta = await pg.evaluate('TUT.lessons.map((l)=>({id:l.id,layer:l.layer||1}))');
+  const mine = meta.map((m, i) => Object.assign({ i: i }, m)).filter((m) => m.layer === layer);
+  if (!mine.length) fail(tag, 'no lessons in layer ' + layer);
   await check(pg, tag, 'list', sfx + '-tutorial-list');
-  const nLessons = await pg.evaluate('TUT.lessons.length');
-  for (let li = 0; li < nLessons; li++) {
+  await checkList(pg, tag, 'list (layer ' + layer + ')');
+  for (const [k, m] of mine.entries()) {
+    const li = m.i;
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
     const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{})}))');
     for (let si = 0; si < steps.length; si++) {
@@ -187,8 +217,10 @@ async function walk(pg, tag, phone, name, w, h) {
       }
       await press(pg, phone, '[data-tact=next]');
     }
-    const a = await stateOf(pg);
-    if (li < nLessons - 1 && (a.screen !== 'list' || !a.done[['tiles', 'goal', 'round'][li]])) fail(tag, 'lesson ' + (li + 1) + ' finished but the state is ' + JSON.stringify(a));
+    const a = await stateOf(pg), lastOfLayer1 = layer === 1 && k === mine.length - 1;
+    if (lastOfLayer1) { if (a.screen !== 'done' || !a.finishedAll || !a.done[m.id]) fail(tag, 'the last layer-1 lesson ' + m.id + ' finished but the state is ' + JSON.stringify(a)); }
+    else if (a.screen !== 'list' || !a.done[m.id] || a.finishedAll) fail(tag, 'lesson ' + m.id + ' (layer ' + layer + ') finished: want the list with it marked done, the state is ' + JSON.stringify(a));
+    if (!lastOfLayer1) await checkList(pg, tag, 'list after ' + m.id);
   }
 }
 
@@ -225,20 +257,25 @@ async function runOne(browser, name, w, h, phone) {
   if (a.open) fail(tag, 'Esc did not close the tutorial');
   if ((await pg.evaluate('document.activeElement.dataset.act')) !== 'tutorial') fail(tag, 'focus did not return to the tutorial button');
   if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'Esc changed the start page');
-  // all lessons
+  // all layer-1 lessons, then the "all done" page (it is about layer 1 only)
   await press(pg, phone, '[data-act=tutorial]');
-  await walk(pg, tag, phone, name, w, h);
+  await walk(pg, tag, phone, name, w, h, 1);
   a = await stateOf(pg);
-  if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last lesson the state is ' + JSON.stringify(a));
+  if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last layer-1 lesson the state is ' + JSON.stringify(a));
   await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-done.png') });
   await press(pg, phone, '[data-tact=finish]');
   a = await stateOf(pg);
   if (a.open || !a.pulse || !(await pg.evaluate('document.querySelector("[data-act=start]").classList.contains("tpulse2")'))) fail(tag, 'finishing everything should highlight 开始: ' + JSON.stringify(a));
   if (JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'finishing changed the start page');
+  // layer 2: no gate; every lesson is walked from the list, finishing one leads back to the list (never to the "all done" page)
+  await press(pg, phone, '[data-act=tutorial]');
+  await walk(pg, tag, phone, name, w, h, 2);
+  await press(pg, phone, '[data-tact=exit]'); a = await stateOf(pg);
+  if (a.open || a.finishedAll || JSON.stringify(await pg.evaluate('[U.pick,U.fang,U.started]')) !== JSON.stringify(before)) fail(tag, 'leaving after layer 2 changed the start page, or counted as finishing everything again: ' + JSON.stringify(a));
   // progress and the hint survive a reload
   await pg.reload(); await pg.waitForTimeout(300);
-  const persisted = await pg.evaluate('({done:TUT.state().done,hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent})');
-  if (!persisted.done.tiles || !persisted.done.goal || !persisted.done.round || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
+  const persisted = await pg.evaluate('({done:TUT.state().done,ids:TUT.lessons.map((l)=>l.id),hint:TUT.state().hint,hintShown:!!document.querySelector(".thint"),label:document.querySelector("[data-act=tutorial]").textContent})');
+  if (persisted.ids.some((id) => !persisted.done[id]) || !persisted.hint || persisted.hintShown) fail(tag, 'progress was not kept across a reload: ' + JSON.stringify(persisted));
   // the game still starts, and the tutorial button is gone from the table
   await press(pg, phone, '[data-act=start]');
   if (await pg.evaluate('!!document.querySelector("[data-act=tutorial]")') || !(await pg.evaluate('U.started'))) fail(tag, 'starting a game after the tutorial did not work');
@@ -327,8 +364,11 @@ async function keyboard(browser, name) {
       }
       await pg.focus('[data-tact=next]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
     }
+    if ((await pg.evaluate('TUT.state().screen')) === 'done') {          // the last layer-1 lesson ends on the "all done" page: back to the list to go on with layer 2
+      await pg.focus('[data-tact=list]'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(40);
+    }
   }
-  if ((await pg.evaluate('TUT.state().screen')) !== 'done') fail(tag, 'the keyboard walk did not reach the end');
+  if ((await pg.evaluate('TUT.state().screen')) !== 'list' || (await pg.evaluate('TUT.lessons.some((l)=>!TUT.state().done[l.id])'))) fail(tag, 'the keyboard walk did not reach the end: ' + JSON.stringify(await pg.evaluate('TUT.state()')));
   // Tab stays inside the layer
   for (let i = 0; i < 6; i++) { await pg.keyboard.press('Tab'); if (!(await inTut())) { fail(tag, 'Tab left the tutorial'); break; } }
   await pg.keyboard.press('Shift+Tab'); if (!(await inTut())) fail(tag, 'Shift+Tab left the tutorial');
