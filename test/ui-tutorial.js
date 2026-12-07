@@ -19,10 +19,9 @@
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
-require('./speed.js');          // every page of this run opens on the speed 快, the waits the tests were timed on
 const path = require('path'), fs = require('fs');
 const TU = require('../tutorial.js');          // only for RESEARCH (what the table on the page must show); the page itself is what is tested
-const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
+const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html') + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';

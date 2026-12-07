@@ -16,10 +16,16 @@ let G;
 // How long a computer's move stays on the table before the next one. The waits in io.event are written for 快 (800 ms after a flip, a discard or a meld, 450 ms after a card nobody
 // wanted drops); 中 waits 1.6 times and 慢 2.5 times as long. 中 is the default: players said 快, which was the only speed, is too fast to see who played and took what.
 // The choice is made on the start page or with the 速度 chip on the table, and is remembered in localStorage (not available: only for this page; anything else stored there: 中).
+// ?speed=slow, mid or fast in the address opens the page on that speed whatever is stored, and stores nothing (anything else there is ignored). The browser tests open the page
+// with ?speed=fast, so that they run on the waits they were timed on.
 // U.fast is what it always was, a third of the 快 waits whatever the choice (the chip calls it 最快); it is not remembered.
 const SPEEDS = { slow: 2.5, mid: 1.6, fast: 1 }, SPEED_NAME = { slow: '慢', mid: '中', fast: '快' }, SPEED_KEY = 'hnzp.speed.v1', SPEED_DEFAULT = 'mid';
 const speedOf = (raw) => (typeof raw === 'string' && Object.prototype.hasOwnProperty.call(SPEEDS, raw) ? raw : SPEED_DEFAULT);
-U.speed = (() => { let raw = null; try { raw = localStorage.getItem(SPEED_KEY); } catch (e) { /* 当作没选过 */ } return speedOf(raw); })();
+U.speed = (() => {
+  let asked = null; try { asked = new URLSearchParams(location.search).get('speed'); } catch (e) { /* 当作地址里没写 */ }
+  if (asked != null && speedOf(asked) === asked) return asked;
+  let raw = null; try { raw = localStorage.getItem(SPEED_KEY); } catch (e) { /* 当作没选过 */ } return speedOf(raw);
+})();
 function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
