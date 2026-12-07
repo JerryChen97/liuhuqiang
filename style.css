@@ -55,9 +55,9 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .tog[aria-checked=true],.tog[aria-pressed=true]{box-shadow:inset 0 0 0 2px #E8B84A}
 .togs{display:flex;flex-wrap:wrap;gap:8px}
 .spd{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;white-space:nowrap}.spd .tog{flex:1 1 0;max-width:120px;padding:0}.ph .spd{font-size:15px}
-/* start page: the panel is a column. .spb scrolls inside it (its padding and negative margin leave the focus rings room, a scroll box clips them) and .stk, the buttons, stays under it. Not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches) */
+/* start page: the panel is a column. .spb scrolls inside it (its padding and negative margin leave the focus rings room, a scroll box clips them; scroll-padding keeps that room when Tab scrolls a button into view) and .stk, the buttons, stays under it. Not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches) */
 .panel.sp,.ph .panel.sp{display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
-.spb{flex:1 1 auto;min-height:0;margin:-6px -8px 0;padding:6px 8px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
+.spb{flex:1 1 auto;min-height:0;margin:-6px -8px 0;padding:6px 8px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scroll-padding:6px 0}
 .stk{flex:none;padding-bottom:36px}.ph .stk{padding-bottom:18px}
 .ph .modes{flex-direction:column}.ph .tog{height:46px;font-size:15px}
 .act{margin-top:28px;text-align:right}.ph .act{margin-top:14px}

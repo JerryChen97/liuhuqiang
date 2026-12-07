@@ -13,15 +13,16 @@
 //  3. Real games: at every discard the marks and the box agree with the engine, the box after playing a card
 //     equals the preview shown before, every win offered on a card on the table was a ringed wait, and every ring on a card
 //     that appears is followed by the win being offered to me, unless another seat wins first.
-//  4. 冷江 (three players, scored by 放炮罚): the fullest box on its table at the tightest phone and on the desktop, and a real game
-//     with the same checks as in 3.
+//  4. 冷江 (three players, scored by 放炮罚, 15 胡息 to win, 20 cards): the fullest box on its table at the tightest phone and on the desktop, and a real game
+//     with the same checks as in 3; and 1, 1b and 1c again on its table (the tightest phone and the desktop), from the position POSITION_3P, worked out by hand as well.
 //  5. The start-page switches: real games started with 放炮必胡 and 打明跑 flipped from the rule set's own setting by tapping them on the
 //     start page (冷江: both on; 祁东: 必胡 on and 打明跑 off), with the same checks as in 3. What the page passed to the game is checked
 //     first. With 放炮必胡 on a win on another seat's discard comes without a question, so a ring on a discard is then also fine when I win on
 //     it, and the page must never ask me to win on such a discard.
 // Usage: node test/ui-ting.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-ting.js
-//        ONLY=position,forced,labels node test/ui-ting.js   (just these parts of the run: position, forced, labels, layout, play; in that order)
+//        ONLY=position,forced,labels node test/ui-ting.js   (just these parts of the run: position, forced, labels, layout, play; in that order. A name that is not one of these
+//                                                            stops the run with exit code 1 before anything is started)
 // Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -47,6 +48,18 @@ me.melds=[{kind:'peng',t:14,cards:[14,14,14],hu:3},{kind:'wei',t:2,cards:[2,2,2]
 P[1].hand[0]=3;P[1].hand[13]=4;P[1].hand[16]=4;P[2].hand[10]=3;P[2].hand[12]=4;P[2].hand[18]=4;P[3].hand[11]=3;P[3].hand[15]=4;P[3].hand[19]=3;
 P[1].discards=[7,4,17];P[2].discards=[7,1,17];P[3].discards=[0,11,3];
 U.msg='轮到你';U.pending={type:'discard',opts:discardable(me),resolve(){}};render();})()`;
+// The same position for 冷江 (three players, 15 胡息 to win, 20 cards a hand): the hand, 碰伍 and 偎三 are those of POSITION, and two more 吃 lie on my table, 壹贰叁 and 贰柒拾
+// (6 胡息 each: 18 on the table), which makes the 20 cards and takes the hand over the 15 line. Neither 吃 holds a 三, 八, 伍 or 捌, and the discards of the fourth seat (一, 贰, 四)
+// lie with the other two seats, so the waits and what is left of each are those of POSITION: 三 1, 八 2, 伍 1 (仅翻出), 捌 0. A win on 八 is 18 + 二七十 3 = 21 胡息.
+const POSITION_3P = `(()=>{const P=G.players,me=P[0];[1,6,9,3,4,5,17,17,8].forEach((t)=>me.hand[t]++);
+me.melds=[{kind:'peng',t:14,cards:[14,14,14],hu:3},{kind:'wei',t:2,cards:[2,2,2],hu:3},{kind:'chi',t:10,cards:[10,11,12],hu:6},{kind:'chi',t:11,cards:[11,16,19],hu:6}];me.discards=[5,19,10];
+P[1].hand[0]=3;P[1].hand[13]=4;P[1].hand[15]=4;P[2].hand[12]=3;P[2].hand[16]=3;P[2].hand[18]=4;
+P[1].discards=[7,4,17,0];P[2].discards=[7,1,17,11,3];
+U.msg='轮到你';U.pending={type:'discard',opts:discardable(me),resolve(){}};render();})()`;
+// what differs between the two tables in the checks of 1: the position, the 胡息 of a win on 八 (passing it rules 八 out), and the hand that is short of the line: 碰十 (1 胡息) with
+// 四五六 叁肆伍 陆柒捌 一二 in hand completes on 三 at 4 胡息; 祁东 wants 6 (2 short), 冷江 has two more 吃 worth nothing on the table (六七八, 七八九) and wants 15 (11 short)
+const TABLES = { qidong: { pos: POSITION, hu8: 9, shortMelds: "[{kind:'peng',t:9,cards:[9,9,9],hu:1}]", short: '2:4:差2胡:off' },
+  lengjiang: { pos: POSITION_3P, hu8: 21, shortMelds: "[{kind:'peng',t:9,cards:[9,9,9],hu:1},{kind:'chi',t:5,cards:[5,6,7],hu:0},{kind:'chi',t:6,cards:[6,7,8],hu:0}]", short: '2:4:差11胡:off' } };
 const PLAYED = (cur) => `(()=>{const me=G.players[0];if(U.pending){me.hand[8]--;me.discards.push(8);}U.pending=null;U.sel=null;const c=G.cur=${cur};
 U.msg=c?(c.p?'别家':'你')+(c.src==='flip'?'从牌墩翻出':'打出')+' <b>'+cname(c.c)+'</b>':'你打出 <b>九</b>，没人要';render();})()`;
 // A crowded table (five melds a seat, twenty discards) and the fullest hint the box can hold.
@@ -134,33 +147,34 @@ const hit = async (pg, phone, t) => { const pt = await pg.evaluate(POINT(t)); if
 const shot = (pg, name, w, h, what) => pg.screenshot({ path: path.join(OUT, 'ting-' + name + '-' + w + 'x' + h + '-' + what + '.png') });
 
 // 1. the hand-built position
-async function position(browser, name, w, h, phone) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+async function position(browser, name, w, h, phone, mode) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, mode), T = TABLES[mode || 'qidong'], sfx = mode ? mode + '-' : '';
   const box = () => pg.evaluate(BOX);
   const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
-  await pg.evaluate(RESET); await pg.evaluate(POSITION);
+  await pg.evaluate(RESET); await pg.evaluate(T.pos);
   let m = await pg.evaluate(MARKS); if (!same(m, [8])) fail(tag, 'marked cards should be 九 only, got ' + JSON.stringify(m));
   const bar = await pg.evaluate(MARK_BAR); if (!same(bar, ['6px', 'rgb(232, 184, 74)'])) fail(tag, 'the gold bar on the marked card should be 6px high and gold, got ' + JSON.stringify(bar));
   let b = await box();
   if (!b || b.head !== '可以听牌' || !same(b.opts, ['打九听3种4张']) || b.cells.length) fail(tag, 'box before picking: ' + JSON.stringify(b));
   if (phone && (await pg.evaluate(DECK_PICS)) !== 0) fail(tag, 'the picture of the deck is drawn although the hint box takes its place');
-  await shot(pg, name, w, h, 'pick');
+  await shot(pg, name, w, h, sfx + 'pick');
   if (!(await hit(pg, phone, 8))) fail(tag, 'could not hit 九');
   b = await box();
   if (!b || b.head !== '打九听牌共4张') fail(tag, 'heading after picking 九: ' + (b && b.head));
   if (cells(b) !== '2:1 7:2 14:1:仅翻出 17:0:off') fail(tag, 'waits after picking 九: ' + cells(b));
-  await pg.waitForTimeout(600); await shot(pg, name, w, h, 'picked'); // let the browser's own tap highlight fade first
+  await pg.waitForTimeout(600); await shot(pg, name, w, h, sfx + 'picked'); // let the browser's own tap highlight fade first
   if (!(await hit(pg, phone, 3))) fail(tag, 'could not hit 四');
   b = await box();
   if (!b || b.head !== '打四不听牌' || b.cells.length) fail(tag, 'box after picking 四: ' + JSON.stringify(b));
   // 九 has been played; the hand waits
+  const up = (await pg.evaluate('G.players.length')) - 1;      // 上家, the last seat: 3 of four, 2 of three
   await pg.evaluate(PLAYED('null')); b = await box();
   if (!b || b.head !== '听牌共4张' || cells(b) !== '2:1 7:2 14:1:仅翻出 17:0:off') fail(tag, 'box while waiting: ' + (b && b.head) + ' / ' + cells(b));
   if ((await pg.evaluate(MARKS)).length) fail(tag, 'cards are marked when it is not my turn to play');
-  await pg.evaluate(PLAYED("{p:3,c:7,src:'flip'}")); b = await box();
+  await pg.evaluate(PLAYED('{p:' + up + ",c:7,src:'flip'}")); b = await box();
   if (cells(b) !== '2:1 7:1:now 14:1:仅翻出 17:0:off') fail(tag, '上家 flips 八: ' + cells(b));
-  await shot(pg, name, w, h, 'waiting');
-  await pg.evaluate(PLAYED("{p:3,c:14,src:'flip'}")); b = await box();
+  await shot(pg, name, w, h, sfx + 'waiting');
+  await pg.evaluate(PLAYED('{p:' + up + ",c:14,src:'flip'}")); b = await box();
   if (cells(b) !== '2:1 7:2 14:0:仅翻出:now 17:0:off') fail(tag, '上家 flips 伍: ' + cells(b));
   await pg.evaluate(PLAYED("{p:2,c:14,src:'discard'}")); b = await box();
   if (cells(b) !== '2:1 7:2 14:0:仅翻出:off 17:0:off') fail(tag, '对家 discards 伍 (a 碰 cannot 跑 a discard): ' + cells(b));
@@ -169,13 +183,13 @@ async function position(browser, name, w, h, phone) {
   // a card I put out myself is never ringed: nobody is asked to win on my own discard (八 is a wait, and one 八 lies on the table)
   await pg.evaluate(PLAYED("{p:0,c:7,src:'discard'}")); b = await box();
   if (cells(b) !== '2:1 7:1 14:1:仅翻出 17:0:off') fail(tag, 'my own discard of 八 (it is not ringed): ' + cells(b));
-  // 过胡: having passed a 9 胡息 win, 八 (9 胡息) is ruled out
-  await pg.evaluate("G.players[0].passedHu = 9"); await pg.evaluate(PLAYED('null')); b = await box();
-  if (!b || b.head !== '听牌共2张' || cells(b) !== '2:1 14:1:仅翻出 17:0:off 7:2:过胡:off') fail(tag, 'after passing a 9 胡息 win: ' + (b && b.head) + ' / ' + cells(b));
+  // 过胡: having passed a win of as many 胡息 as 八 makes (9 in 祁东, 21 in 冷江), 八 is ruled out
+  await pg.evaluate('G.players[0].passedHu = ' + T.hu8); await pg.evaluate(PLAYED('null')); b = await box();
+  if (!b || b.head !== '听牌共2张' || cells(b) !== '2:1 14:1:仅翻出 17:0:off 7:2:过胡:off') fail(tag, 'after passing a ' + T.hu8 + ' 胡息 win: ' + (b && b.head) + ' / ' + cells(b));
   // 胡息不够: 碰十 (1 胡息) with 四五六 叁肆伍 陆柒捌 一二 in hand; 三 completes the hand at 4 胡息, 2 short of the line
-  await pg.evaluate("(()=>{const me=G.players[0];me.passedHu=0;me.melds=[{kind:'peng',t:9,cards:[9,9,9],hu:1}];me.hand=Array(20).fill(0);[3,4,5,12,13,14,15,16,17,0,1].forEach((t)=>me.hand[t]++);G.cur=null;render();})()");
+  await pg.evaluate("(()=>{const me=G.players[0];me.passedHu=0;me.melds=" + T.shortMelds + ";me.hand=Array(20).fill(0);[3,4,5,12,13,14,15,16,17,0,1].forEach((t)=>me.hand[t]++);G.cur=null;render();})()");
   b = await box();
-  if (!b || b.head !== '胡息不够，还不能胡' || cells(b) !== '2:4:差2胡:off') fail(tag, 'short of 胡息: ' + (b && b.head) + ' / ' + cells(b));
+  if (!b || b.head !== '胡息不够，还不能胡' || cells(b) !== T.short) fail(tag, 'short of 胡息: ' + (b && b.head) + ' / ' + cells(b));
   // no hint at all (a hand that is not at its waiting size): no box, and on the phone the picture of the deck is where the box would be; with an empty deck there is no picture
   await pg.evaluate("(()=>{const me=G.players[0];me.passedHu=0;me.melds=[];me.hand=Array(20).fill(0);[1,3,5].forEach((t)=>me.hand[t]++);G.cur=null;U.pending=null;U.sel=null;render();})()");
   if (await box()) fail(tag, 'a hand that is not waiting still has a hint box');
@@ -183,8 +197,8 @@ async function position(browser, name, w, h, phone) {
   if (phone) { await pg.evaluate('G.deck=[];render()'); if ((await pg.evaluate(DECK_PICS)) !== 0) fail(tag, 'the deck is empty and the phone still draws its picture'); }
   // every copy of every wait is already seen (the position above, with the other cards of 三, 八, 伍 put on a table): nothing is worth playing, so no card is marked and there is no box;
   // picking 九 anyway still lists the waits, all grey with 0 left
-  await pg.evaluate(RESET); await pg.evaluate(POSITION);
-  await pg.evaluate("(()=>{G.players[3].discards.push(7,7,2,14);U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render();})()");
+  await pg.evaluate(RESET); await pg.evaluate(T.pos);
+  await pg.evaluate("(()=>{G.players[G.players.length-1].discards.push(7,7,2,14);U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render();})()");
   m = await pg.evaluate(MARKS); if (m.length) fail(tag, 'every wait is used up but cards are marked: ' + JSON.stringify(m));
   if (await box()) fail(tag, 'every wait is used up but the box still says something: ' + JSON.stringify(await box()));
   if (!(await hit(pg, phone, 8))) fail(tag, 'could not hit 九 (waits used up)');
@@ -194,12 +208,12 @@ async function position(browser, name, w, h, phone) {
 }
 
 // 1b. a flip the flipper must 偎/提 itself
-async function forced(browser, name, w, h, phone, sw) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, undefined, sw);
+async function forced(browser, name, w, h, phone, sw, mode) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, mode, sw);
   const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
   for (const s of FORCED) {
     const by = s.by == null ? 1 : s.by, src = s.src || 'flip';
-    await pg.evaluate(RESET); await pg.evaluate(POSITION);
+    await pg.evaluate(RESET); await pg.evaluate(TABLES[mode || 'qidong'].pos);
     await pg.evaluate('(()=>{const P=G.players;P[1].discards=[4,17];P[2].discards=[1,17];' + s.set + '})()');
     await pg.evaluate(PLAYED('{p:' + by + ",c:7,src:'" + src + "'}"));
     const b = await pg.evaluate(BOX), ring = !!b && b.cells.some((c) => c.c === 7 && c.now);
@@ -220,8 +234,8 @@ const LABELS = [ // [the entries ting(0) answers, the words under each card: car
     '0:仅自摸 1:仅别家翻 2:仅打出 3:仅翻出 4:别家翻不胡 5:仅别家'],
   [[entry(6, ['self', 'flip', 'discard']), entry(7, [], { hu: 4, lack: 2 }), entry(8, [], { hu: 9, passed: true })], '6: 7:差2胡 8:过胡']
 ];
-async function labels(browser, name, w, h, phone) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+async function labels(browser, name, w, h, phone, mode) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, mode);
   for (const [ws, want] of LABELS) {
     await pg.evaluate(RESET);
     await pg.evaluate('(()=>{G.ting=()=>' + JSON.stringify(ws) + ';U.pending=null;U.sel=null;G.cur=null;render();})()');
@@ -332,15 +346,27 @@ async function play(browser, name, w, h, phone, mode, sw) {
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), part = (k) => !ONLY.length || ONLY.indexOf(k) >= 0;      // ONLY=position,labels: just those parts
+  { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
+    const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
+    const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
+    if (unknown.length || (process.env.ONLY && !ONLY.length)) { console.error('ONLY=' + process.env.ONLY + ': ' + (unknown.length ? 'unknown part(s) ' + unknown.join(', ') : 'names no part') + '. The parts of this run: ' + PARTS.join(', ')); process.exit(1); }
+  }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
-    if (part('position')) { await position(browser, name, 390, 700, true); await position(browser, name, 1280, 800, false); }
+    if (part('position')) {
+      await position(browser, name, 390, 700, true); await position(browser, name, 1280, 800, false);
+      await position(browser, name, 375, 620, true, 'lengjiang'); await position(browser, name, 1280, 800, false, 'lengjiang');      // 冷江: POSITION_3P
+    }
     if (part('forced')) {
       await forced(browser, name, 390, 700, true); await forced(browser, name, 1280, 800, false);
       // 跑牌自己决定 (the start page's switch off): the hint is about 胡 and 胡 is always asked before a 跑, so nothing changes
       await forced(browser, name, 390, 700, true, ['paoauto']); await forced(browser, name, 1280, 800, false, ['paoauto']);
+      await forced(browser, name, 375, 620, true, undefined, 'lengjiang'); await forced(browser, name, 1280, 800, false, undefined, 'lengjiang');      // 冷江: POSITION_3P
     }
-    if (part('labels')) { await labels(browser, name, 390, 700, true); await labels(browser, name, 1280, 800, false); }
+    if (part('labels')) {
+      await labels(browser, name, 390, 700, true); await labels(browser, name, 1280, 800, false);
+      await labels(browser, name, 375, 620, true, 'lengjiang'); await labels(browser, name, 1280, 800, false, 'lengjiang');
+    }
     if (part('layout')) {
       // 庄 is written out, never drawn: it goes round the seats with the sizes (seat 0 to 3 on the five phones, 3 on the desktop), so that every seat has the 庄 chip on its name tag in some run
       for (let i = 0; i < PHONES.length; i++) await layout(browser, name, PHONES[i][0], PHONES[i][1], true, undefined, i % 4);

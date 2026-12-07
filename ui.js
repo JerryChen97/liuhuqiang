@@ -318,6 +318,15 @@ function render() {
   for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
 }
+// Why 胡 is grey while 吃 / 碰 / 跑 is asked (B-48): the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
+// the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win.
+function huWhy(p) {
+  const me = G.players[0], cur = G.cur; if (!cur || cur.c !== p.c) return '';
+  const h = checkHu(me, p.c, cur.p === 0 ? 'self' : cur.src), reach = h && h.hu >= G.minHu;
+  if (reach && h.hu > me.passedHu && !me.dead && (cur.src !== 'discard' || G.huDiscard)) return '';
+  const say = reach && h.hu <= me.passedHu ? '过胡了，这张胡不了' : !h && shownHu(me) >= G.minHu ? '胡息够了，但这张凑不成牌' : '这张胡不了';
+  return '<br><span class="mut why" style="font-size:12px">' + say + '</span>';
+}
 function draw() {
   const st = document.getElementById('stage');
   if (!U.started) { st.innerHTML = startHtml(); if (window.TUT) TUT.decorate(st); return; }
@@ -330,6 +339,7 @@ function draw() {
   else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'pao') hint = '要跑 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
+  if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
