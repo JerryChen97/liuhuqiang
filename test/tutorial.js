@@ -132,6 +132,7 @@ const PHRASES = {
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
   no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
+  startsw: { must: [/这几项在开局页可以自己改：放炮、放炮必胡、打明跑/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/] },          // 开局页上能改的是这三项，翻醒不在里面（startswitches）
   lj_mt2: { must: [/一点珠（红字只有一张）/, /一块匾（红字全在同一个门子里，这个门子全红，不是将）/], not: [/一点珠（红字只有[二两三四五六七八九十]/] },          // 汉字写的数也钉住（ljmt2：一点珠 = 恰好 1 张红字；全红的门子是将（一对）不算一块匾）
   lj_shape: { must: [/庄家多一张/], not: [/庄家多[二两三四]张/] },          // modeshape：庄家比闲家多一张
   lj_peel: { must: [/三人胡息 100、30、40，结果 \+130、−80、−50/], not: [] }          // 朋友的算例是三人（ljpeel 用 3 个人算）
@@ -902,6 +903,34 @@ Object.assign(CHECKS, {
       await g.react(0, e, 'flip');
       eq(tag + 'still forced to 偎 on its own flip, without being asked', [g.players[0].melds.map((m) => m.kind).join(), rec.peng.indexOf(0) >= 0], ['wei', false]);
     }
+  }
+});
+
+Object.assign(CHECKS, {
+  async startswitches() {          // 开局页的三个开关：放炮、放炮必胡、打明跑。引擎按局收这三项；开局页怎么画、怎么传，读 ui.js 核对（浏览器里的点法在 test/ui.js）
+    // 各玩法的默认值（写死）：点玩法按钮时三个开关回到这几个值；引擎里的 MODES 要和这里一致
+    const DEF = { qidong: { fang: true, must: false, ming: true }, lengjiang: { fang: true, must: false, ming: false } };
+    eq('startswitches: the rule sets this check knows', Object.keys(E.MODES).sort(), Object.keys(DEF).sort());
+    for (const mode of Object.keys(DEF)) {
+      const M = E.MODES[mode];
+      eq('startswitches ' + mode + ': the defaults in MODES (放炮, 放炮必胡, 打明跑)', [M.huDiscard, M.mustHuDiscard, M.mingPao], [DEF[mode].fang, DEF[mode].must, DEF[mode].ming]);
+      // 不传选项：用玩法的默认值；传了：局里就是传进去的值（八种组合）
+      const d = new E.Game(noop, { mode });
+      eq('startswitches ' + mode + ': a game without the options has the rule set\'s values', [d.huDiscard, d.mustHuDiscard, d.mingPao], [DEF[mode].fang, DEF[mode].must, DEF[mode].ming]);
+      for (const fang of [true, false]) for (const must of [true, false]) for (const ming of [true, false]) {
+        const g = new E.Game(noop, { mode, huDiscard: fang, mustHuDiscard: must, mingPao: ming, xingBonus: 1 });
+        eq('startswitches ' + mode + ' with 放炮 ' + fang + ', 必胡 ' + must + ', 打明跑 ' + ming + ': what the game has', [g.huDiscard, g.mustHuDiscard, g.mingPao], [fang, must, ming]);
+      }
+    }
+    // 开局页（ui.js 的源码）：三个开关各一个，文字是“……：开/关”；放炮必胡只在放炮开着时才画；点玩法按钮三项回到玩法的值；点开始把三项都传给引擎
+    eq('startswitches: the 放炮 switch', /data-act="fang" role="switch" aria-checked="' \+ U\.fang \+ '">别人打出的牌也能胡（放炮）：' \+ \(U\.fang \? '开' : '关'\)/.test(UI), true);
+    eq('startswitches: the 放炮必胡 switch is drawn only while 放炮 is on', /\(U\.fang \? '<button class="chip tog" data-act="must" role="switch" aria-checked="' \+ U\.must \+ '">放炮必胡：' \+ \(U\.must \? '开' : '关'\) \+ '<\/button>' : ''\)/.test(UI), true);
+    eq('startswitches: the 打明跑 switch', /data-act="ming" role="switch" aria-checked="' \+ U\.ming \+ '">打明跑：' \+ \(U\.ming \? '开' : '关'\)/.test(UI), true);
+    // （正则里只钉住这三项，别的项（以后别的分支加的）可以写在旁边）
+    eq('startswitches: the three start at the values of the rule set (swOf reads MODES)', /const swOf = \(id\) => \(\{[^}]*\bfang: !!MODES\[id\]\.huDiscard\b[^}]*\bmust: !!MODES\[id\]\.mustHuDiscard\b[^}]*\bming: !!MODES\[id\]\.mingPao\b[^}]*\}\);\s*Object\.assign\(U, swOf\(U\.pick\)\);/.test(UI), true);
+    eq('startswitches: choosing a rule set puts the three back to its values', /if \(b\.dataset\.mode\) \{[^}]*Object\.assign\(U, swOf\(U\.pick\)\)/.test(UI), true);
+    eq('startswitches: each switch flips its own value', [/act === 'fang'\) \{ U\.fang = !U\.fang;/, /act === 'must'\) \{ U\.must = !U\.must;/, /act === 'ming'\) \{ U\.ming = !U\.ming;/].map((re) => re.test(UI)), [true, true, true]);
+    eq('startswitches: starting hands all three to the engine', /new Game\(io, \{[^}]*\bhuDiscard: U\.fang\b[^}]*\bmustHuDiscard: U\.must\b[^}]*\bmingPao: U\.ming\b[^}]*\}\)/.test(UI), true);
   }
 });
 
