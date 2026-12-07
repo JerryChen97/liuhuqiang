@@ -8,6 +8,10 @@
 // 这类说法和场景对一遍；每条规则断言配“该有”“不该有”的短语；台账里不是“已裁定”的规则，这一课的小结最后一段必须有免责句。
 // 前三课的文字小改（术语一句话说清、谁能吃、吃碰之后从谁翻牌、四个按钮、“手里凑成的门子”）：每个说法对应一条规则断言，引擎里能验的都让引擎验，
 // 界面上的做法（按钮）读 ui.js 核对；每处改动在 STEP_PHRASES 里钉在它所在的那一步，以后有人把那句话改没了就红。
+// 第 5、6 课和第二层开关那一步的文字小改（审查 PR #14、#8、#15、#16 里没红的注入）：SPOTS 把句子钉在“哪一步的哪个字段”（正文、答对的话、点错的提示、对比卡），
+// TERMS 查“对家”“闲家”“臭牌”第一次出现的地方有解释，checkCount 查“有 N 件事”的 N，checkSceneWords 查正文和场景对得上（“两个提”、“XY 在等 Z”、玩法名后面的数），
+// checkSwitchText 把开局页（ui.js）的开关和课里列的、断言 startsw 的文字逐个对一遍，FACT_TEXT 钉住断言自己的 text；这些核对本身在 meta 自测里改课文试红。
+// 新的引擎检查：ownfirst（翻牌人自己必须偎、提时别人不被问胡）、musthu（放炮必胡）、duijia（座位的叫法，读 ui.js），sishou 多测死手自己翻出第四张。
 // Usage: node test/tutorial.js            Exits 1 on any failure.
 //        node test/tutorial.js --table    打印“规则断言和出处”表（写 PR 描述用）
 const fs = require('fs'), path = require('path');
@@ -29,7 +33,8 @@ const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++)
 const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
-  'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述' };
+  'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述',
+  'RL-25': '开关', 'RL-26（待 SPM 补）': '待补出处' };          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 台账里还没有这一条（翻牌人自己必须偎或提时别人不被问胡），SPM 补上以后，FACTS.ownfirst 的 ledger 改成 RL-26，这里的键跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
@@ -71,8 +76,16 @@ function sceneUnits(s) {
   }
   return null;
 }
-// 文字里关于门子的说法：“全部成了门子”“都成了门子”，和“N 个门子”（N 写阿拉伯数字或汉字）
-const claimsOf = (shown) => ({ all: /(都|全部|全)(凑)?成了?门子/.test(shown), counts: Array.from(shown.matchAll(/(\d+|[一二三四五六七八九十])\s*个门子/g)).map((m) => (/\d/.test(m[1]) ? +m[1] : SN.indexOf(m[1]) + 1)) });
+// 文字里关于门子的说法：“全部成了门子”“都成了门子”，和数场景里门子的“N 个门子”（N 写阿拉伯数字或汉字）。
+// 只有这两种说法是在数：“分成/共有/有/成了/凑成 N 个门子”和“N 个门子已经成型/成了/都成”。泛指的“一个门子”“每个门子”“这个门子”不算
+// （审查 PR #8：第 1 课第 2 步写成“这样的一组叫一个门子”，被当成“场景里有 1 个门子”报了错）。下面的 meta 自测钉着这几种说法
+const CN_NUM = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+const numVal = (x) => (/^\d+$/.test(x) ? +x : CN_NUM[x]);
+const NUM_RE = '\\d+|[一二两三四五六七八九十]';
+const claimsOf = (shown) => ({
+  all: /(都|全部|全)(凑)?成了?门子/.test(shown),
+  counts: Array.from(shown.matchAll(new RegExp('(?:分成|共有?|有|成了|凑成了?)\\s*(' + NUM_RE + ')\\s*个门子|(' + NUM_RE + ')\\s*个门子\\s*(?:已经)?(?:成型|成了|都成)', 'g'))).map((m) => numVal(m[1] || m[2]))
+});
 
 // 场景里所有的牌组：手里的（hand 摞、plain 手里或翻出的牌）、亮在桌上的（meld）、桌子中间的牌（center）
 function sceneGroups(s) {
@@ -113,9 +126,9 @@ const PHRASES = {
   priority: { must: [/先问谁能胡；没人胡，能跑的人自动跑；再问谁能碰；最后才问谁能吃/, /胡最大，其次是碰，吃排在最后/], not: [/先问谁能(吃|碰)/, /吃(最大|优先)/] },
   multihu: { must: [/这个游戏里按座次一家一家问/, /翻出的牌，先问翻牌的人，再问他的下家、下下家；打出的牌，从打牌人的下家问起/, /先说“胡”的人胡牌，后面的人不再问/], not: [/打出的牌，先问打牌的人/] },
   dealti: { must: [/手里有四张一样的，自动亮成提，不用翻牌/], not: [/四张一样[^。；]{0,8}(可以|要)?不提/] },
-  dealer2ti: { must: [/庄家不补牌也不打牌，直接轮到下家翻牌/], not: [/庄家[^。；，]{0,6}(补一张|补牌再打)/] },
-  fan2ti: { must: [/闲家补一张牌/], not: [/闲家[^。；]{0,6}不补/] },
-  firstdealer: { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(固定|一定是|总是)/] },
+  dealer2ti: { must: [/庄家不补牌也不打牌，直接轮到下家翻牌/], not: [/(?<!不是)庄家[^。；，]{0,6}(补一张|补牌再打)/] },          // “闲家（不是庄家的人）补一张牌”里的“庄家”不算
+  fan2ti: { must: [/闲家（不是庄家的人）补一张牌/], not: [/闲家[^。；]{0,6}不补/, /不是庄家的人[^。；]{0,4}不补/] },
+  firstdealer: { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(固定|一定是|总是)/, /第一局[^。；]{0,8}(是你|你来?(坐|当)庄|你是庄家)/, /第一局[^。；]{0,8}(是|由)(电脑|对手|下家|上家|对家)/] },          // 审查 PR #14 的 I21：第 5 课 #7 改成“第一局的庄家是你”
   chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再吃/] },
   chou2: { must: [/你按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰/, /大字 叁 还能吃/], not: [/放过的牌[^。；]{0,10}(?<!不)(可以|能)再(吃|碰)/] },
   bipai: { must: [/手里如果还有同样的牌，也要一起吃进去，这叫比牌；凑不成句子，就不能吃/], not: [/比牌[^。；]{0,8}(可以不|不用|不必)/] },
@@ -133,7 +146,10 @@ const PHRASES = {
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
   no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
-  startsw: { must: [/这几项在开局页可以自己改：放炮、放炮必胡、打明跑/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/] },          // 开局页上能改的是这三项，翻醒不在里面（startswitches）
+  startsw: { must: [/开局页上能自己改的开关/, /用开局页上的开关/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/, /这几项在开局页可以自己改/, /把“放炮”关掉/] },          // 开局页上能改的是这四个开关，翻醒不在里面（startswitches；SW_WANT 和 checkSwitchText 把课里列的和 ui.js 里画的逐个对一遍）
+  ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
+  duijia: { must: [/对家（坐在你对面的一位）/], not: [/对家[^。；，]{0,6}(下家|上家|旁边)/] },
+  musthu: { must: [/放炮必胡（别人打出的牌能胡就必须胡）/], not: [/放炮必胡[^。；]{0,8}(翻出的牌|牌墩)/] },
   lj_mt2: { must: [/一点珠（红字只有一张）/, /一块匾（红字全在同一个门子里，这个门子全红，不是将）/], not: [/一点珠（红字只有[二两三四五六七八九十]/] },          // 汉字写的数也钉住（ljmt2：一点珠 = 恰好 1 张红字；全红的门子是将（一对）不算一块匾）
   lj_shape: { must: [/庄家多一张/], not: [/庄家多[二两三四]张/] },          // modeshape：庄家比闲家多一张
   lj_peel: { must: [/三人胡息 100、30、40，结果 \+130、−80、−50/], not: [] }          // 朋友的算例是三人（ljpeel 用 3 个人算）
@@ -158,6 +174,70 @@ const STEP_PHRASES = {
   'round#2': [/牌墩（还没翻的牌叠成的一摞）/],
   'round#3': [/胡和碰，谁都可以拿牌/, /翻出的牌，翻牌人自己和他的下家能吃/, /别人打出的牌，只有下家能吃/, /叫放炮/, /弃牌（没人要的牌，放在各自面前）/, /吃或碰之后，那个人打一张牌/],
   'round#4': [/没人要它，就落进你的弃牌/]
+};
+// 按位置钉住的句子（审查 PR #14 注入 15 次没红，审查 PR #8 的 M2、T4、T5、T8、T10 和探针也没红：句子只被钉在一处、答对答错的提示内容没人读、场景和正文的对应没核对）。
+// 键：“课 id#第几步 字段”。字段：text（正文各段连起来）、title、ok（答对的话）、hint、compare（对比卡所有格子）、wrong.键（点错这个选项的提示）。
+// must：这个位置的文字里必须有；not：一次也不能有（短语，不是整段逐字比对：换个说法不红，意思改了就红）。
+// PHRASES 看“用到这条断言的所有步骤合起来”，STEP_PHRASES 看“这一步所有会显示的字”：同样的话在别处、或同一步的别的字段里还有一句，它们就红不了；SPOTS 只看这一个位置。
+// 数（每人几张、起胡线、胡息表）都用上面写死的 MODES_WANT、HU_WANT 和独立的 COMBOS 拼出来，不抄课里的话。
+const MQ = MODES_WANT.qidong, ML = MODES_WANT.lengjiang;
+const HU_SENT = (() => { const h = (s) => comboOf(tl(s)).hu; if (h('一二三') !== h('二七十') || h('壹贰叁') !== h('贰柒拾') || h('三四五') !== 0 || h('三三叁') !== 0) throw new Error('the combo table does not fit the sentence of lesson 2'); return '一二三、二七十小字 ' + h('一二三') + '，壹贰叁、贰柒拾大字 ' + h('壹贰叁') + '，坎小字 ' + HU_WANT.kan[0] + ' 大字 ' + HU_WANT.kan[1] + '，其余一句话和绞牌 ' + h('三四五'); })();
+const SPOTS = {
+  // 第 1 课
+  'tiles#3 text': { must: [/二七十[^。；]{0,12}也是一句话/], not: [/不是一句话/] },          // 审查 PR #8 的 T4
+  'tiles#4 text': { must: [/同一个数字，大字小字混在一起/], not: [/同一种字，大字小字/] },          // T5
+  // 第 2 课
+  'goal#5 text': { must: [new RegExp('祁东六胡抢[^。；]{0,4}' + MQ.minHu + ' 胡息'), new RegExp('冷江字牌[^。；]{0,4}' + ML.minHu + ' 胡息'), new RegExp('每人 ' + ML.deal + ' 张')], not: [] },
+  'goal#6 wrong.peng': { must: [/只有一张 三，碰不了/], not: [/有两张|可以碰|能碰/] },          // T8
+  'goal#7 text': { must: HU_SENT.split('，').map((x) => new RegExp(x)), not: [] },          // 探针 X3：胡息表那句，每一段的数从独立的 COMBOS 和 HU_WANT 来
+  // 第 3 课
+  'round#1 text': { must: [new RegExp('祁东六胡抢每人发 ' + MQ.deal + ' 张'), new RegExp('共 ' + (MQ.deal + 1) + ' 张'), new RegExp('冷江字牌每人 ' + ML.deal + ' 张，庄家 ' + (ML.deal + 1) + ' 张')], not: [] },          // T4、探针 X7、X8
+  'round#4 text': { must: [/手机上也可以把牌往上划/], not: [/电脑上[^。；]{0,6}(划|往上)/] },          // 探针 X6
+  'round#5 compare': { must: [new RegExp('祁东每人 ' + MQ.deal + ' 张，庄家 ' + (MQ.deal + 1) + ' 张')], not: [] },
+  'round#6 compare': { must: [/有提或跑时，再多一对一样的牌/], not: [/有(偎|碰|吃)[^。；）]{0,6}(再|还要)多一对/, /三张一样的牌/] },          // 探针 X5
+  'round#7 text': { must: [/一句话要同一种字/], not: [/不分花色/, /大字小字不分/] },          // M2
+  // 第 4 课
+  'melds#6 text': { must: [/手里正好有一对一样的，必须偎/], not: [/手里[^。；]{0,6}(三|四)张[^。；]{0,8}必须偎/] },          // V03
+  // 第 5 课
+  'priority#1 text': { must: [/只有一个例外/], not: [/没有(什么|任何)?例外/, /无例外/] },          // I33（第三句“另外，开局页的……”由 PHRASES.paochoice 钉）
+  'priority#2 text': { must: [/能胡就先问你胡不胡/], not: [] },          // I03a
+  'priority#2 wrong.pass': { must: [/按“过”就是不胡/], not: [/过”就是胡|过就是胡/] },          // V12
+  'priority#3 text': { must: [/翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/], not: [] },
+  'priority#4 text': { must: [/对家（坐在你对面的一位）/], not: [] },
+  'priority#4 wrong.s0': { must: [/吃排在最后/], not: [/最前|吃(最大|优先)|先轮到你/] },          // V08
+  'priority#4 wrong.s1': { must: [/碰比吃先/, /胡比碰还先/], not: [/吃比碰先/] },
+  'priority#5 text': { must: [/翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了/], not: [] },
+  'priority#7 text': { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(是你|你来?(坐|当)庄|你是庄家)/] },          // I21
+  'priority#8 text': { must: [/能胡的牌，先问你胡不胡/, /翻牌的人自己偎、提时，别人不被问胡/], not: [] },          // I03c
+  // 第 6 课
+  'pitfalls#2 wrong.ask': { must: [/不能再吃/], not: [/碰/] },
+  'pitfalls#2 ok': { must: [/不能再吃同样的牌/], not: [/碰/] },          // V10
+  'pitfalls#3 wrong.no': { must: [/大字 叁 是另一种牌/], not: [/同一种牌|同样的牌/] },          // V09
+  'pitfalls#3 ok': { must: [/只有同样的那种牌才不能再吃/, /大字 叁 还能吃/], not: [/叁 也不能吃/] },
+  'pitfalls#5 text': { must: [/胡息还是一样/], not: [/胡息(更高|变高|高了|增加|变多|比[^。；，]{0,4}高)/] },          // I04c
+  'pitfalls#6 text': { must: [/别人翻出了第四张/], not: [/自己翻出/] },          // 补：第四张是别人翻出来的（死手的人自己翻出来是提）
+  'pitfalls#6 ok': { must: [/偎着的 五 自动变成跑/], not: [/变成提/] },          // V11
+  'pitfalls#6 wrong.no': { must: [/这张牌自动跑/], not: [/自动提/] },
+  'pitfalls#7 text': { must: [/这一局不能再吃（放过不碰的牌也不能再碰）/], not: [/不能再吃[、，]\s*(不能再)?碰/] },          // I30
+  // 第二层（开局页的开关）
+  'lengjiang#2 text': { must: [/开局页上的开关/], not: [/把“放炮”关掉|把放炮关掉/] }
+};
+// 术语第一次出现的地方要有一句话解释：从第一课往下，第一个用到这个词的步骤必须是 at，那一步的说明卡里有 def，而且词在说明卡里第一次出现就在 def 里面
+const TERMS = [
+  { term: '臭牌', at: 'pitfalls#1', def: /（这两种叫臭牌）/ },
+  { term: '对家', at: 'priority#4', def: /对家（坐在你对面的一位）/ },
+  { term: '闲家', at: 'priority#6', def: /闲家（不是庄家的人）/ }
+];
+// 开局页（ui.js startHtml）上的开关，按画的顺序：[data-act, 短名]。短名取标签里括号中的（“别人打出的牌也能胡（放炮）：开”→ 放炮），没有括号取冒号前面的
+const SW_WANT = [['fang', '放炮'], ['must', '放炮必胡'], ['ming', '打明跑'], ['paoauto', '跑牌自动进行']];
+const START_SW = Array.from(UI.matchAll(/data-act="(\w+)" role="switch" aria-checked="' \+ U\.\w+ \+ '">([^：']+)：/g)).map((m) => [m[1], (m[2].match(/（([^）]+)）/) || [0, m[2]])[1]]);
+// FACT 自己的 text（课里不显示，是“这条断言说什么”的记录，出处的核对按它来）：关键的短语要钉住。审查 PR #16 的注入 i17：把 startsw 的 text 里“放炮必胡”改成“翻醒”，没有任何检查读它
+const FACT_TEXT = {
+  startsw: { must: [new RegExp(SW_WANT.map((x) => x[1]).join('、') + '四项'), /放炮必胡只在放炮开着时才有/, /跑牌自动进行和放炮无关/, /选玩法时四项回到该玩法的默认值/], not: [/三项|五项|六项/, /翻醒/] },
+  ownfirst: { must: [/翻牌的人自己必须偎或提（手里有一对或三张，或桌上已经偎着）/, /他先看自己胡不胡，不胡就马上偎、提/, /别人哪怕能胡这张牌，也不被问胡（碰、吃也不问）/], not: [] },
+  duijia: { must: [/四人局里坐在你对面的人（座位隔一个）/, /三人局没有对家/], not: [] },
+  musthu: { must: [/开着时，别人打出的牌你能胡就直接胡，不问你/, /牌墩翻出的牌还是问/], not: [] },
+  paochoice: { must: [/关掉后，跑不再自动，轮到能跑时牌桌问你要不要跑（偎和提仍然自动）/], not: [/偎和提[^。；]{0,6}(也|都)(不再)?(问|由你)/] }
 };
 // 一个“手里 ＋ 翻出 → 亮出来的”场景让引擎真走一遍：生成的亮牌（种类、牌、胡息）必须和画的一样；“自己翻出”只在自己翻时才写
 async function flowByEngine(where, fl) {
@@ -202,7 +282,7 @@ function rig(seats, o) {
     askPao: async (p, c, kind) => { asked.push({ q: 'pao', p, c, kind }); return !!(o.pao && o.pao(p)); },          // 只在 paoAuto 关掉时才会被问到
     askDiscard: async (p, opts) => opts[0]
   };
-  const g = new E.Game(io, { mode: o.mode || 'qidong', huDiscard: o.huDiscard, paoAuto: o.paoAuto });
+  const g = new E.Game(io, { mode: o.mode || 'qidong', huDiscard: o.huDiscard, paoAuto: o.paoAuto, mustHuDiscard: o.mustHuDiscard });
   g.deck = Array(40).fill(0).map((_, i) => i % 20);          // 谁也不该补张；真补了，手牌张数的检查会看到
   for (let i = 0; i < g.n; i++) { const p = g.players[i], x = seats[i] || {}; p.hand = hand0(x.hand || ''); p.melds = (x.melds || []).map((m) => Object.assign({}, m, { cards: m.cards.slice() })); p.discards = []; p.noChi = new Set(); p.noPeng = new Set(); p.passedHu = 0; p.dead = false; p.mingpao = false; }
   return { g, asked, q: (kind) => asked.filter((a) => a.q === kind).map((a) => a.p) };
@@ -614,7 +694,9 @@ const CHECKS = {
       eq('sishou ' + name + ' (dead): not asked at all', d.asked.map((x) => x.q + x.p), []);
     }
     { const r = rig({ 0: { hand: '', melds: [mk('wei', '五')] } }); r.g.players[0].dead = true; await r.g.react(3, t5, 'flip');
-      eq('sishou: a dead seat\'s 偎 still becomes a 跑 when the 4th card comes, nobody asked', [r.asked, r.g.players[0].melds.map((m) => m.kind)], [[], ['pao']]); }
+      eq('sishou: a dead seat\'s 偎 still becomes a 跑 when ANOTHER seat flips the 4th card, nobody asked', [r.asked, r.g.players[0].melds.map((m) => m.kind)], [[], ['pao']]); }
+    { const r = rig({ 0: { hand: '', melds: [mk('wei', '五')] } }); r.g.players[0].dead = true; await r.g.react(0, t5, 'flip');
+      eq('sishou: ... but when the dead seat flips the 4th card ITSELF it is a 提, not a 跑, and nobody is asked either (that is why lesson 6 says 别人翻出了第四张)', [r.asked, r.g.players[0].melds.map((m) => m.kind)], [[], ['ti']]); }
     { const r = rig({ 0: { hand: '一二三壹贰叁七八九十十', melds: [mk('wei', '五')] } }, { hu: () => false }); await r.g.react(3, t5, 'flip');
       eq('sishou control: a seat that is not dead, holding a winning hand, is asked about 胡 first, then the 跑 happens by itself', [r.asked.map((x) => x.q + x.p), r.g.players[0].melds.map((m) => m.kind)], [['hu0'], ['pao']]); }
   },
@@ -757,6 +839,53 @@ const CHECKS = {
     eq('buttons: 过 → nothing is taken, the card is discarded (胡、碰、吃)', [hp.type, h.g.players[1].discards, pp.r.g.players[0].melds, pp.r.g.players[3].discards, cp.r.g.players[0].melds, cp.r.g.players[3].discards], ['draw', [c], [], [tl('五')[0]], [], [tl('三')[0]]]);
   }
 };
+
+// ---- 第 5 课补的几条（翻牌人自己偎提时别人不被问胡、对家、放炮必胡）-------------------------------------------------------------
+// 这几条用到 TABLE（第二层用到的引擎检查那一段才定义），函数里用的时候已经定义好了
+Object.assign(CHECKS, {
+  async ownfirst() {      // 翻出的牌，翻牌的人自己必须偎或提（手里一对或三张，或桌上偎着的）：他先看自己胡不胡，不胡就马上偎、提；别人哪怕能胡这张牌也不被问（胡、碰、吃都不问）。
+    // 对照：翻牌人手里只有一张（不是偎也不是提）、桌上碰着的第四张（是跑，不在这个例外里）：别人照常先被问胡。四人局和三人局各做一遍；别的座位手里都是“翻出这张牌就能胡”的牌（摆法同 multihu：每家一手，不管牌的张数合不合）。
+    for (const mode of Object.keys(TABLE)) {
+      const T0 = TABLE[mode], c = tl(T0.c)[0], n = MODES_WANT[mode].n, deal = MODES_WANT[mode].deal, P = 1, others = [...Array(n).keys()].filter((i) => i !== P);
+      const seatsFor = (flipper) => { const st = { [P]: flipper }; others.forEach((i) => { st[i] = { hand: T0.win }; }); return st; };
+      const yes = { hu: () => true, peng: () => true, chi: (p, pl) => pl[0] };
+      for (const [name, flipper, kind] of [
+        ['手里一对：偎', { hand: nm(c) + nm(c) + junk(deal - 2, c) }, 'wei'],
+        ['手里三张：提', { hand: nm(c).repeat(3) + junk(deal - 3, c) }, 'ti'],
+        ['桌上偎着的第四张：提', { hand: junk(deal - 3, c), melds: [mk('wei', nm(c))] }, 'ti']
+      ]) {
+        const w = 'ownfirst ' + mode + ' ' + name + ': ';
+        eq(w + 'the other seats can win on the card (checked by the engine and by the independent checker)', others.map((i) => [E.checkHu(pl0(T0.win), c, 'flip').hu >= MODES_WANT[mode].minHu, specHu(pl0(T0.win), c, 'flip', true) >= MODES_WANT[mode].minHu]), others.map(() => [true, true]));
+        const r = rig(seatsFor(flipper), Object.assign({ mode }, yes)), res = await r.g.react(P, c, 'flip');
+        eq(w + 'everybody would say yes to everything, yet nobody was asked anything (no 胡, no 碰, no 吃)', r.asked, []);
+        eq(w + 'the flipper made the meld at once and now has to discard; nobody won and nobody else has a meld', [r.g.players[P].melds.map((m) => m.kind), res.type, res.p, !!res.win, others.map((i) => r.g.players[i].melds.length)], [[kind], 'discard', P, false, others.map(() => 0)]);
+      }
+      // 对照一：翻牌人手里只有一张：不是偎也不是提，别人照常被问（从翻牌人的下家起，第一个说“胡”的人胡牌）
+      { const r = rig(seatsFor({ hand: nm(c) + junk(deal - 1, c) }), Object.assign({ mode }, yes)), res = await r.g.react(P, c, 'flip');
+        eq('ownfirst ' + mode + ' control, one card in hand: the next seat is asked about 胡 and wins', [r.q('hu'), res.win && res.win.winner], [[(P + 1) % n], (P + 1) % n]); }
+      // 对照二：桌上碰着的第四张自己翻出，是跑（不是偎也不是提）：别人先被问胡；都不胡，才轮到翻牌人跑
+      { const r = rig(seatsFor({ hand: junk(deal - 3, c), melds: [mk('peng', nm(c))] }), Object.assign({ mode }, { hu: () => false })), res = await r.g.react(P, c, 'flip');
+        eq('ownfirst ' + mode + ' control, a 碰 on the table and the fourth flipped: every other seat is asked about 胡 first (seat order from the flipper), nobody says yes, then the flipper runs', [r.q('hu'), r.g.players[P].melds.map((m) => m.kind), res.type, res.p], [others.map((i) => i).sort((a, b) => ((a - P + n) % n) - ((b - P + n) % n)), ['pao'], 'discard', P]); }
+    }
+  },
+  duijia() {              // 对家：四人局里坐在你对面的人（座位 0 的对面是座位 2：隔一个），三人局没有对家。ui.js 的 ROLE 表给每个座位起的名字
+    const m4 = UI.match(/else \{ NAMES = \[[^\]]*\]; ROLE = (\[[^\]]*\]);/), m3 = UI.match(/n === 3\) \{ NAMES = \[[^\]]*\]; ROLE = (\[[^\]]*\]);/);
+    const arr = (m) => m && JSON.parse(m[1].replace(/'/g, '"'));          // ['', '下家', '对家', '上家'] 这样的数组字面量
+    const role4 = arr(m4), role3 = arr(m3);
+    eq('duijia: the seat names in ui.js (four players: 你, 下家, 对家, 上家; three players: 你, 下家, 上家)', [role4, role3], [['', '下家', '对家', '上家'], ['', '下家', '上家']]);
+    eq('duijia: the 对家 is seat 2 of 4, the seat across the table from seat 0 (half the table away); the 下家 is the next seat and the 上家 the one before', [role4.indexOf('对家'), MODES_WANT.qidong.n / 2, role4.indexOf('下家'), role4.indexOf('上家')], [2, 2, 1, MODES_WANT.qidong.n - 1]);
+    eq('duijia: with three players there is no 对家', role3.indexOf('对家'), -1);
+  },
+  async musthu() {        // 放炮必胡：开着时，别人打出的牌，能胡的人不被问、直接胡（从打牌人的下家起，第一个能胡的人）；牌墩翻出的牌还是问；关着时（两个玩法的默认）打出的牌也是问
+    const c = tl(TU.WINS.A.c)[0], seats = { 0: { hand: TU.WINS.A.hand }, 2: { hand: TU.WINS.A.hand } };          // 座位 0（你）和座位 2 都能胡
+    const run = async (must, src, P) => { const r = rig(seats, { hu: () => false, mustHuDiscard: must }), res = await r.g.react(P, c, src); return [r.q('hu'), res.win ? res.win.winner : null]; };
+    eq('musthu on, seat 3 discards: seat 0 (first from the discarder\'s next seat) wins without a question', await run(true, 'discard', 3), [[], 0]);
+    eq('musthu on, seat 1 discards: seat 2 wins without a question', await run(true, 'discard', 1), [[], 2]);
+    eq('musthu on, but the card is flipped from the deck by seat 3: still asked (seats 0 and 2 both say no)', await run(true, 'flip', 3), [[0, 2], null]);
+    eq('musthu off (the default of both rule sets), seat 3 discards: asked, seats 0 and 2 both say no', await run(false, 'discard', 3), [[0, 2], null]);
+    eq('musthu: the default of both rule sets is off', [E.MODES.qidong.mustHuDiscard, E.MODES.lengjiang.mustHuDiscard], [false, false]);
+  }
+});
 
 // 冷江的放炮罚（教程冷江课里的话）：名堂、累计到 100、剥皮、放炮的人扣多少。牌例是手写的 21 张（7 个门子），预期值手写，不读课程数据；
 // 门子的胡息直接给定（hu），门子只用来定红字的张数和红字在哪几个门子里。红字是二七十和贰柒拾。名堂的界限逐条测在 test/mingtang.js，这里只钉课里说的话。
@@ -957,6 +1086,8 @@ Object.assign(CHECKS, {
     eq('startswitches: choosing a rule set puts the three back to its values', /if \(b\.dataset\.mode\) \{[^}]*Object\.assign\(U, swOf\(U\.pick\)\)/.test(UI), true);
     eq('startswitches: each switch flips its own value', [/act === 'fang'\) \{ U\.fang = !U\.fang;/, /act === 'must'\) \{ U\.must = !U\.must;/, /act === 'ming'\) \{ U\.ming = !U\.ming;/].map((re) => re.test(UI)), [true, true, true]);
     eq('startswitches: starting hands all three to the engine', /new Game\(io, \{[^}]*\bhuDiscard: U\.fang\b[^}]*\bmustHuDiscard: U\.must\b[^}]*\bmingPao: U\.ming\b[^}]*\}\)/.test(UI), true);
+    // 第四个开关（FACT startsw 的文字说“跑牌自动进行和放炮无关”）：它接在打明跑后面，是页面里的一段普通字符串，不在放炮必胡那样的 (U.fang ? … : '') 里面
+    eq('startswitches: the 跑牌自动进行 switch is drawn whatever 放炮 says (a plain piece of the page after 打明跑, not inside a (U.fang ? … : \'\'))', /data-act="ming" role="switch"[^\n]*<\/button>' \+\s*(?:\/\/[^\n]*\s*)*'<button class="chip tog" data-act="paoauto"/.test(UI), true);
   }
 });
 
@@ -993,6 +1124,102 @@ Object.assign(CHECKS, {
     eq('sharedrules: one 胡息 table for every rule set', E.HU, HU_WANT);
   }
 });
+
+// ---- 课文自己的核对（审查 PR #14、#8、#15、#16 里没红的注入补出来的）：下面每个函数读 TU 里的课，所以后面的 meta 自测可以在内存里改课文、看它红不红 ----------------
+const ALL_LESSONS = () => TU.LESSONS.concat(TU.LESSONS2);
+const cmpCells = (s) => [].concat(...(s.scene || []).filter((x) => x.compare).map((x) => [].concat(...x.compare.map((r) => [r.h, r.mj, r.zp]))));
+// 一个步骤里某个字段会显示的文字
+const spotText = (st, field) => {
+  if (field === 'text') return TU.fmt(st.text.join(''));
+  if (field === 'title') return st.title;
+  if (field === 'ok') return TU.fmt(st.ok || '');
+  if (field === 'hint') return TU.fmt(st.hint || '');
+  if (field === 'compare') return TU.fmt(cmpCells(st).join(''));
+  const m = /^wrong\.(.+)$/.exec(field);
+  return m ? TU.fmt((st.wrong || {})[m[1]] || '') : null;
+};
+const stepByKey = (k) => { const m = /^(\w+)#(\d+)$/.exec(k), l = m && ALL_LESSONS().find((x) => x.id === m[1]); return l && l.steps[+m[2] - 1]; };
+function checkSpots() {
+  for (const [key, sp] of Object.entries(SPOTS)) {
+    const m = /^(\S+) (\S+)$/.exec(key), st = m && stepByKey(m[1]), t = st ? spotText(st, m[2]) : null;
+    if (t == null) { fail('spots ' + key, 'no such step or field'); continue; }
+    if (!t) { fail('spots ' + key, 'this field is empty'); continue; }
+    sp.must.forEach((re) => { if (!re.test(t)) fail('spots ' + key, 'no longer says ' + re + '  (it says: ' + t + ')'); });
+    sp.not.forEach((re) => { if (re.test(t)) fail('spots ' + key, 'says something it must not: ' + re + '  (it says: ' + t + ')'); });
+  }
+}
+function checkTerms() {
+  for (const T of TERMS) {
+    let first = null;
+    ALL_LESSONS().forEach((l) => l.steps.forEach((st, i) => {
+      const seen = [st.title].concat(st.text, cmpCells(st), [].concat(...(st.scene || []).filter((x) => x.pick).map((x) => x.pick.map((o) => o[1]))), st.ok || [], st.hint || [], Object.values(st.wrong || {}));
+      if (!first && TU.fmt(seen.join('\n')).indexOf(T.term) >= 0) first = l.id + '#' + (i + 1);
+    }));
+    if (first !== T.at) { fail('terms ' + T.term, 'the first step that uses 「' + T.term + '」 is ' + first + ', want ' + T.at + ' (where it is explained)'); continue; }
+    const st = stepByKey(T.at), card = [st.title].concat(st.text.map((p) => TU.fmt(p))).join('\n'), m = T.def.exec(card), at = card.indexOf(T.term);
+    if (!m) fail('terms ' + T.term, T.at + ' no longer explains it (' + T.def + ')');
+    else if (!(m.index <= at && at < m.index + m[0].length)) fail('terms ' + T.term, 'in ' + T.at + ' the word is used before it is explained (first use at ' + at + ', the explanation at ' + m.index + ')');
+  }
+}
+// 第 6 课第 1 步“有 N 件事”：N、标题里的数、冒号后面列的几件事，都等于这一课练习步（press）的个数；汉字数字和阿拉伯数字都比（审查 PR #14 的 I35）
+function checkCount() {
+  const l = TU.LESSONS.find((x) => x.id === 'pitfalls'), st = l.steps[0], presses = l.steps.filter((s) => s.type === 'press').length;
+  const body = TU.fmt(st.text.join('')), m = body.match(new RegExp('有\\s*(' + NUM_RE + ')\\s*件事[^：]*：([^。]*)。')), t = st.title.match(new RegExp('^(' + NUM_RE + ')个'));
+  if (!m) return fail('pitfalls#1', 'the first step must say "有 N 件事：…" and list the things');
+  eq('pitfalls#1: "有 N 件事": N is the number of practice steps in the lesson', numVal(m[1]), presses);
+  eq('pitfalls#1: the things listed after the colon (a thing in brackets, like （这两种叫臭牌）, is not one more) are as many as the practice steps', m[2].replace(/（[^）]*）/g, '').split('、').length, presses);
+  eq('pitfalls#1: the number in the title (五个容易踩的坑)', t && numVal(t[1]), presses);
+}
+// 玩法名后面的数：“祁东……每人 N 张，庄家 M 张”“冷江字牌 N 胡息”，和写死的 MODES_WANT 一样。返回 [玩法, 什么, 数] 的列表
+const MODE_OF = { 祁东: 'qidong', 冷江: 'lengjiang' };
+function modeNums(t) {
+  const out = [];
+  for (const m of t.matchAll(/(祁东|冷江)[^。；（）\d]{0,8}?每人(?:发)?\s*(\d+)\s*张(?:牌)?(?:，\s*庄家\s*(\d+)\s*张)?/g)) { out.push([MODE_OF[m[1]], 'deal', +m[2]]); if (m[3]) out.push([MODE_OF[m[1]], 'dealer', +m[3]]); }
+  for (const m of t.matchAll(/(祁东|冷江)[^。；（）\d]{0,8}?\s(\d+)\s*胡息/g)) out.push([MODE_OF[m[1]], 'minHu', +m[2]]);
+  return out;
+}
+const KIND_OF_ZH = { 提: 'ti', 跑: 'pao', 偎: 'wei', 碰: 'peng', 吃: 'chi' };
+// 文字里关于场景的说法，和场景对一遍：（a）“N 个提/跑/偎/碰/吃”：场景的桌面上这种亮牌正好 N 个（“第二个提”这样的序数不算）；
+// （b）“XY 在等 Z”：手牌里有 XY 这一摞，XY 加 Z 引擎判成一个完整的门子，步里有翻出的牌（center）时 Z 就是那张牌（审查 PR #8 的探针 X1、X2）；（c）玩法名后面的数和 MODES_WANT 一样（探针 X7、X8）
+function checkSceneWords() {
+  for (const l of ALL_LESSONS()) l.steps.forEach((s, si) => {
+    const where = l.id + '#' + (si + 1), card = TU.fmt(s.text.join('')), all = TU.fmt(s.text.concat(cmpCells(s), s.ok || [], s.hint || [], Object.values(s.wrong || {})).join(''));
+    const table = [].concat(...(s.scene || []).map((sc) => sc.table || [])).map((m) => m.kind);
+    if (table.length) for (const m of card.matchAll(/(?<!第)([二两三四])个(提|跑|偎|碰|吃)/g)) { const have = table.filter((k) => k === KIND_OF_ZH[m[2]]).length; if (have !== numVal(m[1])) fail(where, 'the text says ' + m[0] + ', the table in the scene shows ' + have); }
+    const fan = ((s.scene || []).find((x) => x.fan) || {}).fan, ctr = ((s.scene || []).find((x) => x.center) || {}).center;
+    for (const m of all.matchAll(new RegExp('([' + TILE + ']{2})\\s*在等(?:一张)?\\s*([' + TILE + '])', 'g'))) {
+      if (fan && fan.split('|').indexOf(m[1]) < 0) fail(where, 'the text says ' + m[1] + ' 在等 ' + m[2] + ', but no stack of the hand is ' + m[1]);
+      if (!whole(tl(m[1]).concat(tl(m[2])))) fail(where, 'the text says ' + m[1] + ' 在等 ' + m[2] + ', but ' + m[1] + m[2] + ' is not a whole 门子 (the engine says so)');
+      if (ctr && m[2] !== ctr) fail(where, 'the text says ' + m[1] + ' 在等 ' + m[2] + ', the card on the table is ' + ctr);
+    }
+    for (const [mode, what, n] of modeNums(all)) { const want = what === 'deal' ? MODES_WANT[mode].deal : what === 'dealer' ? MODES_WANT[mode].deal + 1 : MODES_WANT[mode].minHu; if (n !== want) fail(where, 'the text gives ' + n + ' for the ' + what + ' of ' + mode + ', the rule set has ' + want); }
+  });
+}
+// 开局页的四个开关（ui.js）、FACT startsw 的文字、第二层“放炮、翻醒、打明跑”那一步列的开关、冷江课指向的开关：不多不少，顺序也一样
+function checkSwitchText() {
+  const names = SW_WANT.map((x) => x[1]);
+  eq('start page: the switches drawn in ui.js (data-act, short name), in the order they are drawn: exactly these four, not more and not fewer', START_SW, SW_WANT);
+  eq('start page: 翻醒 is not one of the switches', names.indexOf('翻醒'), -1);
+  const modes = TU.LESSONS2.find((x) => x.id === 'modes'), body = TU.fmt(modes.steps[2].text.join('')), m = body.match(new RegExp('开局页上能自己改的开关有(' + NUM_RE + ')个：([^；。]*)；翻醒不能改'));
+  if (!m) fail('modes#3', 'it must say what the start page lets you change: "开局页上能自己改的开关有 N 个：…；翻醒不能改"');
+  else {
+    eq('modes#3: N is the number of switches on the start page', numVal(m[1]), SW_WANT.length);
+    eq('modes#3: the switches it lists (a bracket after one is its explanation, not one more), in the order of the page', m[2].replace(/（[^）]*）/g, '').split('、'), names);
+    if (!/放炮必胡（别人打出的牌能胡就必须胡）/.test(m[2])) fail('modes#3', '放炮必胡 is not explained where it is first listed: ' + m[2]);
+  }
+  const lj = TU.LESSONS2.find((x) => x.id === 'lengjiang').steps[1], t = TU.fmt(lj.text.join(''));
+  if (!/开局页上的开关/.test(t)) fail('lengjiang#2', 'it must point at the switches of the start page (not at one of them): ' + t);
+  const f = TU.FACTS.startsw.text;
+  eq('FACT startsw: it names the switches of the start page, in order, and how many', f.indexOf(names.join('、') + '零一二三四五六七八九十'[names.length] + '项') >= 0, true);
+}
+function checkFactText() {
+  for (const [id, sp] of Object.entries(FACT_TEXT)) {
+    const t = TU.FACTS[id] && TU.FACTS[id].text;
+    if (!t) { fail('fact text ' + id, 'no such fact'); continue; }
+    sp.must.forEach((re) => { if (!re.test(t)) fail('fact text ' + id, 'its text no longer says ' + re + '  (it says: ' + t + ')'); });
+    sp.not.forEach((re) => { if (re.test(t)) fail('fact text ' + id, 'its text says something it must not: ' + re + '  (it says: ' + t + ')'); });
+  }
+}
 
 (async () => {
   const printTable = process.argv.includes('--table');
@@ -1097,6 +1324,8 @@ Object.assign(CHECKS, {
   }
   // 前三课的小改：每处钉在它所在的那一步
   for (const [k, res] of Object.entries(STEP_PHRASES)) res.forEach((re) => { if (!re.test(stepText[k] || '')) fail('step phrases ' + k, 'this step no longer says ' + re); });
+  // 按位置钉住的句子、术语的解释、“有 N 件事”、文字和场景的对应、开局页的四个开关、断言自己的文字
+  checkSpots(); checkTerms(); checkCount(); checkSceneWords(); checkSwitchText(); checkFactText();
   // “第 N 课”指的是真讲碰、吃、偎、提、跑的那一课
   for (const [k, t] of Object.entries(stepText)) for (const m of t.matchAll(/第 (\d+) 课/g)) { const tgt = L[+m[1] - 1]; if (!tgt || !['peng', 'chi', 'wei', 'ti', 'pao'].every((f) => tgt.steps.some((s) => s.facts.indexOf(f) >= 0))) fail(k, '第 ' + m[1] + ' 课 is not the lesson that teaches 碰、吃、偎、提、跑'); }
   // 第 3 课副标题：写的是课文里用的词（翻牌、拿牌、打牌），不再有“抢牌”
@@ -1234,6 +1463,42 @@ Object.assign(CHECKS, {
     if (!caught) fail('meta', 'changing MODES.qidong.minHu was not caught'); }
   { const save = E.HU.kan[1]; E.HU.kan[1] = 5; const before = bad; quiet = true; CHECKS.hutable(); quiet = false; const caught = bad > before; bad = before; E.HU.kan[1] = save;
     if (!caught) fail('meta', 'changing HU.kan was not caught'); }
+  // 新加的核对本身是活的：在内存里把课文改错（做完改回去），它们必须红；claimsOf、modeNums 这两个小函数的说法也钉住
+  { const redOf = (f) => { const before = bad; quiet = true; try { f(); } catch (e) { bad++; } quiet = false; const caught = bad > before; bad = before; return caught; };
+    const mutate = (name, obj, key, edit, check) => { const old = obj[key], neu = edit(old); if (neu === old) return fail('meta ' + name, 'the edit changed nothing'); obj[key] = neu; let caught; try { caught = redOf(check); } finally { obj[key] = old; } if (!caught) fail('meta ' + name, 'was not caught'); };
+    const sb = stepByKey;
+    mutate('SPOTS: priority#4 wrong hint says 吃排在最前 (V08)', sb('priority#4').wrong, 's0', (v) => v.replace('吃排在最后', '吃排在最前'), checkSpots);
+    mutate('SPOTS: priority#2 body loses 能胡就先问你胡不胡 (I03a)', sb('priority#2').text, 1, (v) => v.replace('能胡就先问你胡不胡。', ''), checkSpots);
+    mutate('SPOTS: priority#8 recap loses 能胡的牌，先问你胡不胡 (I03c)', sb('priority#8').text, 0, (v) => v.replace('；能胡的牌，先问你胡不胡', ''), checkSpots);
+    mutate('SPOTS: pitfalls#6 ok says 自动变成提 (V11)', sb('pitfalls#6'), 'ok', (v) => v.replace('自动变成跑', '自动变成提'), checkSpots);
+    mutate('SPOTS: the step the spots point at has lost its text (a step moved)', sb('priority#4'), 'text', () => ['x'], checkSpots);
+    mutate('TERMS: 臭牌 loses its explanation', sb('pitfalls#1').text, 0, (v) => v.replace('（这两种叫臭牌）', ''), checkTerms);
+    mutate('TERMS: 对家 loses its explanation', sb('priority#4').text, 0, (v) => v.replace('（坐在你对面的一位）', ''), checkTerms);
+    mutate('TERMS: 闲家 loses its explanation', sb('priority#6').text, 1, (v) => v.replace('（不是庄家的人）', ''), checkTerms);
+    mutate('TERMS: 对家 is used in an earlier step, before it is explained', sb('priority#3').text, 1, (v) => v + '对家也一样。', checkTerms);
+    mutate('COUNT: 有五件事 → 有四件事 (I35)', sb('pitfalls#1').text, 0, (v) => v.replace('有五件事', '有四件事'), checkCount);
+    mutate('COUNT: 有五件事 → 有 4 件事 (digits)', sb('pitfalls#1').text, 0, (v) => v.replace('有五件事', '有 4 件事'), checkCount);
+    mutate('COUNT: one thing missing from the list', sb('pitfalls#1').text, 0, (v) => v.replace('、放过的胡（过胡）', ''), checkCount);
+    mutate('COUNT: the title says 四个', sb('pitfalls#1'), 'title', (v) => v.replace('五个', '四个'), checkCount);
+    mutate('SCENE: priority#6 shows one 提, the text says 两个提 (V13)', sb('priority#6').scene[0], 'table', (t) => t.slice(0, 1), checkSceneWords);
+    mutate('SCENE: priority#6 says 三个提', sb('priority#6').text, 1, (v) => v.replace('两个提', '三个提'), checkSceneWords);
+    mutate('SCENE: goal#6 says 在等一张 四 (X1)', sb('goal#6').text, 0, (v) => v.replace('在等一张 三', '在等一张 四'), checkSceneWords);
+    mutate('SCENE: round#4 says 壹贰 在等 肆 (X2)', sb('round#4').text, 0, (v) => v.replace('壹贰 在等 叁', '壹贰 在等 肆'), checkSceneWords);
+    mutate('SCENE: round#1 gives 冷江 the 祁东 number (X8)', sb('round#1').text, 0, (v) => v.replace('{deal:lengjiang}', '{deal:qidong}'), checkSceneWords);
+    mutate('SCENE: goal#5 gives 冷江 the 祁东 起胡线', sb('goal#5').text, 0, (v) => v.replace('冷江字牌 {minHu:lengjiang}', '冷江字牌 {minHu:qidong}'), checkSceneWords);
+    mutate('SWITCHES: modes#3 says 三个', sb('modes#3').text, 4, (v) => v.replace('有四个', '有三个'), checkSwitchText);
+    mutate('SWITCHES: modes#3 leaves out 跑牌自动进行', sb('modes#3').text, 4, (v) => v.replace('、跑牌自动进行', ''), checkSwitchText);
+    mutate('SWITCHES: modes#3 lists 翻醒 as one of them', sb('modes#3').text, 4, (v) => v.replace('放炮必胡（', '翻醒、放炮必胡（'), checkSwitchText);
+    mutate('SWITCHES: modes#3 does not explain 放炮必胡', sb('modes#3').text, 4, (v) => v.replace('（别人打出的牌能胡就必须胡）', ''), checkSwitchText);
+    mutate('SWITCHES: lengjiang#2 points at 放炮 only', sb('lengjiang#2').text, 1, (v) => v.replace('就用开局页上的开关改', '就在开局页把“放炮”关掉'), checkSwitchText);
+    mutate('SWITCHES: the FACT startsw says 翻醒 instead of 放炮必胡 (i17)', TU.FACTS.startsw, 'text', (v) => v.replace('放炮必胡、', '翻醒、'), checkSwitchText);
+    mutate('FACT TEXT: the FACT startsw says 翻醒 instead of 放炮必胡 (i17)', TU.FACTS.startsw, 'text', (v) => v.replace('放炮必胡、', '翻醒、'), checkFactText);
+    mutate('FACT TEXT: the FACT startsw says 三项', TU.FACTS.startsw, 'text', (v) => v.replace('四项', '三项'), checkFactText);
+    START_SW.push(['zz', '新开关']); { const caught = redOf(checkSwitchText); START_SW.pop(); if (!caught) fail('meta SWITCHES', 'a fifth switch on the start page was not caught'); }
+    eq('claimsOf: only the sentences that count the scene count', [claimsOf('这样的一组叫一个门子。').counts, claimsOf('14 张牌分成 5 个门子，每个门子下面的数字是它的胡息').counts, claimsOf('你手里 14 张牌，四个门子已经成型，剩下的 一二 在等一张 三').counts, claimsOf('红字全在同一个门子里，这个门子全红').counts, claimsOf('手里有两个门子').counts], [[], [5], [4], [], [2]]);
+    eq('claimsOf: 全部成了门子', [claimsOf('这手牌全部成了门子').all, claimsOf('这手牌也全部成了门子').all, claimsOf('一个门子').all], [true, true, false]);
+    eq('modeNums: the number after the name of a rule set', [modeNums('冷江字牌每人 14 张'), modeNums('祁东六胡抢每人发 14 张牌，庄家多一张，共 15 张（冷江字牌每人 20 张，庄家 21 张）'), modeNums('祁东六胡抢 6 胡息，冷江字牌 15 胡息（每人 20 张）')],
+      [[['lengjiang', 'deal', 14]], [['qidong', 'deal', 14], ['lengjiang', 'deal', 20], ['lengjiang', 'dealer', 21]], [['qidong', 'minHu', 6], ['lengjiang', 'minHu', 15]]]); }
   // 5. 两层：第一层的课在第一层、第二层的课在第二层；第一层的完成只看第一层的课；旧的存档照样读得出来 ----------------
   { const l1 = TU.LESSONS, l2 = TU.LESSONS2, sec = TU.sections(), ids1 = l1.map((l) => l.id);
     eq('layers: two sections, in order', sec.map((x) => x.layer), [1, 2]);
