@@ -36,7 +36,8 @@ const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
   'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述',
-  'RL-25': '开关', 'RL-26': '暂定' };          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，SPM 2026-12-07 补进台账（暂定、没开关；状态抄自 B-62，台账不在仓库里）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
+  'RL-25': '开关', 'RL-26': '暂定', 'RL-28': '暂定' };          // RL-28：祁东名堂和囤 × 番（Jerry 2026-12-07 定了名堂表和算法，含糊处是 SPM 暂定的）
+  //          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，SPM 2026-12-07 补进台账（暂定、没开关；状态抄自 B-62，台账不在仓库里）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
@@ -147,7 +148,7 @@ const PHRASES = {
   paochoice: { must: [/另外，开局页的“跑牌自动进行”开关关掉后，跑也由你决定（偎、提不变）/], not: [/(默认|平时|一开始)[^。；]{0,8}(问你|自己决定)/, /(偎|提)[^。；]{0,6}(也)?可以(改成)?自己决定/] },
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
-  no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
+  no_mt: { must: [/祁东按囤数和名堂算、有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/, /祁东[^。；]{0,10}没有名堂/, /几胡几分/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
   startsw: { must: [/开局页能改的开关：/, /用开局页上的开关/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/, /这几项在开局页可以自己改/, /把“放炮”关掉/] },          // 开局页上能改的是这四个开关，翻醒不在里面（startswitches；SW_WANT 和 checkSwitchText 把课里列的和 ui.js 里画的逐个对一遍）
   ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他能胡，就只问他，他胡就他赢；他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
   duijia: { must: [/对家（坐在你对面的一位）/], not: [/对家[^。；，]{0,6}(下家|上家|旁边)/] },
@@ -1019,7 +1020,7 @@ Object.assign(CHECKS, {
   async xing() {          // 翻醒：胡牌之后翻牌墩顶上的一张；胡牌的这手牌里和它一样的牌有几张就是几醒；不翻醒的玩法不翻
     const run = async (mode, opts, top) => {
       const T0 = TABLE[mode], g = new E.Game(noop, Object.assign({ mode }, opts || {})), c = tl(T0.c)[0];
-      fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.deck = [0, 0, top];
+      fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.deck = [0, 0, top]; g.dealer = 0; g.players[1].played = 1;          // 坐 1 号位的不是庄家，已经打过牌：没有地胡
       const h = E.checkHu(g.players[1], c, 'flip');
       return { res: await g.win(1, h, 'flip', 0), g, h };
     };
@@ -1027,17 +1028,19 @@ Object.assign(CHECKS, {
     for (const [top, want] of [['二', 2], ['三', 2], ['九', 2], ['玖', 1], ['十', 1], ['壹', 0], ['拾', 0]]) {
       const { res, g, h } = await run('qidong', {}, tl(top)[0]);
       eq('xing: flipped ' + top, [res.xing && nm(res.xing.card), res.xing && res.xing.count, res.xing && res.xing.fromDeck], [top, want, true]);
-      eq('xing: the amount paid per person is the 胡息 plus 醒数 times what one 醒 is worth (' + top + ')', res.unit, h.hu + want * g.xingBonus);
+      // 这手牌 6 胡 = 1 囤，红字 5 张、别人翻出、没有名堂（1 番）：一份 = 1 囤 + 醒数 × 每醒 1 囤
+      eq('xing: one share is the 囤 of the hand (6 胡 = 1) plus one 囤 per 醒 (' + top + ')', [h.hu, res.unit, res.qd.names.length], [6, 1 + want * 1, 0]);
     }
     { // 桌上亮出的牌也算：碰着的 柒柒柒，翻出的醒牌是 柒，一共 3 醒（手里没有柒）
       const g = new E.Game(noop, { mode: 'qidong' }); fillSeats(g, 'qidong', [1]);
       mkSeat(g, 1, '一二 四五六 七八九 十十拾', [{ kind: 'peng', t: tl('柒')[0], cards: tl('柒柒柒'), hu: E.HU.peng[1] }]); g.deck = [0, 0, tl('柒')[0]];
+      g.dealer = 0; g.players[1].played = 1;
       const h = E.checkHu(g.players[1], tl('三')[0], 'flip'), r = await g.win(1, h, 'flip', 0);
-      eq('xing: cards shown on the table count (碰 柒柒柒, the 醒牌 is 柒: 3 醒)', [r.xing.count, r.unit], [3, h.hu + 3 * g.xingBonus]); }
+      eq('xing: cards shown on the table count (碰 柒柒柒, the 醒牌 is 柒: 3 醒 = 3 囤 on top of the 囤 of the hand)', [r.xing.count, r.qd.xingTun, r.unit], [3, 3, (Math.floor((h.hu - 3) / 3) + 3) * r.qd.fan]); }
     const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing; this hand has no 名堂, so the 本局胡数 is its 胡息', [lj.res.xing, lj.res.unit], [null, 15]);
     const lj0 = await run('lengjiang', { xing: true }, tl('三')[0]); eq('xing: the 放炮罚 pages have no 翻醒, so 冷江 ignores the switch', [lj0.res.xing], [null]);
-    const lj2 = await run('lengjiang', { scoring: 'share', xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 scored 几胡几分 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
-    eq('xing: what one 醒 is worth is still the placeholder the README names', new E.Game(noop, {}).xingBonus, 1);
+    const lj2 = await run('lengjiang', { scoring: 'share', xing: true }, tl('三')[0]); eq('xing: it is a switch (冷江 scored 囤 × 番 with it on flips; its 三三三 gives 3 醒)', [lj2.res.xing && lj2.res.xing.count], [3]);
+    eq('xing: one 醒 is worth 1 (囤), as the README says', new E.Game(noop, {}).xingBonus, 1);
   },
   async mingpao() {          // 打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提
     for (const mode of Object.keys(TABLE)) for (const [opts, flagged] of [[{}, MODES_WANT[mode].mingPao], [{ mingPao: true }, true], [{ mingPao: false }, false]]) {
@@ -1098,15 +1101,16 @@ Object.assign(CHECKS, {
 });
 
 Object.assign(CHECKS, {
-  async score() {          // 算分：几胡几分；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份（祁东的算法；冷江按放炮罚算，见 ljpay 等）
-    eq('score: which rule sets are scored 几胡几分', Object.keys(MODES_WANT).filter((m) => E.MODES[m].scoring === 'share'), Object.keys(MODES_WANT).filter((m) => MODES_WANT[m].scoring === 'share'));
+  async score() {          // 算分：囤 × 番（祁东的牌例 6 胡 = 1 囤，红字 5 张，没有名堂 1 番，自摸 2 番）；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份（祁东的算法；冷江按放炮罚算，见 ljpay 等）
+    eq('score: which rule sets are scored 囤 × 番', Object.keys(MODES_WANT).filter((m) => E.MODES[m].scoring === 'share'), Object.keys(MODES_WANT).filter((m) => MODES_WANT[m].scoring === 'share'));
     for (const mode of Object.keys(TABLE).filter((m) => MODES_WANT[m].scoring === 'share')) {
       const T0 = TABLE[mode], N = MODES_WANT[mode].n, c = tl(T0.c)[0];
       for (const [src, from] of [['flip', 0], ['discard', N - 1]]) {
-        const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win);
+        const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.dealer = 0; g.players[1].played = 1;          // 不是庄家，打过牌：没有地胡
         const res = await g.win(1, E.checkHu(g.players[1], c, src), src, from), want = Array(N).fill(0);
-        if (src === 'flip') { for (let i = 0; i < N; i++) if (i !== 1) { want[i] = -T0.hu; want[1] += T0.hu; } } else { want[from] = -(N - 1) * T0.hu; want[1] = (N - 1) * T0.hu; }
-        eq('score ' + mode + ' ' + src + ': who pays what (the 胡息 is ' + T0.hu + ', so a share is ' + T0.hu + ' points)', res.pays, want);
+        const SHARE = { 6: 1 }[T0.hu];          // 写死：6 胡 = 1 囤，没有名堂 1 番，一份 1 分
+        if (src === 'flip') { for (let i = 0; i < N; i++) if (i !== 1) { want[i] = -SHARE; want[1] += SHARE; } } else { want[from] = -(N - 1) * SHARE; want[1] = (N - 1) * SHARE; }
+        eq('score ' + mode + ' ' + src + ': who pays what (the 胡息 is ' + T0.hu + ' = 1 囤, no 名堂, so a share is ' + SHARE + ' point)', res.pays, want);
         eq('score ' + mode + ' ' + src + ': the running scores', g.players.map((p) => p.score), want);
       }
     }
@@ -1256,7 +1260,8 @@ function checkFactText() {
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
-  const FACT_NUMS = { deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
+  const FACT_NUMS = { xing: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番（RL-28）：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
+    deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
     lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、朋友的算例
   for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
@@ -1637,7 +1642,7 @@ function checkFactText() {
     eq('layer 2 lessons, in order', TU.LESSONS2.map((l) => l.id), ['modes', 'qidong', 'lengjiang', 'elsewhere']);
     // 课文里出现的数字，正好是这个玩法的人数、每人张数、庄家张数、起胡线（写死的预期；课文里手写的数字另由“raw number”检查拦住）
     eq('lesson modes: the only number in the text is how many rule sets there are', digits(text(lesson('modes'))), [String(Object.keys(MODES_WANT).length)]);
-    eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6', digits(text(lesson('qidong'))), ['14', '15', '4', '6']);
+    eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6, and those of the scoring (6 to 8 胡 1 囤, 3 胡 more, 5 / 3 / 2 番)', digits(text(lesson('qidong'))), ['1', '14', '15', '2', '3', '4', '5', '6', '8']);
     // 冷江：3 人、20 张、庄家 21 张、起胡线 15 来自 MODES；手写的：红字 10 到 12 张、13 张起（10、12、13），算 100（100），朋友的算例 100 / 30 / 40 得 +130 / −80 / −50
     eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15, and what the friend\'s 名堂 and example say', digits(text(lesson('lengjiang'))), ['10', '100', '12', '13', '130', '15', '20', '21', '3', '30', '40', '50', '80']);
     // 冷江：第一段、副标题写明这是一位朋友说的，只有他一个人说过
@@ -1647,7 +1652,10 @@ function checkFactText() {
     // 每醒几分是占位值：不写数字，写“还没定”
     for (const l of TU.LESSONS2) for (const st of l.steps) for (const p of st.text) { const t = TU.fmt(p);
       if (/每醒[^。；，]{0,6}[0-9一二两三四五六七八九十]\s*分|醒[^。；，]{0,4}加\s*[0-9一二两三四五六七八九十]\s*分/.test(t)) fail('lesson ' + l.id, 'a number of points per 醒 is written in the text (it is a placeholder, RL-17): ' + t); }
-    if (text(lesson('qidong')).indexOf('每醒加几分，现在还没定') < 0) fail('lesson qidong', 'it must say that the points per 醒 are not decided');
+    if (text(lesson('qidong')).indexOf('每醒加 1 囤') < 0 || /还没定/.test(text(lesson('qidong')))) fail('lesson qidong', 'it must say that a 醒 adds 1 囤 (RL-28), and no longer that it is not decided');
+    // 祁东课的算分（RL-28）：名堂表的六个名字和番数、囤的算法都写在课里
+    for (const re of [/6 到 8 胡是 1 囤，每多 3 胡加 1 囤/, /天胡、地胡、黑胡、大红各 5 番，一点红 3 番，自摸 2 番/, /番数相加，没有名堂算 1 番/, /一份 = （囤 \+ 醒加的囤）× 番/]) if (!re.test(text(lesson('qidong')))) fail('lesson qidong', 'the scoring page must say ' + re);
+    if (/几胡几分/.test(text(lesson('qidong')))) fail('lesson qidong', 'it still says 几胡几分');
     // 娄底放炮罚不在 MODES 里，不是这个游戏的玩法：课里只有第 4 课（规则页的表）写它，别的课都不写
     for (const id of ['modes', 'qidong']) if (text(lesson(id)).indexOf('娄底') >= 0) fail('lesson ' + id, '娄底放炮罚 is not a rule set of this game (not in MODES); only layer 2 lesson 4 (the table of what the rule pages write) names it');
     if (text(lesson('lengjiang')).indexOf('娄底') >= 0) fail('lesson lengjiang', '娄底放炮罚 is not a rule set of this game, and the 冷江 lesson says what a friend said, so it does not name it');
@@ -1674,8 +1682,8 @@ function checkFactText() {
       const t = text(lesson('qidong'));
       if (t.indexOf('没有打明跑') < 0 || t.indexOf('不翻醒') < 0 || t.indexOf('有打明跑') >= 0 && t.indexOf('没有打明跑') < 0) fail('lesson qidong', 'the text did not follow MODES.qidong (mingPao and xing off): ' + t.replace(/\n/g, ' ')); });
     withMode(() => { E.MODES.qidong.minHu = 7; E.MODES.qidong.deal = 13; }, () => { E.MODES.qidong.minHu = 6; E.MODES.qidong.deal = 14; }, () => {
-      eq('lesson qidong follows MODES.qidong.minHu = 7 and deal = 13', digits(text(lesson('qidong'))), ['13', '14', '4', '7']); });   // 14 = 庄家（deal + 1）
-    eq('MODES restored: lesson qidong is what it was', digits(text(lesson('qidong'))), ['14', '15', '4', '6']); }
+      eq('lesson qidong follows MODES.qidong.minHu = 7 and deal = 13', digits(text(lesson('qidong'))), ['1', '13', '14', '2', '3', '4', '5', '6', '7', '8']); });   // 14 = 庄家（deal + 1）
+    eq('MODES restored: lesson qidong is what it was', digits(text(lesson('qidong'))), ['1', '14', '15', '2', '3', '4', '5', '6', '8']); }
   // 9. 第二层第 4 课（别的地方常见的差别）：表是简报里的表；只写“规则页写的是……”；没有倍数；王牌、累计到 100 只写“别的地方有” ------
   { const l = TU.LESSONS2.find((x) => x.id === 'elsewhere'), text = (st) => st.text.map((p) => TU.fmt(p)), all = [].concat(...l.steps.map(text));
     eq('lesson elsewhere: the small line is the one from the brief', l.note, NET_NOTE_WANT); eq('DISC_NET is that line', TU.DISC_NET, NET_NOTE_WANT);
@@ -1707,8 +1715,8 @@ function checkFactText() {
     eq('fact net_extra: its numbers', TU.FACTS.net_extra.text.match(/\d+/g), ['100']);
     // 这个游戏现在的做法出自 README：祁东按几胡几分算、没有名堂；冷江按放炮罚算、有名堂。用到这句话的页要列出 score 和 no_mt，
     // 而且两种玩法都要写到（不能再写成整个游戏“按几胡几分算，没有名堂”）
-    const gamePages = l.steps.filter((st) => /几胡几分|没有名堂/.test(text(st).join('')));
-    if (!gamePages.length) fail('lesson elsewhere', 'the lesson should say what this game does (几胡几分, 没有名堂)');
+    const gamePages = l.steps.filter((st) => /囤数和名堂|有名堂/.test(text(st).join('')));
+    if (gamePages.length !== 2) fail('lesson elsewhere', 'two pages of the lesson should say what this game does (祁东 囤数和名堂 有名堂, 冷江 放炮罚 有名堂), found ' + gamePages.length);
     gamePages.forEach((st) => { const t = text(st).join('');
       if ((st.facts || []).indexOf('score') < 0 || (st.facts || []).indexOf('no_mt') < 0) fail('lesson elsewhere', 'a page that says what this game does must list score and no_mt: ' + st.title);
       if (!/祁东/.test(t) || !/冷江/.test(t) || !/放炮罚/.test(t) || !/有名堂/.test(t) || /这个游戏现在按/.test(t)) fail('lesson elsewhere', 'a page that says what this game does must say it for both rule sets (祁东 没有名堂, 冷江 放炮罚 有名堂): ' + st.title); });

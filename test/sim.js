@@ -1,5 +1,5 @@
 // All-computer simulation for every rule set: each step checks 80-card conservation, each win checks the
-// card count, the 胡息 sum, the 起胡 line and the payments (they cancel out under 几胡几分; under 放炮罚 the winner gains,
+// card count, the 胡息 sum, the 起胡 line and the payments (under 囤 × 番 they cancel out and are worked out again here from the hand; under 放炮罚 the winner gains,
 // only the discarder pays, and every finished match settles to a total of zero).
 // RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
 // the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
@@ -16,9 +16,23 @@ const RUNS = [
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 }
 ];
+// 祁东 囤 × 番 (RL-28), worked out here from the winning hand and from what this file saw happen (not read from the engine's own result):
+// 囤 = floor((胡息 - 3) / 3), + 1 囤 per card of the hand that matches the 醒 card, × the 番 of the 名堂 added up (1 without any).
+// seen: tian (nothing was flipped or discarded before the win), di (the winner is not the dealer and has not discarded yet).
+const isRed = (t) => t % 10 === 1 || t % 10 === 6 || t % 10 === 9;
+function qidongShare(r, seen) {
+  const cards = [].concat(...r.h.groups.map((x) => x.cards)), reds = cards.filter(isRed).length, ids = [];
+  if (seen.tian) ids.push(['tian', 5]); else if (seen.di) ids.push(['di', 5]);
+  if (reds === 0) ids.push(['hei', 5]);
+  if (reds >= 10) ids.push(['dahong', 5]);
+  if (reds === 1) ids.push(['yidianhong', 3]);
+  if (r.src === 'self' && !seen.tian) ids.push(['zimo', 2]);
+  const xing = r.xing ? cards.filter((t) => t === r.xing.card).length : 0;
+  return { unit: (Math.floor((r.h.hu - 3) / 3) + xing) * (ids.reduce((a, x) => a + x[1], 0) || 1), ids: ids.map((x) => x[0]) };
+}
 async function run(variant) {
   const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);
-  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g;
+  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0;
   const fail = (...a) => { bad++; if (bad < 5) console.log('FAIL', mode, ...a); };
   const io = {
     askHu: async () => true, askPeng: async () => true, askPao: async () => true,
@@ -26,6 +40,9 @@ async function run(variant) {
     askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts),
     event: async (type, d) => {
       if (type === 'meld') kinds[d.kind] = (kinds[d.kind] || 0) + 1;
+      if (type === 'deal') seen = { dealer: d.dealer, moved: false, discBy: Array(g.n).fill(0) };
+      if (type === 'flip') seen.moved = true;
+      if (type === 'discard') { seen.moved = true; seen.discBy[d.p]++; }
       // conservation check
       let n = g.deck.length + (g.cur ? 1 : 0);
       for (const pl of g.players) n += E.total(pl) + pl.discards.length;
@@ -46,11 +63,23 @@ async function run(variant) {
       // validate winning hand: card count and hu sum
       const n = r.h.groups.reduce((a, x) => a + x.cards.length, 0), q = r.h.groups.filter((x) => x.kind === 'ti' || x.kind === 'pao').length;
       const hs = r.h.groups.reduce((a, x) => a + x.hu, 0);
-      if (n !== g.deal + 1 + Math.max(0, q - 1) || hs !== r.h.hu || r.h.hu < g.minHu) fail('bad win', n, q, hs, r.h.hu);
+      // 祁东 起手 3 提 / 5 坎 wins with the hand as dealt (the dealer's has one card more): any other win is a formed hand
+      if (r.h.opening) { opening++; const cc = Array(20).fill(0); for (const x of r.h.groups) for (const t of x.cards) cc[t]++;
+        if (g.scoring !== 'share' || seen.moved || (cc.filter((v) => v === 4).length < 3 && cc.filter((v) => v === 3).length < 5) || n !== g.deal + (r.winner === seen.dealer ? 1 : 0) || hs !== r.h.hu || r.h.hu < g.minHu) fail('bad opening win', n, hs, r.h.hu); }
+      else if (n !== g.deal + 1 + Math.max(0, q - 1) || hs !== r.h.hu || r.h.hu < g.minHu) fail('bad win', n, q, hs, r.h.hu);
       const cnt = Array(20).fill(0); for (const x of r.h.groups) for (const t of x.cards) cnt[t]++;
       if (cnt.some((v) => v > 4)) fail('more than four of a card');
       if (r.pays.length !== g.n) fail('payments', r.pays);
-      else if (g.scoring === 'share') { if (r.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', r.pays); }
+      else if (g.scoring === 'share') {
+        if (r.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', r.pays);
+        // 囤 × 番, worked out again: one share, who pays it, and the 名堂 the engine names
+        const q = qidongShare(r, { tian: !seen.moved, di: r.winner !== seen.dealer && seen.discBy[r.winner] === 0 }), e = Array(g.n).fill(0);
+        if (r.src === 'discard') { e[r.from] = -(g.n - 1) * q.unit; e[r.winner] = (g.n - 1) * q.unit; } else for (let k = 0; k < g.n; k++) e[k] = k === r.winner ? (g.n - 1) * q.unit : -q.unit;
+        if (r.unit !== q.unit || r.pays.join() !== e.join()) fail('qidong share', r.unit, q.unit, r.pays, e);
+        if (!r.qd || r.qd.names.map((x) => x.id).join() !== q.ids.join()) fail('qidong mingtang', r.qd && r.qd.names, q.ids);
+        if (r.mingtang) fail('放炮罚 名堂 on a 囤 × 番 win');
+        for (const id of q.ids) names[id] = (names[id] || 0) + 1;
+      }
       else {
         const e = Array(g.n).fill(0); e[r.winner] = r.unit; if (r.src === 'discard') e[r.from] = -Math.min(r.unit, 100);
         if (!r.mingtang || r.unit !== r.mingtang.x || r.unit < r.h.hu || r.unit > 200) fail('unit', r.unit, r.h.hu);
@@ -69,7 +98,7 @@ async function run(variant) {
   }
   const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, bad };
   if (g.scoring === 'fangpao') Object.assign(out, { matches, mingtang: names, scoreSum: g.players.reduce((a, p) => a + p.total, 0) });
-  else out.scoreSum = g.players.reduce((a, p) => a + p.score, 0);
+  else Object.assign(out, { mingtang: names, opening, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
   return out;
 }
 (async () => {
