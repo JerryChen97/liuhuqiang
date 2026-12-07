@@ -16,6 +16,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const pw = require('playwright');
+require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
 const { CSS, patch } = require('./notrim.js');
 if ((process.env.BROWSERS || 'chromium').split(',').indexOf('chromium') < 0) { console.log('no-trim run: only Chromium squeezes punctuation, nothing to run for ' + process.env.BROWSERS); process.exit(0); }
 

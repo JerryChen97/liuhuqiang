@@ -11,6 +11,7 @@
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
+require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
 const path = require('path'), fs = require('fs');
 const URL_PLAIN = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');          // the page as a player opens it (the speed checks)
 const URL = URL_PLAIN + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
@@ -219,7 +220,7 @@ async function checkPanel(pg, tag, what) {
 // and the match settlement on top.
 const RESULT_STRESS = `(()=>{const N=G.n;U.pending=null;U.chooser=false;
 const groups=[{kind:'ti',cards:[11,11,11,11],hu:12},{kind:'pao',cards:[16,16,16,16],hu:9},{kind:'kan',cards:[1,1,1],hu:3},{kind:'seq',cards:[0,1,2],hu:3},{kind:'jiao',cards:[1,1,11],hu:0},{kind:'seq',cards:[12,13,14],hu:0},{kind:'pair',cards:[8,8],hu:0}];
-const mingtang={names:[{id:'honghu',name:'红胡',kind:'x2'},{id:'sanshihu',name:'三十胡',kind:'hundred'},{id:'zimo',name:'自摸',kind:'x2'},{id:'haidi',name:'海底胡',kind:'x2'}],x:200};
+const mingtang={names:[{id:'honghu',name:'红胡',kind:'x2'},{id:'sanshihu',name:'大卡胡',kind:'hundred'},{id:'zimo',name:'自摸',kind:'x2'},{id:'haidi',name:'海底胡',kind:'x2'}],x:200};
 G.players.forEach((p,i)=>{p.score=[-10,112,99][i]});
 U.result={type:'win',winner:1,h:{card:16,groups,hu:30},src:'discard',from:N-1,xing:null,unit:200,pays:[0,200,-100],mingtang};
 U.match={hu:[-10,112,99],a:[0,120,110],final:[-230,130,100]};render();})()`;
