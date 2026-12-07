@@ -22,7 +22,7 @@ const pw = require('playwright');
 require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
 const path = require('path'), fs = require('fs');
 const TU = require('../tutorial.js');          // only for RESEARCH (what the table on the page must show); the page itself is what is tested
-const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
+const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html') + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
