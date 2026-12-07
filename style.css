@@ -53,7 +53,7 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .mode.on{border-color:#E8B84A;background:rgba(232,184,74,.12)}
 .tog{border:0;cursor:pointer;height:38px;padding:0 16px;font-size:14px;color:#EFEADB;background:rgba(0,0,0,.3)}
 .tog[aria-checked=true]{box-shadow:inset 0 0 0 2px #E8B84A}
-.ph .modes{flex-direction:column}.ph .mode{flex-direction:row;align-items:baseline;justify-content:space-between;gap:10px;padding:10px 14px}.ph .tog{height:46px;font-size:15px}
+.ph .modes{flex-direction:column}.ph .tog{height:46px;font-size:15px}
 .act{margin-top:28px;text-align:right}.ph .act{margin-top:14px}
 .big:disabled{background:rgba(239,234,219,.12);color:rgba(239,234,219,.45);box-shadow:none;cursor:default;letter-spacing:1px;font-size:17px}
 .ph .panel{margin:0 14px;padding:18px 18px;max-width:none}.ph td,.ph th{padding:6px 8px}.ph .panel h1{font-size:34px!important}.ph .panel h2{font-size:40px!important}
