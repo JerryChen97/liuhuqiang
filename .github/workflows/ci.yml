@@ -26,12 +26,16 @@ jobs:
   ui:
     name: ui (${{ matrix.browser }}, ${{ matrix.script }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45   # installing WebKit with its apt packages took 16 to 19 minutes on slow mirror days (2026-12-07), the tests another 10 to 14
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
         script: [ui, ui-ting, ui-tutorial, ui-notrim]
+        # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
+        exclude:
+          - browser: webkit
+            script: ui-notrim
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -58,9 +62,12 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     strategy:
+      # without this the first of the two to fail cancels the other, which then shows as "cancelled" and not as failed
+      fail-fast: false
       matrix:
         browser: [chromium, webkit]
     steps:
+      # needs.ui.result is one result for the whole matrix: success only when every job that is in the matrix (the excluded one is not a job) passed
       - name: All browser script jobs passed
         run: |
           echo "ui jobs: ${{ needs.ui.result }}"

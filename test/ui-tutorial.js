@@ -19,6 +19,7 @@
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
+require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
 const path = require('path'), fs = require('fs');
 const TU = require('../tutorial.js');          // only for RESEARCH (what the table on the page must show); the page itself is what is tested
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
