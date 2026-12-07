@@ -10,6 +10,9 @@
 // The rule goes in as a constructable style sheet from an init script, so it is on every document (a page that navigates, an iframe) without the test files knowing, and
 // the tutorial's test, which this change does not touch, is covered the same way. Without NOTRIM in the environment, loading this file does nothing.
 //
+// It only has something to turn off where Chromium squeezes: that takes a font with the half-width forms of the marks (Noto Sans CJK has them; the WenQuanYi and IPA fonts of the
+// CI machines do not, and the Chromium there sets the marks like WebKit does), so on those machines it changes nothing, and test/ui-notrim.js says so.
+//
 // How close this is to WebKit: it is the one difference in how the two set Chinese text that is known to change a line break. It does not make Chromium WebKit: the
 // widths of the fonts the machine has, position:sticky inside the scaled stage, touch scrolling, tap targets and the rest of WebKit's layout are not touched, and the WebKit
 // job of CI stays the judge of what WebKit does. `npm run test:ui` runs the geometry checks of the start page and the result pages this way (test/ui-notrim.js; with
