@@ -139,7 +139,7 @@ bounds('天胡 = 100', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6,
 bounds('地胡 = 100', PLAIN6, 17, { src: 'discard', di: true, deckLeft: 5 }, 6, ['di'], 100);
 bounds('三十胡: 30 胡 counts 100', PLAIN6, 30, D, 6, ['sanshihu'], 100);
 bounds('卡胡: 20 胡 counts ×2', PLAIN6, 20, D, 6, ['kahu'], 40);
-// the names the screen shows, written out by hand (the 冷江 friend's word is 一点珠; the rule pages write 一点珠)
+// the names the screen shows, written out by hand (the 冷江 friend's word is 一点珠; the rule pages write 一点红)
 eq('名堂 names', Object.entries(seen).sort(), Object.entries({ yidianhong: '一点珠', honghu: '红胡', shisanhong: '十三红', wuhu: '乌胡', haidi: '海底胡', zimo: '自摸', yikuaibian: '一块匾', tian: '天胡', di: '地胡', sanshihu: '三十胡', kahu: '卡胡' }).sort());
 
 // 满 100 胡 ends the match
