@@ -575,7 +575,11 @@ const SEALS = `[...document.querySelectorAll('#stage .seal')].map((b)=>{const r=
 const PAO_ASKED = `(()=>({type:U.pending&&U.pending.type,c:U.pending&&U.pending.c,kind:U.pending&&U.pending.kind,seals:${SEALS},hint:[...document.querySelectorAll('#stage [aria-live]')].map((e)=>e.textContent).join(' | '),focus:document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.act}))()`;
 // the bar of the 碰 question for the same card, to compare with (the question is swapped for a moment and put back)
 const PENG_BAR = `(()=>{const keep=U.pending;U.pending={type:'peng',c:keep.c,resolve(){}};render();const r=${SEALS};U.pending=keep;render();return r})()`;
-const PAO_RESULT = `(async()=>{const r=await window.__r,me=G.players[0];return {res:[r.type,r.p],melds:me.melds.map((m)=>[m.kind,m.cards.length,m.hu]),five:me.hand[4],discards:G.players.map((p)=>p.discards.slice()),mingpao:G.players.map((p)=>p.mingpao),noChi:[...me.noChi],noPeng:[...me.noPeng],passedHu:me.passedHu,pending:U.pending&&U.pending.type,msg:U.msg}})()`;
+// the player's own melds as the page draws them: [label, tiles drawn, tiles face down] (the same reading as the melds() check)
+const OWN_MELDS = `(()=>{const info=(m)=>[m.querySelector('.lab, .lab2').textContent.split(' ')[0],m.querySelectorAll('.s, .t').length,m.querySelectorAll('.s.bk, .t.bk').length];
+if(U.phone)return [...document.querySelectorAll('#stage .mt.col')].map(info);
+const mine=[...document.querySelectorAll('#stage .mut')].find((e)=>e.textContent==='我的亮牌').nextElementSibling;return [...document.querySelectorAll('#stage .md')].filter((m)=>mine.contains(m)).map(info)})()`;
+const PAO_RESULT = `(async()=>{const r=await window.__r,me=G.players[0];return {res:[r.type,r.p],drawn:${OWN_MELDS},melds:me.melds.map((m)=>[m.kind,m.cards.length,m.hu]),five:me.hand[4],discards:G.players.map((p)=>p.discards.slice()),mingpao:G.players.map((p)=>p.mingpao),noChi:[...me.noChi],noPeng:[...me.noPeng],passedHu:me.passedHu,pending:U.pending&&U.pending.type,msg:U.msg}})()`;
 async function paoStep(browser, w, h, isPhone, mode) {
   const tag = browser.browserType().name() + ' 问跑 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
@@ -617,9 +621,10 @@ async function paoStep(browser, w, h, isPhone, mode) {
     if (isPhone) await pg.tap(cs.yes ? '[data-act=pao]' : '[data-act=pass]');
     else { if (!cs.yes) await pg.focus('[data-act=pass]'); await pg.keyboard.press('Enter'); }
     const r = await pg.evaluate(PAO_RESULT), N = MODE_N[mode], by = cs.by < 0 ? N + cs.by : cs.by;
+    // 跑: the table shows a 跑 of four open cards in place of the 碰 or 偎 (or in the 碰、偎 place, if it was three in hand); 过: the table keeps what it had and the card lands in front of the one who put it out
     const want = cs.yes
-      ? { res: ['discard', 0], melds: [['pao', 4, 6]], five: 0, discards: Array(N).fill([]) }
-      : { res: ['draw', (by + 1) % N], melds: cs.own === 'kan' ? [] : [[cs.own, 3, cs.own === 'wei' ? 3 : 1]], five: cs.own === 'kan' ? 3 : 0, discards: Array.from({ length: N }, (_, i) => (i === by ? [4] : [])) };
+      ? { res: ['discard', 0], drawn: [['跑', 4, 0]], melds: [['pao', 4, 6]], five: 0, discards: Array(N).fill([]) }
+      : { res: ['draw', (by + 1) % N], drawn: cs.own === 'kan' ? [] : [[cs.own === 'wei' ? '偎' : '碰', 3, cs.own === 'wei' ? 2 : 0]], melds: cs.own === 'kan' ? [] : [[cs.own, 3, cs.own === 'wei' ? 3 : 1]], five: cs.own === 'kan' ? 3 : 0, discards: Array.from({ length: N }, (_, i) => (i === by ? [4] : [])) };
     for (const k of Object.keys(want)) if (JSON.stringify(r[k]) !== JSON.stringify(want[k])) fail(tag, what + ': after the answer ' + k + ' is ' + JSON.stringify(r[k]) + ', want ' + JSON.stringify(want[k]));
     if (r.pending) fail(tag, what + ': a ' + r.pending + ' question is still open after the answer');
     if (r.mingpao.some(Boolean) || r.noChi.length || r.noPeng.length || r.passedHu) fail(tag, what + ': the answer left marks behind (打明跑 ' + JSON.stringify(r.mingpao) + ', 臭牌 ' + JSON.stringify(r.noChi) + ' ' + JSON.stringify(r.noPeng) + ', 过胡 ' + r.passedHu + ')');
