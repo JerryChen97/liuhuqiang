@@ -473,12 +473,12 @@ document.addEventListener('click', (e) => {
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
   if (b.dataset.t != null && p && p.type === 'discard') { pickCard(b); return; }
   if (!p) return;
+  if (act === 'pass' && p.type === 'hu' && U.lizhi) { U.lizhi = null; U.lzNote = 3; U.lzWhy = '放过了胡，立直已取消'; }      // a passed win cannot be won again for now: 立直 would only pass 吃 and 碰 for nothing
   if (act === 'hu' && p.type === 'hu') p.resolve(true);
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
   else if (act === 'pao' && p.type === 'pao') p.resolve(true);
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
-  else if (act === 'pass' && p.type !== 'discard') { if (p.type === 'hu' && U.lizhi) { U.lizhi = null; U.lzNote = 3; U.lzWhy = '放过了胡，立直已取消'; }      // a passed win cannot be won again for now: 立直 would only pass 吃 and 碰 for nothing
-    p.resolve(p.type === 'chi' ? null : false); }
+  else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
 // Desktop and landscape: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen.
 // Selecting a hand card. On a phone the card is then played with the 打出 button or by swiping it up;
