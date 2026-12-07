@@ -37,24 +37,23 @@ async function answer(route) {
 }
 
 function patch(pw) {
-  for (const name of ['chromium', 'webkit', 'firefox']) {
-    const type = pw[name], launch = type.launch;
-    type.launch = async function (...args) {
-      const browser = await launch.apply(this, args);
-      const newContext = browser.newContext;
-      browser.newContext = async function (...a) {           // browser.newPage() goes through this one, too
-        const ctx = await newContext.apply(this, a);
-        stats.contexts++;
-        const vp = a[0] && a[0].viewport;
-        ctx.on('page', () => { stats.lastPage = name + ' context ' + stats.contexts + (vp ? ' (' + vp.width + 'x' + vp.height + ')' : ''); });
-        if (MODE === 'fail') await ctx.route(FONT_HOSTS, (route) => route.abort('internetdisconnected'));
-        // a context that closes while one of its requests is being answered makes the answer throw: nobody is waiting for that font any more
-        else if (MODE !== 'live') await ctx.route(FONT_HOSTS, (route) => answer(route).catch(() => { stats.dropped++; }));
-        return ctx;
-      };
-      return browser;
+  // on the prototype the browser types share, as test/notrim.js does: its patch is put on top of this one, and a `launch` set on pw.chromium itself would hide it
+  const BrowserType = Object.getPrototypeOf(pw.chromium), launch = BrowserType.launch;
+  BrowserType.launch = async function (...args) {
+    const browser = await launch.apply(this, args), name = this.name();
+    const newContext = browser.newContext;
+    browser.newContext = async function (...a) {           // browser.newPage() goes through this one, too
+      const ctx = await newContext.apply(this, a);
+      stats.contexts++;
+      const vp = a[0] && a[0].viewport;
+      ctx.on('page', () => { stats.lastPage = name + ' context ' + stats.contexts + (vp ? ' (' + vp.width + 'x' + vp.height + ')' : ''); });
+      if (MODE === 'fail') await ctx.route(FONT_HOSTS, (route) => route.abort('internetdisconnected'));
+      // a context that closes while one of its requests is being answered makes the answer throw: nobody is waiting for that font any more
+      else if (MODE !== 'live') await ctx.route(FONT_HOSTS, (route) => answer(route).catch(() => { stats.dropped++; }));
+      return ctx;
     };
-  }
+    return browser;
+  };
 }
 
 function watchdog() {
