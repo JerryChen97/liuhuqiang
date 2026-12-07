@@ -32,6 +32,10 @@ jobs:
       matrix:
         browser: [chromium, webkit]
         script: [ui, ui-ting, ui-tutorial, ui-notrim]
+        # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
+        exclude:
+          - browser: webkit
+            script: ui-notrim
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -58,9 +62,12 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     strategy:
+      # without this the first of the two to fail cancels the other, which then shows as "cancelled" and not as failed
+      fail-fast: false
       matrix:
         browser: [chromium, webkit]
     steps:
+      # needs.ui.result is one result for the whole matrix: success only when every job that is in the matrix (the excluded one is not a job) passed
       - name: All browser script jobs passed
         run: |
           echo "ui jobs: ${{ needs.ui.result }}"
