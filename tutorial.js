@@ -360,8 +360,8 @@
         { type: 'look', title: '几个人，几张牌，几胡起胡', facts: ['modes'],
           text: ['每种玩法有自己的人数和张数：每人几张牌，庄家多一张。起胡线是胡息要够的数，不够不能胡。'],
           scene: [{ modes: true, show: ['n', 'deal', 'dealer', 'minHu'] }] },
-        { type: 'look', title: '放炮、翻醒、打明跑', facts: ['modes', 'fangpao', 'xing', 'mingpao'],
-          text: ['这三项是开关，每种玩法里开还是关，看下面的卡。', '放炮：别人打出的牌也能胡。', '翻醒：胡牌之后翻一张牌，按它加分。', '打明跑：打出别人已经偎了的那张牌之后，打牌的人本局不能再吃、碰。'],
+        { type: 'look', title: '放炮、翻醒、打明跑', facts: ['modes', 'fangpao', 'xing', 'mingpao', 'startsw'],
+          text: ['这三项是开关，每种玩法里开还是关，看下面的卡。', '放炮：别人打出的牌也能胡。', '翻醒：胡牌之后翻一张牌，按它加分。', '打明跑：打出别人已经偎了的那张牌之后，打牌的人本局不能再吃、碰。', '这几项在开局页可以自己改：放炮、放炮必胡、打明跑。'],
           scene: [{ modes: true, show: ['fang', 'xing', 'mingPao'] }] },
         { type: 'recap', title: '这一课学了什么', facts: ['modes', 'fangpao', 'xing', 'mingpao'],
           text: ['开局页选玩法；每种玩法有自己的人数、张数和起胡线。', '放炮、翻醒、打明跑是开关，各玩法里开或关不一样。', '接下来看{name:qidong}和{name:lengjiang}，各一课。', DISC_STD] }
@@ -439,7 +439,8 @@
     lj_match: { text: '胡息一局一局累计，有人满 100 胡，这一盘就结算（满 100 才结算是网上规则页写的；朋友的算例像是满 100 时的结算，他没明说）', readme: '胡息一局一局累计，不是每局结清；有人累计满 100 胡，这一盘结束并结算', engine: 'ljmatch', ledger: ['RL-23', 'RL-24'] },
     lj_peel: { text: '结算叫“剥皮”：两两比胡息，高的从低的那里拿走差；三人胡息 100、30、40，结果 +130、−80、−50（朋友的算例）', readme: '100 / 30 / 40 得 +130 / −80 / −50', engine: 'ljpeel', ledger: 'RL-24' },
     lj_pay: { text: '放炮的人扣的胡息，和胡牌的人得的一样，最多扣 100；自摸或胡别人翻出的牌，别人不扣（朋友只说到一块匾放炮罚翻倍后的数；其余出自网上规则页）', readme: '放炮的人扣的数：和胡牌的人所得一样，最多 100', engine: 'ljpay', ledger: ['RL-23', 'RL-24'] },
-    shared: { text: '门子、胡息表、吃碰偎提跑的用法：冷江字牌和祁东六胡抢用同一套（README“共同的规则”）', readme: '偎、提、跑为强制动作；吃、碰、胡可选；吃牌时手里还有同一张必须比牌', engine: 'sharedrules', ledger: 'RL-04' }
+    shared: { text: '门子、胡息表、吃碰偎提跑的用法：冷江字牌和祁东六胡抢用同一套（README“共同的规则”）', readme: '偎、提、跑为强制动作；吃、碰、胡可选；吃牌时手里还有同一张必须比牌', engine: 'sharedrules', ledger: 'RL-04' },
+    startsw: { text: '放炮、放炮必胡、打明跑三项，开局页上可以自己开关（放炮必胡只在放炮开着时才有）；选玩法时三项回到该玩法的默认值', ui: 'ui.js startHtml 里的三个开关 data-act="fang"、"must"、"ming"，放炮关着时不画必胡；ui.js 点玩法按钮时 swOf 取 MODES 的值，点开始时三项都传给 new Game', engine: 'startswitches' }
   });
 
   // 第 4 课的断言：research 档（网上规则页的整理，没有核对）只许在这一课用；对照表每一行一条，文字由表里的格子拼出来
