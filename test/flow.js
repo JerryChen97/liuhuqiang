@@ -16,6 +16,14 @@ const VARIANTS = [
   { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 0 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
   { name: 'lengjiang-strict-no-fangpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, huDiscard: false }, huang: 10 },
+  // the start page has a switch for each of 放炮, 放炮必胡 and 打明跑 (放炮必胡 only while 放炮 is on): with the variants above, every combination of the
+  // three is played on both rule sets, 打明跑 on and off each time (the combinations with 放炮 off are one each: 放炮必胡 does nothing then)
+  { name: 'qidong-no-mingpao', opts: { mode: 'qidong', mingPao: false } },
+  { name: 'qidong-must', opts: { mode: 'qidong', mustHuDiscard: true } },
+  { name: 'qidong-must-no-mingpao', opts: { mode: 'qidong', mustHuDiscard: true, mingPao: false } },
+  { name: 'qidong-no-fangpao-no-mingpao', opts: { mode: 'qidong', huDiscard: false, mingPao: false } },
+  { name: 'lengjiang-must', opts: { mode: 'lengjiang', mustHuDiscard: true }, huang: 0 },
+  { name: 'lengjiang-no-fangpao-mingpao', opts: { mode: 'lengjiang', huDiscard: false, mingPao: true }, huang: 0 },
   // three players under 几胡几分 with 打明跑 and 翻醒: nobody plays this now, but the engine still has the path and it stays checked
   { name: 'lengjiang-share-mingpao-xing', opts: { mode: 'lengjiang', scoring: 'share', mingPao: true, xing: true } }
 ];
