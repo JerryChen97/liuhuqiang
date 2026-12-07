@@ -7,7 +7,7 @@ function setSeats(n) {
 const KIND = { ti: '提', pao: '跑', wei: '偎', peng: '碰', chi: '吃', kan: '坎', seq: '一句话', jiao: '绞牌', pair: '将' };
 // pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮)
 // match: the settlement of a finished 放炮罚 match, shown with the result of the hand that ended it
-const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0 };
+const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0, lizhi: null, lzNote: 0, lzWhy: '' };
 // The start page's four switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself, RL-25). Each starts at the value the chosen rule set has in MODES,
 // and choosing a rule set puts all four back to that rule set's values.
 const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto });
@@ -229,6 +229,36 @@ function tingBox(style, cols, other) {
   const h = tingHtml(cols);
   return h ? '<div class="tgp" style="' + style + '" aria-live="polite">' + h + '</div>' : other;
 }
+// ---- 立直 (B-70): a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is not stored ----
+// While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
+// 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
+// and a short wait), a 胡 question is asked as always (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
+// U.lizhi.sig is the wait as it was when the button was pressed (tingSig). After every event of the game at which the hand is at its waiting size (so after a 偎 only once the
+// discard is made) the wait is read again: the same cards, 立直 stays; other cards or none, it ends and the table says so (U.lzNote: for that event and the next two).
+// tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. A 过胡 does not change what the hand waits for, so passing a win does not end 立直.
+// A new deal, the end of a hand and a new game (the page is loaded again to change rule set) start without it.
+const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
+function lzCan() {
+  if (!U.started || U.result || U.pending || !G.ting) return false;
+  const ws = G.ting(0); return !!ws && tingOn(ws);
+}
+function lzCheck() {
+  if (!U.lizhi) return;
+  const ws = G.ting(0); if (ws === null) return;      // a discard is still owed: read again once it is made
+  const sig = tingSig(ws);
+  if (sig !== U.lizhi.sig) { U.lizhi = null; U.lzNote = 3; U.lzWhy = sig ? '听的牌变了，立直已取消' : '不再听牌，立直已取消'; }
+}
+async function lzPass(word, c, answer) { U.msg = '立直中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
+// the line under the table's message after 立直 ended by itself; not while a question is asked (its own lines need the room)
+const lzNote = (t) => (U.lzNote > 0 && (!t || t === 'discard') ? '<br><b class="gold lzn">' + U.lzWhy + '</b>' : '');
+const lzTag = () => (U.lizhi ? ' <span class="zh lzt">立直中</span>' : '');
+// The bar with 立直 on offer or on: the 立直 button where 吃 and 碰 are, then 过 and 胡. '' when it is neither (and for a 吃 / 碰 question, which always has its usual four buttons).
+function lzSeals(t) {
+  if (t === 'chi' || t === 'peng' || t === 'pao' || !(U.lizhi || lzCan())) return '';
+  return (U.lizhi ? '<button class="seal lz on" data-act="lizhi" aria-pressed="true" aria-label="立直中，点一下取消"><b>立直中</b><small>点一下取消</small></button>'
+    : '<button class="seal lz" data-act="lizhi" aria-pressed="false" aria-label="立直：不吃不碰，只等胡"><b>立直</b><small>不吃不碰 只等胡</small></button>') +
+    '<button class="seal" data-act="pass"' + (t === 'hu' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+}
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
   const back = t == null || t < 0;
@@ -278,19 +308,19 @@ function phoneHtml(P, me, t, hu, pct, hint) {
   const acts = t === 'discard'
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
-    : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:8px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? S(G.cur.c, { two: true, cls: 'hl', style: 'left:206px;top:' + (cTop + 3) + 'px;width:52px;height:118px;font-size:34px;padding:6px 0;transform:rotate(-4deg)' }) : '') +
-    '<div style="position:absolute;left:280px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;left:280px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
     '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' +
     '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
     '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> <span class="mut">/ 起胡 ' + G.minHu + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
-    '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + '</div></div>' +
+    '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
 // Switching rule set restarts the page (scores start from zero again), so the chip needs a second tap within 3 s.
@@ -329,8 +359,8 @@ function render() {
   if (spTop) { const q = st.querySelector('.panel.sp .spb'); if (q) q.scrollTop = spTop; }
   if (!U.wantFocus) return;
   let e = key && st.querySelector(key);
-  if (e && e.disabled) e = null;
-  for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
+  if (e && (e.disabled || (U.pending && e.dataset.act === 'lizhi'))) e = null;      // a question has come: the focus leaves the 立直 button for the question's main button
+  for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled):not(.lz)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
 }
 // Why 胡 is grey while 吃 / 碰 / 跑 is asked (B-48): the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
@@ -365,28 +395,30 @@ function draw() {
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + (N === 3 ? 430 : 400) + 'px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
-    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
-    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span><span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
+    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b>' + lzTag() + '</span><span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
     '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
     '<div class="fan">' + fanHtml() + '</div>' +
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
-    (t === 'pao' ? PAO_SEALS : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
+    (t === 'pao' ? PAO_SEALS : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
     chooserHtml() + resultHtml();
 }
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
 const io = {
   askHu: (p, h, c) => p ? Promise.resolve(true) : ask({ type: 'hu', h, c }),
-  askPeng: (p, c) => p ? Promise.resolve(true) : ask({ type: 'peng', c }),
+  askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
-  askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : ask({ type: 'chi', c, plans }),
+  askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
     if (type === 'deal') U.lastDrop = null;
+    if (U.lzNote > 0) U.lzNote--;
+    if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; } else lzCheck();
     if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
     else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + cname(d.c) + '</b>';
     else if (type === 'discard') U.msg = n + '打出 <b>' + cname(d.c) + '</b>';
@@ -428,6 +460,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.speed) { setSpeed(b.dataset.speed); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
+  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)) }; U.lzNote = 0; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'play') { if (p && p.type === 'discard' && U.sel) p.resolve(U.sel.t); return; }
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
