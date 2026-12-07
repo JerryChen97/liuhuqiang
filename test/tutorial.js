@@ -926,10 +926,11 @@ Object.assign(CHECKS, {
     eq('startswitches: the 放炮 switch', /data-act="fang" role="switch" aria-checked="' \+ U\.fang \+ '">别人打出的牌也能胡（放炮）：' \+ \(U\.fang \? '开' : '关'\)/.test(UI), true);
     eq('startswitches: the 放炮必胡 switch is drawn only while 放炮 is on', /\(U\.fang \? '<button class="chip tog" data-act="must" role="switch" aria-checked="' \+ U\.must \+ '">放炮必胡：' \+ \(U\.must \? '开' : '关'\) \+ '<\/button>' : ''\)/.test(UI), true);
     eq('startswitches: the 打明跑 switch', /data-act="ming" role="switch" aria-checked="' \+ U\.ming \+ '">打明跑：' \+ \(U\.ming \? '开' : '关'\)/.test(UI), true);
-    eq('startswitches: the three start at the values of the rule set (swOf reads MODES)', /const swOf = \(id\) => \(\{ fang: !!MODES\[id\]\.huDiscard, must: !!MODES\[id\]\.mustHuDiscard, ming: !!MODES\[id\]\.mingPao \}\);\s*Object\.assign\(U, swOf\(U\.pick\)\);/.test(UI), true);
-    eq('startswitches: choosing a rule set puts the three back to its values', /if \(b\.dataset\.mode\) \{ U\.pick = b\.dataset\.mode; Object\.assign\(U, swOf\(U\.pick\)\);/.test(UI), true);
+    // （正则里只钉住这三项，别的项（以后别的分支加的）可以写在旁边）
+    eq('startswitches: the three start at the values of the rule set (swOf reads MODES)', /const swOf = \(id\) => \(\{[^}]*\bfang: !!MODES\[id\]\.huDiscard\b[^}]*\bmust: !!MODES\[id\]\.mustHuDiscard\b[^}]*\bming: !!MODES\[id\]\.mingPao\b[^}]*\}\);\s*Object\.assign\(U, swOf\(U\.pick\)\);/.test(UI), true);
+    eq('startswitches: choosing a rule set puts the three back to its values', /if \(b\.dataset\.mode\) \{[^}]*Object\.assign\(U, swOf\(U\.pick\)\)/.test(UI), true);
     eq('startswitches: each switch flips its own value', [/act === 'fang'\) \{ U\.fang = !U\.fang;/, /act === 'must'\) \{ U\.must = !U\.must;/, /act === 'ming'\) \{ U\.ming = !U\.ming;/].map((re) => re.test(UI)), [true, true, true]);
-    eq('startswitches: starting hands all three to the engine', /new Game\(io, \{ mode: U\.pick, huDiscard: U\.fang, mustHuDiscard: U\.must, mingPao: U\.ming, xingBonus: 1 \}\)/.test(UI), true);
+    eq('startswitches: starting hands all three to the engine', /new Game\(io, \{[^}]*\bhuDiscard: U\.fang\b[^}]*\bmustHuDiscard: U\.must\b[^}]*\bmingPao: U\.ming\b[^}]*\}\)/.test(UI), true);
   }
 });
 
