@@ -95,7 +95,7 @@ function resultHtml() {
   const r = U.result; if (!r) return '';
   const fp = G.scoring === 'fangpao', N = G.n, cn = ['', '', '两', '三'][N - 1];
   let body;
-  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px ' + SERIF + '">黄牌</h2><p class="mut" style="margin:0 0 24px">' + (fp ? '牌墩摸完没有人胡，庄家（' + NAMES[G.dealer] + '）扣 ' + (-r.pays[G.dealer]) + ' 胡息，庄家不变。' : '牌墩摸完没有人胡，庄家不变。') + '</p>' + (fp ? fpTable(r) + fpBanner() : '');
+  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px ' + SERIF + '">黄牌</h2><p class="mut" style="margin:0 0 24px">' + (fp && r.pays[G.dealer] < 0 ? '牌墩摸完没有人胡，庄家（' + NAMES[G.dealer] + '）扣 ' + (-r.pays[G.dealer]) + ' 胡息，庄家不变。' : '牌墩摸完没有人胡，庄家不变。') + '</p>' + (fp ? fpTable(r) + fpBanner() : '');
   else {
     const w = r.winner, win = '<h2 style="margin:0;white-space:nowrap;font:900 56px ' + SERIF + ';color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2>';
     if (fp) {

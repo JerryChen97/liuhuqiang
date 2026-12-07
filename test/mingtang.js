@@ -200,6 +200,29 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   const d = new E.Game({}, { mode: 'lengjiang' }); d.dealer = 1;
   res = await d.huang(); eq('黄庄 in 冷江 as it is played now: nobody loses anything', [res.pays, d.players.map((p) => p.score)], [[0, 0, 0], [0, 0, 0]]);
+  // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
+  // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
+  // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
+  const stackedDeck = (order) => {          // Math.random for playRound's shuffle (from the back, j = floor(random x (i + 1))) that deals `order` first
+    const left = Array(20).fill(4); order.forEach((t) => { if (--left[t] < 0) throw new Error('more than four of ' + t); });
+    const full = order.slice(); for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) full.push(t);
+    const want = Array(80); full.forEach((t, m) => { want[79 - m] = t; });          // deck.pop() takes from the end
+    const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
+    const rs = []; for (let i = 79; i > 0; i--) { const j = deck.slice(0, i + 1).lastIndexOf(want[i]); rs[i] = (j + 0.5) / (i + 1); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
+    let i = 79; return () => rs[i--];
+  };
+  const dealerHand = [10, 10, 10, 11, 11, 11, 12, 12, 12, 0, 1, 2, 3, 4, 5, 13, 14, 15, 17, 17], c0 = 17;          // 壹壹壹 贰贰贰 叁叁叁 一二三 四五六 肆伍陆 捌捌 + 捌
+  const others = []; { const left = Array(20).fill(4); dealerHand.concat([c0]).forEach((t) => { left[t]--; }); for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) others.push(t); }
+  const order = []; for (let k = 0; k < 20; k++) { order.push(dealerHand[k]); order.push(others[k]); order.push(others[20 + k]); } order.push(c0);          // dealer 0, then 1 and 2
+  const tianRound = async (sayHu) => {
+    const asked = []; const g = new E.Game({ askHu: async (p, h, c) => { asked.push([p, h.hu, c]); return sayHu; }, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0], event: async () => {} }, { mode: 'lengjiang' });
+    g.dealer = 0; const saved = Math.random; Math.random = stackedDeck(order); let run; try { run = g.playRound(); } finally { Math.random = saved; }
+    return { asked, res: await run, g };
+  };
+  { const t = await tianRound(true);
+    eq('天胡 through playRound: the dealer is asked about his opening hand (27 胡)', t.asked[0], [0, 27, c0]);
+    eq('天胡 through playRound: the round ends with the dealer\'s win, 天胡 = 100, paid by nobody', [t.res.type, t.res.winner, t.res.src, t.res.unit, t.res.pays], ['win', 0, 'self', 100, [100, 0, 0]]);
+    eq('天胡 through playRound: the 名堂 shown are 天胡 only (no 自摸 on top)', t.res.mingtang.names.map((n) => n.name), ['天胡']); }
   console.log(bad ? bad + ' failure(s)' : 'mingtang: all checks passed');
   if (bad) process.exit(1);
 })();

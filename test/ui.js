@@ -2,6 +2,7 @@
 // Usage: node test/ui.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui.js
 //        DEEP_ONLY=1 DEEP_HANDS=300 node test/ui.js     (only the deep stack gates, with more random hands than the default 60)
+//        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -290,6 +291,35 @@ async function phone(browser, name, w, h, mode) {
   await ctx.close();
 }
 
+// The 黄牌 page of a 放炮罚 game names a deduction only when there is one: with huangPenalty 0 (冷江 as it ships) it says
+// nothing about 扣 (it used to say "扣 0 胡息"); with a penalty it names the dealer and the number; 祁东 never names one.
+async function huangSentence(browser, name) {
+  const tag = name + ' huang sentence';
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: name !== 'firefox', hasTouch: true });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const say = (mode, penalty, dealer) => pg.evaluate(({ mode, penalty, dealer }) => {
+    setSeats(MODES[mode].n); U.started = true; G = new Game(io, { mode, xingBonus: 1, huangPenalty: penalty }); U.pending = null; U.chooser = false; U.match = null;
+    G.dealer = dealer; const pays = Array(G.n).fill(0); if (penalty) pays[dealer] = -penalty;
+    U.result = { type: 'huang', pays }; render();
+    const p = [...document.querySelectorAll('.panel p')].map((e) => e.textContent).find((t) => t.indexOf('牌墩摸完') === 0);
+    return { text: p || null, dealer: NAMES[dealer] };
+  }, { mode, penalty, dealer });
+  const plain = '牌墩摸完没有人胡，庄家不变。';
+  const cases = [
+    ['冷江 with no penalty (as it ships)', 'lengjiang', 0, 0, () => plain],
+    ['冷江 with a 10 胡息 penalty, dealer 0', 'lengjiang', 10, 0, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
+    ['冷江 with a 10 胡息 penalty, dealer 2', 'lengjiang', 10, 2, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
+    ['祁东 (scored by 几胡几分)', 'qidong', 0, 1, () => plain]
+  ];
+  for (const [what, mode, penalty, dealer, want] of cases) {
+    const r = await say(mode, penalty, dealer);
+    if (r.text !== want(r.dealer)) fail(tag, what + ': the page says ' + JSON.stringify(r.text) + ', want ' + JSON.stringify(want(r.dealer)));
+  }
+  console.log(tag, 'checked ' + cases.length + ' cases');
+  await ctx.close();
+}
 // A 放炮罚 match that reaches 100 胡: the result page shows the settlement and the button says 下一盘; the click settles
 // the match (scores back to zero, the settled result booked) before the next hand starts.
 async function settleFlow(browser, name, w, h) {
@@ -449,6 +479,10 @@ async function melds(browser, w, h, isPhone) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await deepGates(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ndeep stack gates passed'); process.exit(fails.length ? 1 : 0);
   }
+  if (process.env.HUANG_ONLY) {            // HUANG_ONLY=1 node test/ui.js: only the 黄牌 sentence check
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await huangSentence(browser, name); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\nhuang sentence check passed'); process.exit(fails.length ? 1 : 0);
+  }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
     for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
@@ -462,7 +496,7 @@ async function melds(browser, w, h, isPhone) {
     for (const mode of MODES_3P) {
       for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, mode);
       await desktop(browser, name, mode);
-      if (mode === 'lengjiang') await settleFlow(browser, name, 390, 700);
+      if (mode === 'lengjiang') { await settleFlow(browser, name, 390, 700); await huangSentence(browser, name); }
     }
     await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
     await browser.close();

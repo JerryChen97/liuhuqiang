@@ -130,7 +130,11 @@ const PHRASES = {
   deckdef: { must: [/牌墩（还没翻的牌叠成的一摞）/], not: [] },
   discarddef: { must: [/弃牌（没人要的牌，放在各自面前）/, /落进你的弃牌/], not: [] },
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
-  buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] }
+  buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
+  no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
+  lj_mt2: { must: [/一点珠（红字只有一张）/, /一块匾（红字全在同一个门子里，这个门子全红，不是将）/], not: [/一点珠（红字只有[二两三四五六七八九十]/] },          // 汉字写的数也钉住（ljmt2：一点珠 = 恰好 1 张红字；全红的门子是将（一对）不算一块匾）
+  lj_shape: { must: [/庄家多一张/], not: [/庄家多[二两三四]张/] },          // modeshape：庄家比闲家多一张
+  lj_peel: { must: [/三人胡息 100、30、40，结果 \+130、−80、−50/], not: [] }          // 朋友的算例是三人（ljpeel 用 3 个人算）
 };
 // 前三课的每处文字小改，钉在它所在的那一步（“课号-第几步”）：这句话被改没了就红（短语，不是整段逐字比对）
 const STEP_PHRASES = {
@@ -746,6 +750,7 @@ Object.assign(CHECKS, {
     const cases = [
       ['一点珠: one red card', mtOf('一点珠', one, 17, null, 1), ['yidianhong'], ['一点珠'], 34],
       ['一块匾: every red card in one all-red 门子', mtOf('一块匾', [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), 17, null, 3), ['yikuaibian'], ['一块匾'], 34],
+      ['一块匾 is not given when the all-red 门子 is the 将 (a red pair)', mtOf('red pair', [Gp('pair', '二二')].concat(BLK.slice(1, 6), [Gp('ti', '壹壹壹壹', 12)]), 17, null, 2), [], [], 17],
       ['红胡: 10 red cards', mtOf('10 red', R4.slice(0, 3).concat([Gp('seq', '一二三', 3)], BLK.slice(0, 3)), 17, null, 10), ['honghu'], ['红胡'], 34],
       ['红胡: 12 red cards', mtOf('12 red', R4.concat(BLK.slice(0, 3)), 17, null, 12), ['honghu'], ['红胡'], 34],
       ['9 red cards: no 名堂', mtOf('9 red', R4.slice(0, 3).concat(BLK.slice(0, 4)), 17, null, 9), [], [], 17],
@@ -1281,6 +1286,7 @@ Object.assign(CHECKS, {
     { const t3 = lesson('lengjiang').steps.map((st) => st.text.map((p) => TU.fmt(p)).join('')), all = t3.join('\n');
       for (const name of ['一点珠', '一块匾', '红胡', '十三红', '乌胡', '自摸', '海底胡', '天胡', '地胡', '三十胡', '卡胡']) if (t3[2].indexOf(name) < 0) fail('lesson lengjiang', 'the 名堂 page does not name ' + name);
       for (const w of ['放炮罚', '剥皮', '累计', '满 100']) if (all.indexOf(w) < 0) fail('lesson lengjiang', 'the lesson never says ' + w);
+      if (t3[2].indexOf('不是将') < 0 || TU.FACTS.lj_mt2.text.indexOf('不是将') < 0) fail('lesson lengjiang', 'the 一块匾 sentence and its fact must say that the all-red 门子 is not the 将 (a red pair does not make 一块匾; ljmt2 checks it)');
       for (const re of [/一点红/, /几胡几分/, /按网上公布/, /(冷江|当地)[^。；，]{0,4}(就是|都是|都)这(样|么)(打|算)/, /就是这样打|都是这样打|就是这么打|都这么打|都这样打/]) if (re.test(all)) fail('lesson lengjiang', 'the text says something it must not (' + re + ')');
       for (const id of ['lj_mt2', 'lj_mt100', 'lj_mt_net', 'lj_match', 'lj_peel', 'lj_pay']) if (![].concat(TU.FACTS[id].ledger || []).some((rl) => rl === 'RL-24' || rl === 'RL-23')) fail('fact ' + id, 'a rule of the 放炮罚 must cite RL-24 (the friend) or RL-23 (the rule pages)');
       eq('lesson lengjiang: the rules a friend said cite RL-24', ['lj_mt2', 'lj_mt100', 'lj_peel'].map((id) => [].concat(TU.FACTS[id].ledger).indexOf('RL-24') >= 0), [true, true, true]);
@@ -1327,10 +1333,14 @@ Object.assign(CHECKS, {
     // 研究档的断言自己的数字
     eq('fact net_conflict: its numbers', [...new Set(TU.FACTS.net_conflict.text.match(/\d+/g))].sort(), ['14', '6', '9']);
     eq('fact net_extra: its numbers', TU.FACTS.net_extra.text.match(/\d+/g), ['100']);
-    // 这个游戏现在的做法（几胡几分、没有名堂）出自 README：用到它们的页要列出 score 和 no_mt
+    // 这个游戏现在的做法出自 README：祁东按几胡几分算、没有名堂；冷江按放炮罚算、有名堂。用到这句话的页要列出 score 和 no_mt，
+    // 而且两种玩法都要写到（不能再写成整个游戏“按几胡几分算，没有名堂”）
     const gamePages = l.steps.filter((st) => /几胡几分|没有名堂/.test(text(st).join('')));
     if (!gamePages.length) fail('lesson elsewhere', 'the lesson should say what this game does (几胡几分, 没有名堂)');
-    gamePages.forEach((st) => { if ((st.facts || []).indexOf('score') < 0 || (st.facts || []).indexOf('no_mt') < 0) fail('lesson elsewhere', 'a page that says what this game does must list score and no_mt: ' + st.title); }); }
+    gamePages.forEach((st) => { const t = text(st).join('');
+      if ((st.facts || []).indexOf('score') < 0 || (st.facts || []).indexOf('no_mt') < 0) fail('lesson elsewhere', 'a page that says what this game does must list score and no_mt: ' + st.title);
+      if (!/祁东/.test(t) || !/冷江/.test(t) || !/放炮罚/.test(t) || !/有名堂/.test(t) || /这个游戏现在按/.test(t)) fail('lesson elsewhere', 'a page that says what this game does must say it for both rule sets (祁东 没有名堂, 冷江 放炮罚 有名堂): ' + st.title); });
+    eq('fact no_mt: it names both rule sets, and the engine checks behind it include the 冷江 名堂', [/祁东/.test(TU.FACTS.no_mt.text), /冷江/.test(TU.FACTS.no_mt.text), [].concat(TU.FACTS.no_mt.engine).indexOf('ljmt2') >= 0], [true, true, true]); }
   if (printTable) {
     console.log('| 断言 | 出处 | 用在 |\n|---|---|---|');
     for (const id of Object.keys(TU.FACTS)) {
