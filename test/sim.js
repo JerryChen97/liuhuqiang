@@ -3,21 +3,25 @@
 // only the discarder pays, and every finished match settles to a total of zero).
 // RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
 // the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
+// The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
 // Usage: node test/sim.js [rounds=3000] [run name, or the start of it, default all]. Exits 1 on any violation.
 const E = require('../engine.js');
-const ROUNDS = +process.argv[2] || 3000, ONLY = process.argv[3];
+const ROUNDS0 = +process.argv[2] || 3000, ONLY = process.argv[3];
 // huang: what the dealer loses on a drawn round under 放炮罚, written out here and not read from the engine
 const RUNS = [
   { name: 'qidong', opts: { mode: 'qidong' }, huang: 0 },
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
-  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 }
+  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
+  // 跑牌自己决定 (paoAuto false): the computers always say yes to askPao, so these must come out as the automatic 跑 does, with the same sums
+  { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
+  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 }
 ];
 async function run(variant) {
-  const mode = variant.name;
+  const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);
   let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g;
   const fail = (...a) => { bad++; if (bad < 5) console.log('FAIL', mode, ...a); };
   const io = {
-    askHu: async () => true, askPeng: async () => true,
+    askHu: async () => true, askPeng: async () => true, askPao: async () => true,
     askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans),
     askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts),
     event: async (type, d) => {

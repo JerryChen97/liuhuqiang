@@ -6,7 +6,9 @@ const red = (t) => num(t) === 1 || num(t) === 6 || num(t) === 9;
 const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // Rule sets. n = players; deal = cards dealt to each player (the dealer gets one more, shown); minHu = 起胡 line;
 // huDiscard = a card discarded by another player may be won on (放炮); mustHuDiscard = then the player must win;
-// xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰.
+// xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰;
+// paoAuto = a 跑 happens by itself, as the 偎 and the 提 always do (true); false: io.askPao asks the seat whether to 跑, and a no leaves
+// the card as if that seat had not wanted it (RL-25: the rule pages disagree on whether a 跑 is forced; Game's option of the same name overrides it).
 // scoring 'share': 几胡几分, every other player pays one share (the discarder pays all of them).
 // scoring 'fangpao': 放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
 // 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
@@ -16,8 +18,8 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // Three details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
 // not forced), mingPao false, huangPenalty 0 (a drawn round costs nothing). Game's options of the same names override them per game.
 const MODES = {
-  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
+  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share' },
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
 };
 
 function comboHu(g) {
@@ -208,7 +210,7 @@ const AI = {
 };
 
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / scoring / huangPenalty may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / scoring / huangPenalty may be overridden per game.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
@@ -219,11 +221,13 @@ class Game {
     this.dealerDoubleTiDraw = !!pick('dealerDoubleTiDraw', false);
     // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
     this.mingPao = !!pick('mingPao', base.mingPao);
+    // 跑: true = automatic (the way main has always played); false = ask the seat through io.askPao(p, c, kind), kind 'wei' | 'peng' | 'kan', true = 跑
+    this.paoAuto = !!pick('paoAuto', base.paoAuto !== false);
     this.huDiscard = !!pick('huDiscard', base.huDiscard);
     this.mustHuDiscard = !!pick('mustHuDiscard', base.mustHuDiscard);
     this.scoring = pick('scoring', base.scoring || 'share');
     this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
-    this.mode = Object.assign({}, base, { mingPao: this.mingPao, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, scoring: this.scoring });
+    this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
     this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
@@ -362,9 +366,12 @@ class Game {
     for (const p of order) {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));
+      if (!m && !(p !== P && pl.hand[c] === 3)) continue;
+      // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark, and the
+      // card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
+      if (!this.paoAuto && !pl.dead && !(await this.io.askPao(p, c, m ? m.kind : 'kan'))) continue;
       if (m) { if (m.kind === 'wei' && src === 'discard' && this.mingPao) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
-      else if (p !== P && pl.hand[c] === 3) { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
-      else continue;
+      else { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
       stink(p); this.cur = null; await this.emit('meld', { p, kind: 'pao', c });
       return this.after(p);
     }

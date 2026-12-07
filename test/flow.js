@@ -5,12 +5,20 @@
 // (`huang`, written out per variant), every match settlement (written out again in this file), and, in the variants that
 // switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with the three unconfirmed details switched
 // on (放炮必胡, 打明跑, 10 胡 for a drawn round): what the 娄底放炮罚 rule pages describe.
+// The '-pao-choice' variants play with paoAuto false (跑牌自己决定, RL-25): the seat that can 跑 is asked (askPao answers yes or no at random)
+// after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
+// 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
+// (A variant with `rounds` set plays at most that many: the 冷江 hands are twice as long, so their runs are the slow ones.)
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
+  { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false } },
+  { name: 'qidong-pao-choice-no-fangpao', opts: { mode: 'qidong', paoAuto: false, huDiscard: false } },
+  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 },
+  { name: 'lengjiang-strict-pao-choice', opts: { mode: 'lengjiang', paoAuto: false, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, rounds: 1000 },
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
   { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 0 },
   { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 0 },
@@ -54,6 +62,20 @@ const viol = (k, d) => { V[k] = (V[k] || 0) + 1; if (V[k] <= 2) console.log('VIO
 const inc = k => stat[k] = (stat[k] || 0) + 1;
 const PASS = +process.argv[2] || 0.4;
 const seatsAfter = (P, count, from) => Array.from({ length: count }, (_, k) => (P + from + k) % g.n); // `count` seats starting `from` places after P
+// Everything about the table that a declined 跑 must leave alone, as plain data
+const tableSnap = () => g.players.map((pl) => ({ hand: pl.hand.join(','), melds: JSON.stringify(pl.melds), discards: pl.discards.slice(), noChi: [...pl.noChi].sort((a, b) => a - b), noPeng: [...pl.noPeng].sort((a, b) => a - b), passedHu: pl.passedHu, dead: pl.dead, mingpao: pl.mingpao, score: pl.score }));
+// The first thing that happens after a 跑 was declined (a 碰 or 吃 question, or the card falling in front of whoever put it out) must find the table exactly
+// as it was when the question was asked, except for what the fall itself does: the card in P's discards and in P's 臭牌 for 吃.
+function declinedCheck(where) {
+  const d = T && T.declined; if (!d) return; T.declined = null;
+  const exp = d.snap; if (where === 'drop') { exp[d.P].discards = exp[d.P].discards.concat([d.c]); exp[d.P].noChi = [...new Set(exp[d.P].noChi.concat([d.c]))].sort((a, b) => a - b); }
+  const got = tableSnap();
+  if (JSON.stringify(exp) !== JSON.stringify(got)) {
+    const i = exp.findIndex((e, k) => JSON.stringify(e) !== JSON.stringify(got[k]));
+    viol('declinedPaoChangedTable', { where, seat: i, field: Object.keys(exp[i]).filter((f) => JSON.stringify(exp[i][f]) !== JSON.stringify(got[i][f])), p: d.p, c: d.c });
+  }
+  inc('paoNoThen:' + where);
+}
 const io = {
   askHu: async (p, h, c) => {
     inc('askHu');
@@ -65,8 +87,26 @@ const io = {
     else if (g.cur) viol('unexpectedHuAsk', { p });
     const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; else T.huTaken = true; return yes;
   },
+  // 跑牌自己决定: who may be asked, about what, and when. The answer is remembered with a copy of the whole table so that the next thing that
+  // happens to the card can be compared with it (declinedCheck): a no must not have changed anything.
+  askPao: async (p, c, kind) => {
+    inc('askPao');
+    const pl = g.players[p];
+    if (g.paoAuto) viol('askedPaoWhenAuto', { p });
+    if (pl.dead) viol('deadAskedPao', { p });
+    if (!g.cur || g.cur.c !== c) viol('paoWrongCard', { c, cur: g.cur });
+    if (T.expectHu && T.expectHu.length) viol('paoBeforeHu', { p, left: T.expectHu });
+    if (T.paoAnswer !== null) viol('paoAskedTwice', { p });
+    if (!T.expPao) viol('paoNotExpected', { p, c, kind });
+    else { if (T.expPao.p !== p) viol('paoWrongSeat', { got: p, exp: T.expPao.p }); if (T.expPao.kind !== kind) viol('paoWrongKind', { got: kind, exp: T.expPao.kind }); }
+    const yes = Math.random() < 0.5; T.paoAnswer = yes ? 'yes' : 'no'; inc(yes ? 'paoYes' : 'paoNo');
+    if (!yes) T.declined = { p, c, P: g.cur.p, snap: tableSnap() };
+    return yes;
+  },
   askPeng: async (p, c) => {
     inc('askPeng');
+    declinedCheck('askPeng');
+    if (T.expPao && T.paoAnswer === null) viol('pengBeforePao', { p, exp: T.expPao });
     if (T.expectHu && T.expectHu.length) viol('pengBeforeHu', { p, left: T.expectHu });
     if (T.noPeng[p].has(c)) viol('choupai-peng', { p, c });
     if (g.players[p].dead) viol('deadAskedPeng', { p });
@@ -77,6 +117,8 @@ const io = {
   },
   askChi: async (p, c, plans) => {
     inc('askChi');
+    declinedCheck('askChi');
+    if (T.expPao && T.paoAnswer === null) viol('chiBeforePao', { p, exp: T.expPao });
     if (T.expectHu && T.expectHu.length) viol('chiBeforeHu', { p });
     if (T.noChi[p].has(c)) viol('choupai-chi-passed', { p, c });
     if (T.dropped[p].has(c)) viol('choupai-chi-ownDropped', { p, c });
@@ -134,13 +176,14 @@ const io = {
       // (undefined: not a forced situation, null: forced but nobody can win)
       T.forced = type === 'discard' && g.mustHuDiscard ? (exp.length ? exp[0] : null) : undefined;
       if (T.forced !== undefined) T.expectHu = [];
-      // forced-claim expectations
-      T.expClaim = null;
+      // forced-claim expectations. A 跑 is forced when paoAuto is on or the seat is a 死手; otherwise the seat is expected to be asked (T.expPao)
+      T.expClaim = null; T.expPao = null; T.paoAnswer = null; T.declined = null;
       T.weiBefore = g.players.some((pl) => pl.melds.some((m) => m.kind === 'wei' && m.t === c));
       if (forcedSelf) T.expClaim = { p: P, kind: (plP.hand[c] === 3 || plP.melds.some(m => m.kind === 'wei' && m.t === c)) ? 'ti' : 'wei' };
       else for (const p of (type === 'flip' ? seatsAfter(P, N, 0) : seatsAfter(P, N - 1, 1))) {
         const pl = g.players[p];
-        if (pl.melds.some(m => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && type === 'flip'))) || (p !== P && pl.hand[c] === 3)) { T.expClaim = { p, kind: 'pao' }; break; }
+        const how = pl.melds.some(m => m.t === c && m.kind === 'wei') ? 'wei' : pl.melds.some(m => m.t === c && m.kind === 'peng' && type === 'flip') ? 'peng' : (p !== P && pl.hand[c] === 3) ? 'kan' : null;
+        if (how) { if (g.paoAuto || pl.dead) T.expClaim = { p, kind: 'pao' }; else T.expPao = { p, kind: how }; break; }
       }
     }
     if (type === 'win' && T && T.forced !== undefined && T.lastOut && T.lastOut.type === 'discard') {
@@ -151,16 +194,29 @@ const io = {
       if (typeof T.forced === 'number') viol('forcedWinSkipped', { exp: T.forced, d });
       if (T.expectHu && T.expectHu.length && !T.huTaken) viol('meldBeforeHuAsk', { left: T.expectHu, d });
       if (T.expClaim && (T.expClaim.p !== d.p || T.expClaim.kind !== d.kind)) viol('forcedClaimSkipped', { exp: T.expClaim, d });
-      if (!T.expClaim && (d.kind === 'ti' || d.kind === 'pao' || d.kind === 'wei')) viol('unexpectedForced', { d });
+      if (T.expPao) {
+        if (T.paoAnswer === null) viol('paoNotAsked', { exp: T.expPao, d });
+        else if (T.paoAnswer === 'yes' && (d.p !== T.expPao.p || d.kind !== 'pao')) viol('paoYesIgnored', { exp: T.expPao, d });
+        else if (T.paoAnswer === 'no' && d.kind === 'pao') viol('paoNoButPao', { exp: T.expPao, d });
+      }
+      if (!T.expClaim && !(T.expPao && T.paoAnswer === 'yes' && d.kind === 'pao') && (d.kind === 'ti' || d.kind === 'pao' || d.kind === 'wei')) viol('unexpectedForced', { d });
+      if (T.expClaim && !g.paoAuto && d.kind === 'pao') inc('paoOfADeadSeatNotAsked');
+      declinedCheck('meld');
       inc('meld:' + d.kind);
       if (d.p !== T.lastOut.P) T.everOut[T.lastOut.P].add(T.lastOut.c);
       if (g.mingPao && d.kind === 'pao' && T.lastOut.type === 'discard' && T.weiBefore) { T.mingpao[T.lastOut.P] = true; inc('mingpao'); }
+      // the 打明跑 mark is the engine's, the tracker above is written from the rule: only a 跑 that happened marks, and only the discarder
+      for (let i = 0; i < N; i++) if (g.players[i].mingpao !== T.mingpao[i]) viol('mingpaoMark', { i, engine: g.players[i].mingpao, tracker: T.mingpao[i] });
       T.next = (d.p + 1) % N; T.expectHu = null;
     }
     if (type === 'drop') {
       if (typeof T.forced === 'number') viol('forcedWinSkipped', { exp: T.forced, d });
       if (T.expectHu && T.expectHu.length) viol('dropBeforeHuAsk', { left: T.expectHu });
       if (T.expClaim) viol('dropDespiteForced', { exp: T.expClaim });
+      if (T.expPao && T.paoAnswer === null) viol('paoNotAsked', { exp: T.expPao, d });
+      if (T.expPao && T.paoAnswer === 'yes') viol('paoYesButDropped', { exp: T.expPao, d });
+      declinedCheck('drop');
+      for (let i = 0; i < N; i++) if (g.players[i].mingpao !== T.mingpao[i]) viol('mingpaoMark', { i, engine: g.players[i].mingpao, tracker: T.mingpao[i] });
       T.dropped[d.p].add(d.c); T.everOut[d.p].add(d.c); T.next = (d.p + 1) % N; T.expectHu = null;
       const dd = g.players[d.p].discards; if (dd[dd.length - 1] !== d.c) viol('dropPile', {});
     }
@@ -168,6 +224,7 @@ const io = {
   }
 };
 async function run(variant, R) {
+  R = Math.min(R, variant.rounds || R);
   V = {}; stat = {}; T = null;
   g = new E.Game(io, Object.assign({ xingBonus: 1 }, variant.opts));
   let prevDealer; const N = g.n;
@@ -221,6 +278,9 @@ async function run(variant, R) {
     }
   }
   if (g.scoring === 'fangpao' && g.players.reduce((x, p) => x + p.total, 0) !== 0) viol('totalsNotZero', {});
+  // a check that never saw its situation checks nothing: the pao-choice variants must have asked, been told yes and no, and seen a no go on to a 吃 question and to the card falling
+  if (!g.paoAuto && R >= 300) for (const k of ['askPao', 'paoYes', 'paoNo', 'paoNoThen:askChi', 'paoNoThen:drop']) if (!stat[k]) viol('noCoverage:' + k, {});
+  if (g.paoAuto && stat.askPao) viol('askPaoWhenAuto', { n: stat.askPao });
   console.log('==', variant.name, '| players', g.n, 'deal', g.deal, 'minHu', g.minHu, 'pass prob', PASS, 'rounds', R);
   console.log(stat); console.log('violations', V);
   return Object.keys(V).length;
