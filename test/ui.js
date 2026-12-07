@@ -1231,12 +1231,19 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (!isPhone && q.focus !== 'hu') fail(tag, what + ': keyboard focus is on ' + q.focus + ', want it on 胡 (it was on the 立直 button)');
     if (!yes) { await measure('the 胡 question in 立直'); await pg.screenshot({ path: path.join(OUT, 'lizhi-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-hu.png') }); }
     if (isPhone) await pg.tap(yes ? '[data-act=hu]' : '[data-act=pass]'); else if (yes) await pg.keyboard.press('Enter'); else await pg.click('[data-act=pass]');
+    if (!yes) {      // a passed win ends 立直 (the hand cannot win for now, so passing 吃 and 碰 would be for nothing): the 吃 of the same card is asked as always
+      try { await pg.waitForFunction("U.pending && U.pending.type === 'chi'", null, { timeout: 5000 }); } catch (e) { fail(tag, what + ': the 吃 of 叁 is not asked after the passed win (立直 should be over)'); continue; }
+      const st = await pg.evaluate("({lz:U.lizhi,why:U.lzWhy,note:U.lzNote,passed:!!G.players[0].passedHu,pill:!!document.querySelector('#stage [data-act=lizhi]'),tag:!!document.querySelector('#stage .lzt')})");
+      if (st.lz !== null || st.why !== '放过了胡，立直已取消' || !st.note || !st.passed || st.pill || st.tag) fail(tag, what + ': after the 过 ' + JSON.stringify(st) + ', want 立直 over with its reason, 过胡 marked, no 立直 button or mark in the 吃 question');
+      if (isPhone) await pg.tap('[data-act=pass]'); else await pg.click('[data-act=pass]');
+      const r2 = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
+      if (r2.stuck) fail(tag, what + ': the game waits for ' + r2.stuck);
+      else if (r2.state.res.join() !== 'draw,0' || r2.state.noChi.join() !== '12' || r2.lizhi !== null) fail(tag, what + ': afterwards ' + JSON.stringify([r2.state.res, r2.state.noChi, r2.lizhi]) + ', want the next seat to draw, 臭牌 marked and 立直 off');
+      continue;
+    }
     const r = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
     if (r.stuck) { fail(tag, what + ': the game waits for ' + r.stuck); continue; }
     if (yes) { if (r.state.res.join() !== 'win,0' || r.lizhi !== null) fail(tag, what + ': got ' + JSON.stringify(r.state.res) + ' with 立直 ' + JSON.stringify(r.lizhi) + ', want the player\'s win and 立直 over'); continue; }
-    if (r.seen.some((x) => x[1] && x[1] !== 'hu')) fail(tag, what + ': a ' + r.seen.find((x) => x[1] && x[1] !== 'hu')[1] + ' question was put after the 过');
-    if (!r.seen.some((x) => x[0] === '立直中，不吃 <b>叁</b>，自动过')) fail(tag, what + ': the table never said that the 吃 of 叁 was passed: ' + JSON.stringify(r.seen.map((x) => x[0])));
-    if (r.state.res.join() !== 'draw,0' || !r.state.passedHu || r.state.noChi.join() !== '12' || r.lizhi !== '12') fail(tag, what + ': afterwards ' + JSON.stringify([r.state.res, r.state.passedHu, r.state.noChi, r.lizhi]) + ', want the next seat to draw, 过胡 and 臭牌 marked and 立直 still on');
   }
   // 5. a forced 偎 / 提 / 跑 and the discard after it
   for (const cs of LZ_FORCED) {

@@ -242,7 +242,7 @@ function tingBox(style, cols, other) {
 // and a short wait), a 胡 question is asked as always (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
 // U.lizhi.sig is the wait as it was when the button was pressed (tingSig). After every event of the game at which the hand is at its waiting size (so after a 偎 only once the
 // discard is made) the wait is read again: the same cards, 立直 stays; other cards or none, it ends and the table says so (U.lzNote: for that event and the next two).
-// tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. A 过胡 does not change what the hand waits for, so passing a win does not end 立直.
+// tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. Passing a win oneself ends 立直 at the 过 button (see the click handler), not here.
 // A new deal, the end of a hand and a new game (the page is loaded again to change rule set) start without it.
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
 function lzCan() {
@@ -405,7 +405,7 @@ function draw() {
     '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
-    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b>' + lzTag() + '</span><span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
+    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + lzTag().replace('lzt"', 'lzt" style="position:absolute;left:0;top:-20px;font-size:13px"') + '<span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
     '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
     '<div class="fan">' + fanHtml() + '</div>' +
@@ -477,7 +477,8 @@ document.addEventListener('click', (e) => {
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
   else if (act === 'pao' && p.type === 'pao') p.resolve(true);
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
-  else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
+  else if (act === 'pass' && p.type !== 'discard') { if (p.type === 'hu' && U.lizhi) { U.lizhi = null; U.lzNote = 3; U.lzWhy = '放过了胡，立直已取消'; }      // a passed win cannot be won again for now: 立直 would only pass 吃 and 碰 for nothing
+    p.resolve(p.type === 'chi' ? null : false); }
 });
 // Desktop and landscape: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen.
 // Selecting a hand card. On a phone the card is then played with the 打出 button or by swiping it up;
