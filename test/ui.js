@@ -5,7 +5,7 @@
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 //        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -41,7 +41,7 @@ const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  
 //  - the STRESS table with a 4-card stack in the middle (a 4-card stack beside it), at the far left and at the far right of the fan: nothing of the table may
 //    overlap it or reach below the top of the fan, and no card of it is painted over a discard or meld tile. Three players have 7 more cards.
 const ENGINE_MODES = require('../engine.js').MODES, { stacksOf } = require('../stacks.js'), CARD_NAMES = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
-const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_MIN = 600, DEEP_REFINE = 760, DEEP_STEP = 42, DEEP_COVER = 12, DEEP_SIDE = 60;   // 60 random hands (about 4 in 10 have a 4-card stack)
+const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_MIN = 600, DEEP_REFINE = 760, DEEP_STEP = 42, DEEP_COVER = 12, DEEP_SIDE = 60, DEEP_SIDE_FEW = 46;   // 60 random hands (about 4 in 10 have a 4-card stack)
 function dealHands(seed, sizes, count) {
   const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const hands = [];
@@ -70,7 +70,7 @@ out.push({min,hidden,smin,smax,maxg,stacks:stacksOf(me.hand).map((g)=>g.length).
 // browser puts that card's top edge (a hit test cannot tell a pixel: the next card answers about a pixel above its edge). The worst card of all the hands. A
 // card's local points are placed on the page by zero-size probes inside it, so the browser does the rotation.
 const GLYPH = (hands) => `(()=>{const st=document.getElementById('stage'),barsNow=()=>[...st.children].filter((e)=>/z-index:[56](;|$)/.test((e.getAttribute('style')||'').replace(/\\s/g,'')));
-const worst={bar:0,table:0,next:0,side:0,cards:0,maxg:0};
+const worst={bar:0,table:0,next:0,side:0,cards:0,maxg:0,sideFew:0,cardsFew:0};
 const at=(e)=>{const mk=(u,v)=>{const p=document.createElement('i');p.style.cssText='position:absolute;display:block;width:0;height:0;left:'+u+'px;top:'+v+'px';e.appendChild(p);const r=p.getBoundingClientRect();p.remove();return [r.left,r.top]};const o=mk(0,0),a=mk(48,0),b=mk(0,200);return (u,v)=>[o[0]+(a[0]-o[0])*u/48+(b[0]-o[0])*v/200,o[1]+(a[1]-o[1])*u/48+(b[1]-o[1])*v/200]};
 for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();const bars=barsNow();
 const by={};for(const e of document.querySelectorAll('.fan button'))(by[e.dataset.g]=by[e.dataset.g]||[]).push(e);
@@ -78,10 +78,17 @@ for(const g of Object.values(by)){worst.maxg=Math.max(worst.maxg,g.length);if(g.
 if(k<3){const nx=g.find((x)=>+x.dataset.k===k+1),o=P(0,0),d=P(0,200),m=at(nx)(0,0),bx=(d[0]-o[0])/200,by2=(d[1]-o[1])/200,vN=((m[0]-o[0])*bx+(m[1]-o[1])*by2)/(bx*bx+by2*by2);cn=100*Math.max(0,40.5-vN)/27.7}
 for(let u=7;u<=41;u+=4)for(const v of [13,16.5,20,23.5,27,30.5,34,37.5,40]){n++;const [x,y]=P(u,v);if(y>innerHeight-1||x<0||x>innerWidth-1||y<0){cb++;continue}const h=document.elementFromPoint(x,y);if(!h||h===e||e.contains(h))continue;
 if(bars.some((b)=>b.contains(h)))cb++;else if(!h.closest('.fan button')&&st.contains(h)&&h!==st)ct++;else{const o=h.closest('.fan button');if(o&&o.dataset.g!==e.dataset.g)cs++}}
-worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n);worst.next=Math.max(worst.next,cn);worst.side=Math.max(worst.side,100*cs/n);worst.cards++}}}
+worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n);worst.next=Math.max(worst.next,cn);worst.side=Math.max(worst.side,100*cs/n);worst.cards++;if(Object.keys(by).length<=7){worst.sideFew=Math.max(worst.sideFew,100*cs/n);worst.cardsFew++}}}}
 return worst})()`;
 // area (px²) of the table's small tiles and meld labels that a hand card is painted over, on a 3 px grid
 const TOUCH = `(()=>{let n=0;for(const e of document.querySelectorAll('#stage .t, #stage .lab2')){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9})()`;
+// the desktop table: area (px², 3 px grid) of everything that lies round the fan that a hand card is painted over: the card in the middle of the table (the one just flipped or played,
+// which ends 5 px above the fan), the message, the deck, the hint box, the labels and the round buttons, and the small tiles of TOUCH. With no card picked, and with the top card of each
+// stack picked in turn (a picked card rises 28 px); the most of these
+const TOUCH_DESK = `(()=>{const SEL='#stage .t, #stage .lab2, #stage .lab, #stage .s.hl:not(button), #stage [aria-live], #stage .s.bk, #stage .tgp, #stage .seal, #stage .mut, #stage b.gold';
+const area=()=>{let n=0;for(const e of document.querySelectorAll(SEL)){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9};
+const st=stacksOf(G.players[0].hand);U.sel=null;render();let most=area();st.forEach((g,gi)=>{U.sel={g:gi,k:0,t:g[0]};render();most=Math.max(most,area())});U.sel=null;render();
+return {most,cur:document.querySelectorAll('#stage .s.hl:not(button)').length}})()`;
 // the cards of the STRESS hands are named as in CARD_NAMES: [where, hand by number of players, the stack sizes the hand must have]. In the middle: 4 cards, with another
 // 4-card stack beside it; at the far left and at the far right of the fan: a 4-card stack, with at least 6 (8 with three players) columns
 const DEEP_EDGES = [
@@ -136,10 +143,15 @@ async function deepGate(browser, name, w, h, mode) {
     // hands today is 53% of the head box (the box is the glyph's whole box, so that is far more than the ink: the PR #9 review counted ink and found 28% in the middle, 40% at the most),
     // and the ceiling leaves a few points to spare. A fan that stands its columns closer together goes through it.
     if (glyph.side > DEEP_SIDE) fail(tag, 'the head character of a card in a 4-card stack is ' + glyph.side.toFixed(0) + '% under a card of the neighbouring column (more than ' + DEEP_SIDE + '%)');
+    // a fan of at most 7 columns stands them at its widest step (ui.js fanHtml: 9.5 degrees; with more columns the step is 58 / (columns - 1), under 9.5), and there the most
+    // is 37% on the phones and 41% on the desktop (both rule sets; 祁东 the same with 300 hands). The ceiling above is set by the fans of more columns (冷江: 53%) and lets a
+    // widest step of 7.5 through (then 52 to 57% on every size); this one does not.
+    if (glyph.sideFew > DEEP_SIDE_FEW) fail(tag, 'in a fan of at most 7 columns the head character of a card in a 4-card stack is ' + glyph.sideFew.toFixed(0) + '% under a card of the neighbouring column (more than ' + DEEP_SIDE_FEW + '%: the columns stand closer than 9.5 degrees)');
+    if (!glyph.cardsFew) fail(tag, 'no 4-card stack in a fan of at most 7 columns was tested for its head character');
     if (glyph.maxg > 4) fail(tag, 'a stack of ' + glyph.maxg + ' cards on the full table');
     if (!glyph.cards) fail(tag, 'no card of a 4-card stack was tested for its head character');
   }
-  const touch = [];
+  const touch = [], touchDesk = [];
   for (const [where, hand] of edges) {
     await pg.evaluate(`(()=>{const me=G.players[0];me.hand=${JSON.stringify(hand)};U.sel=null;render()})()`);
     if (where === 'in the middle') {
@@ -154,10 +166,15 @@ async function deepGate(browser, name, w, h, mode) {
       if (Math.abs(lift - 28) > 0.2) fail(tag, 'a selected card should rise 28 stage px, it rises ' + lift.toFixed(2));
     } else if (!desk) { const e = await pg.evaluate(MEASURE); if (e.off.length) fail(tag, 'with a 4-card stack ' + where + ', outside the stage: ' + e.off.join(', ')); }
     touch.push([where, await pg.evaluate(TOUCH)]);
+    if (desk) { // the desktop table as well: there the fan stands in the middle and what it can reach is the card in the middle of the table; nothing of it is covered today (0 px²)
+      const d = await pg.evaluate(TOUCH_DESK); touchDesk.push(d.most);
+      if (d.cur !== 1) fail(tag, 'the STRESS table should have one card in the middle of the table, found ' + d.cur);
+      if (d.most) fail(tag, 'a hand card (a 4-card stack ' + where + ' of the fan; no card picked, or the top card of a stack picked) is painted over ' + d.most + ' px² of the card in the middle of the table, the message, the deck, a label or a button');
+    }
   }
-  if (!desk) touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 4-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
+  touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 4-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
   const pct = (x) => Math.round(x);
-  console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% side ' + glyph.side.toFixed(1) + '% (' + glyph.cards + ' cards)' }));
+  console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% side ' + glyph.side.toFixed(1) + '% (' + glyph.cards + ' cards), at most 7 columns ' + glyph.sideFew.toFixed(1) + '% (' + glyph.cardsFew + ' cards)', touchDesk: touchDesk.join('/') }));
   await ctx.close();
 }
 async function deepGates(browser, name) {
@@ -996,6 +1013,11 @@ async function paoChecks(browser, name) {
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
   const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), part = (k) => !ONLY.length || ONLY.indexOf(k) >= 0;      // ONLY=dealer,melds: just those parts
+  { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
+    const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
+    const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
+    if (unknown.length || (process.env.ONLY && !ONLY.length)) { console.error('ONLY=' + process.env.ONLY + ': ' + (unknown.length ? 'unknown part(s) ' + unknown.join(', ') : 'names no part') + '. The parts of this run: ' + PARTS.join(', ')); process.exit(1); }
+  }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
     if (part('start')) { for (const [w, h] of PHONES) await startSwitches(browser, name, w, h, true); await startSwitches(browser, name, 1280, 800, false); }
