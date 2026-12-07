@@ -86,13 +86,23 @@ worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n
 return worst})()`;
 // area (px²) of the table's small tiles and meld labels that a hand card is painted over, on a 3 px grid
 const TOUCH = `(()=>{let n=0;for(const e of document.querySelectorAll('#stage .t, #stage .lab2')){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9})()`;
-// the desktop table: area (px², 3 px grid) of everything that lies round the fan that a hand card is painted over: the card in the middle of the table (the one just flipped or played,
-// which ends 5 px above the fan), the message, the deck, the hint box, the labels and the round buttons, and the small tiles of TOUCH. With no card picked, and with the top card of each
-// stack picked in turn (a picked card rises 28 px); the most of these
-const TOUCH_DESK = `(()=>{const SEL='#stage .t, #stage .lab2, #stage .lab, #stage .s.hl:not(button), #stage [aria-live], #stage .s.bk, #stage .tgp, #stage .seal, #stage .mut, #stage b.gold';
-const area=()=>{let n=0;for(const e of document.querySelectorAll(SEL)){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9};
-const st=stacksOf(G.players[0].hand);U.sel=null;render();let most=area();st.forEach((g,gi)=>{U.sel={g:gi,k:0,t:g[0]};render();most=Math.max(most,area())});U.sel=null;render();
-return {most,cur:document.querySelectorAll('#stage .s.hl:not(button)').length}})()`;
+// the desktop table: area (px², 3 px grid) of everything that lies round the fan that a hand card is painted over, by kind (TOUCH_DESK_SEL): the tiles of the melds and of the
+// discards (every seat's; the player's own lie left and right of the fan), the meld labels, the card in the middle of the table (the one just flipped or played, which ends 5 px
+// above the fan), the message, the deck, the hint box of the waits (听牌) and its small tiles, the round buttons, the small grey words and the gold numbers. With no card picked,
+// and with the top card of each stack picked in turn (a picked card rises 28 px); the most of these. It also counts what each selector matches (with no card picked): a selector
+// that matches nothing checks nothing, so deepGate fails when one of the kinds it expects on the table is not there (the deck needs cards in G.deck; the hint box needs a hand
+// that waits, DEEP_TING below).
+const TOUCH_DESK_SEL = { meld: '#stage .md .s', discard: '#stage .ds .s', label: '#stage .lab', cur: '#stage .s.hl:not(button)', message: '#stage [aria-live]:not(.tgp)', deck: '#stage .s.bk', ting: '#stage .tgp', tingTile: '#stage .tgp .t', button: '#stage .seal', words: '#stage .mut', gold: '#stage b.gold' };
+const TOUCH_DESK = `(()=>{const SEL=${JSON.stringify(TOUCH_DESK_SEL)},by={},n={};
+const area=(first)=>{let all=0;for(const k in SEL){const es=document.querySelectorAll(SEL[k]);if(first)n[k]=es.length;let c=0;for(const e of es){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))c++}by[k]=Math.max(by[k]||0,c*9);all+=c*9}return all};
+const st=stacksOf(G.players[0].hand);U.sel=null;render();let most=area(true);st.forEach((g,gi)=>{U.sel={g:gi,k:0,t:g[0]};render();most=Math.max(most,area())});U.sel=null;render();
+return {most,by,n,cur:n.cur,stacks:st.length}})()`;
+// a hand that waits on the STRESS table (desktop), so that the hint box is drawn beside the fan: 二七十 四五六 壹贰 捌捌 九 (and 肆伍陆 拾拾拾 with three players); playing 九
+// leaves 壹贰 waiting for 叁 with 捌捌 as the pair the 跑 on the table asks for. The engine answers about waits only for a hand with the right number of cards (Game.ting), so
+// the player keeps the first meld of STRESS alone (the 跑, given the 起胡 line): 4 + 11 cards, 4 + 17 with three players. The other seats keep their full rows, and 叁 is taken
+// out of the discards so that some are left to come.
+const DEEP_TING = { 4: '二七十四五六壹贰捌捌九', 3: '二七十四五六壹贰捌捌九肆伍陆拾拾拾' };
+const DEEP_TING_SET = (hand) => `(()=>{const me=G.players[0];me.hand=${JSON.stringify(hand)};me.melds=[me.melds[0]];me.melds[0].hu=G.minHu;me.passedHu=0;for(const pl of G.players)pl.discards=pl.discards.filter((t)=>t!==12);U.sel=null;U.pending={type:'discard',opts:me.hand.map((c,t)=>c?t:-1).filter((t)=>t>=0),resolve(){}};render();return document.querySelector('#stage .tgp')?document.querySelector('#stage .tgp').textContent:null})()`;
 // the cards of the STRESS hands are named as in CARD_NAMES: [where, hand by number of players, the stack sizes the hand must have]. In the middle: 4 cards, with another
 // 4-card stack beside it; at the far left and at the far right of the fan: a 4-card stack, with at least 6 (8 with three players) columns
 const DEEP_EDGES = [
@@ -156,8 +166,18 @@ async function deepGate(browser, name, w, h, mode) {
     if (!glyph.cards) fail(tag, 'no card of a 4-card stack was tested for its head character');
   }
   const touch = [], touchDesk = [];
+  // the desktop table, TOUCH_DESK: every kind in `kinds` must be on the table (a selector that matches nothing checks nothing), and no hand card may be painted over any of it
+  const deskCheck = async (what, kinds) => {
+    const d = await pg.evaluate(TOUCH_DESK); touchDesk.push(d.most);
+    if (d.cur !== 1) fail(tag, 'the STRESS table should have one card in the middle of the table, found ' + d.cur);
+    for (const k of kinds) if (!d.n[k]) fail(tag, what + ': nothing on the table matches ' + TOUCH_DESK_SEL[k] + ' (' + k + '), so the check that no hand card is painted over it checks nothing');
+    const hit = Object.keys(d.by).filter((k) => d.by[k]);
+    if (d.most || hit.length) fail(tag, 'a hand card (' + what + '; no card picked, or the top card of a stack picked) is painted over ' + hit.map((k) => d.by[k] + ' px² of ' + k + ' (' + TOUCH_DESK_SEL[k] + ')').join(', '));
+    return d;
+  };
+  const DESK_KINDS = ['meld', 'discard', 'label', 'cur', 'message', 'deck', 'button', 'words', 'gold'];
   for (const [where, hand] of edges) {
-    await pg.evaluate(`(()=>{const me=G.players[0];me.hand=${JSON.stringify(hand)};U.sel=null;render()})()`);
+    await pg.evaluate(`(()=>{const me=G.players[0];me.hand=${JSON.stringify(hand)};U.sel=null;${desk ? 'if(!G.deck.length)G.deck=[0,1,2];' : ''}render()})()`);
     if (where === 'in the middle') {
       const m = await pg.evaluate(desk ? MEASURE.replace("q('.mt')", "q('.row')") : MEASURE);
       await pg.screenshot({ path: path.join(OUT, name + '-' + (desk ? 'desktop' : w + 'x' + h) + sfx + '-deep.png') });
@@ -170,11 +190,14 @@ async function deepGate(browser, name, w, h, mode) {
       if (Math.abs(lift - 28) > 0.2) fail(tag, 'a selected card should rise 28 stage px, it rises ' + lift.toFixed(2));
     } else if (!desk) { const e = await pg.evaluate(MEASURE); if (e.off.length) fail(tag, 'with a 4-card stack ' + where + ', outside the stage: ' + e.off.join(', ')); }
     touch.push([where, await pg.evaluate(TOUCH)]);
-    if (desk) { // the desktop table as well: there the fan stands in the middle and what it can reach is the card in the middle of the table; nothing of it is covered today (0 px²)
-      const d = await pg.evaluate(TOUCH_DESK); touchDesk.push(d.most);
-      if (d.cur !== 1) fail(tag, 'the STRESS table should have one card in the middle of the table, found ' + d.cur);
-      if (d.most) fail(tag, 'a hand card (a 4-card stack ' + where + ' of the fan; no card picked, or the top card of a stack picked) is painted over ' + d.most + ' px² of the card in the middle of the table, the message, the deck, a label or a button');
-    }
+    if (desk) await deskCheck('a 4-card stack ' + where + ' of the fan', DESK_KINDS);          // the desktop table as well: there the fan stands in the middle, with the player's melds and discards left and right of it; nothing of the table is covered today (0 px²)
+  }
+  if (desk) { // once more with a hand that waits: the hint box of the waits is drawn right of the fan, and must be there to be checked
+    const box = await pg.evaluate(DEEP_TING_SET(toHand(DEEP_TING[mode.n])));
+    if (!box || box.indexOf('听') < 0) fail(tag, 'the hand of DEEP_TING should wait and have the hint box drawn; the box reads ' + JSON.stringify(box));
+    const d = await deskCheck('a hand that waits, with the hint box', DESK_KINDS.concat(['ting', 'tingTile']));
+    if (d.stacks < 5) fail(tag, 'the hand of DEEP_TING stands in ' + d.stacks + ' stacks, want 5 or more (a fan too narrow to reach the hint box would test nothing)');
+    await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-deep-ting.png') });
   }
   touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 4-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
   const pct = (x) => Math.round(x);
@@ -1076,9 +1099,9 @@ async function paoChecks(browser, name) {
 // made on the start page (a row of three under the switches) or with the 速度 chip on the table (慢 → 中 → 快 → 最快, which is U.fast: a third of the 快 waits), and is kept in localStorage.
 // Every other test of this file opens the page with ?speed=fast (URL), which is 快 whatever is stored and stores nothing; the pages here are opened without it (URL_PLAIN), as a player gets them.
 //  - a new player's page: 中, the row says so, nothing is stored yet; a page of the other tests: 快; ?speed= wins over what is stored, is not stored itself, and rubbish there is ignored;
-//  - the row on the five phones and the desktop, on both rule sets: three buttons 慢 中 快 after the words 电脑出牌速度, inside the panel, as high as the switches, not over each other,
+//  - the row on the five phones, on 320×568 and on the desktop, on both rule sets: three buttons 慢 中 快 after the words 电脑出牌速度, inside the panel, as high as the switches, not over each other,
 //    the words or the switches, each can be scrolled to and hit (at least the 2200 px² the switches must have); a tap chooses, choosing a rule set leaves the speed alone;
-//  - the waits themselves, timed in the page: sleep(200) on each speed and on U.fast, and io.event after a flip (800 ms on 快) and after a drop (450 ms on 快);
+//  - the waits themselves, timed in the page: sleep(200) on each speed, sleep(900) on U.fast under each speed (300 ms, held under 390: see there), and io.event after a flip (800 ms on 快) and after a drop (450 ms on 快);
 //  - the choice survives loading the page again and a new page; rubbish in localStorage reads as 中; without localStorage the page works and keeps the choice while it is open;
 //  - the chip on the table goes round its four states, says which one is on, stores the speed, the next wait follows it, and it stays inside the top bar clear of its neighbours.
 const SPD_KEY = 'hnzp.speed.v1';          // SPEED_KEY in ui.js
@@ -1109,7 +1132,7 @@ function spdGeo(tag, where, g) {
   }
   for (const a of g.btns) {
     if (Math.abs(a.h - fangH) > 0.6) fail(tag, where + ': the ' + a.k + ' speed button is ' + a.h.toFixed(1) + ' px high, the 放炮 switch is ' + fangH.toFixed(1));
-    if (a.h < 33.5 || a.w < 70) fail(tag, where + ': the ' + a.k + ' speed button is only ' + a.w.toFixed(1) + ' x ' + a.h.toFixed(1) + ' px');
+    if (a.h < g.min.h || a.w < g.min.w) fail(tag, where + ': the ' + a.k + ' speed button is only ' + a.w.toFixed(1) + ' x ' + a.h.toFixed(1) + ' px');
   }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
     const a = boxes[i], b = boxes[j], gap = b.l - a.r;
@@ -1123,6 +1146,12 @@ function spdGeo(tag, where, g) {
 const SPD_TIME = (expr) => `(async()=>{const t=performance.now();await ${expr};return performance.now()-t})()`;
 // a wait that should take `want` ms: a timer never fires early, and a busy page fires it late (150 ms or a fifth are allowed: the factors themselves are compared exactly in spdCheck)
 const spdNear = (tag, where, got, want) => { if (got < want - 3 || got > want + Math.max(150, want * 0.2)) fail(tag, where + ': waited ' + got.toFixed(0) + ' ms, want ' + want.toFixed(0)); };
+// The smallest sizes, in screen px. The stage is 480 wide and scaled to the screen, so on 320×568 everything on it is two thirds of its drawn size, less than on the phones of
+// PHONES (360 wide at the least): there the three buttons are 67.1 × 30.7 px with 1968 px² to hit, the 打明跑 switch has 2112 px² and the chip is 22.7 px high (measured 2026-12-07),
+// all under what the other phones are held to. The row's layout is held to the same rules on 320×568 (one line, inside the panel, SW_MINGAP apart, reachable); the sizes are held to just
+// under what they are today, so that they do not get smaller unnoticed. Whether 320 wide has to meet the 2200 px² of the other phones is a product question (PR of B-66).
+const SPD_MIN = { h: 33.5, w: 70, hit: 2200, chipH: 23.5 }, SPD_MIN_320 = { h: 30, w: 66, hit: 1900, chipH: 22 };
+const SPD_FAST_MS = 300, SPD_FAST_MAX = SPD_FAST_MS + (SPD_FAST_MS * SPD_MULT.mid - SPD_FAST_MS) / 2, SPD_FAST_TRIES = 5;          // the U.fast wait that is timed, the most it may measure (390), and how often it is tried
 const SPD_CHIP = `(()=>{const c=document.querySelector('#stage [data-act=fast]'),bar=c.parentElement,R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height,text:e.textContent.slice(0,12)}},st=R(document.getElementById('stage'));
 const kids=[...bar.children].filter((e)=>e.getBoundingClientRect().width>0).map(R),me=R(c);let over=[];for(let i=0;i<kids.length;i++)for(let j=i+1;j<kids.length;j++){const a=kids[i],b=kids[j];if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>0.5&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>0.5)over.push(a.text+' / '+b.text)}
 let hit=0;for(const u of [.2,.5,.8])for(const v of [.25,.5,.75]){const h=document.elementFromPoint(me.l+me.w*u,me.t+me.h*v);if(h&&(h===c||c.contains(h)))hit++}
@@ -1133,7 +1162,8 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
   const ctx = await browser.newContext(opts);
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL_PLAIN); await pg.waitForTimeout(400);
-  const read = () => pg.evaluate(SPD_READ), geo = async () => Object.assign(await pg.evaluate(SPD_GEO), { vw: w });
+  const min = isPhone && w < 360 ? SPD_MIN_320 : SPD_MIN;
+  const read = () => pg.evaluate(SPD_READ), geo = async () => Object.assign(await pg.evaluate(SPD_GEO), { vw: w, min });
   const info = { areas: [] };
   // a new player's page
   spdCheck(tag, 'first look, nothing chosen', await read(), SPD_DEFAULT, null);
@@ -1147,12 +1177,12 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
     for (const k of ['slow', 'fast', 'mid']) {
       const r = await swPress(pg, isPhone, tag, mode + ' speed ' + k, '[data-speed=' + k + ']'); if (!r) continue;
       info.areas.push(Math.round(r.area));
-      if (r.area < 2200) fail(tag, mode + ' speed ' + k + ': only ' + Math.round(r.area) + ' px² of the button can be hit (a switch must have 2200)');
+      if (r.area < min.hit) fail(tag, mode + ' speed ' + k + ': only ' + Math.round(r.area) + ' px² of the button can be hit (a switch must have ' + min.hit + ')');
       spdCheck(tag, mode + ' after choosing ' + k, await read(), k, k);
       spdGeo(tag, mode + ' with ' + k + ' chosen', await geo());
     }
     // the four switches and the buttons can still be reached with the row on the page
-    for (const sel of ['[data-act=fang]', '[data-act=must]', '[data-act=ming]', '[data-act=paoauto]', '[data-act=start]', '[data-act=tutorial]']) { const r = await swReach(pg, tag, mode + ' with the speed row', sel); if (r && sel.indexOf('start') < 0 && sel.indexOf('tutorial') < 0 && r.area < 2200) fail(tag, mode + ': with the speed row only ' + Math.round(r.area) + ' px² of ' + sel + ' can be hit'); }
+    for (const sel of ['[data-act=fang]', '[data-act=must]', '[data-act=ming]', '[data-act=paoauto]', '[data-act=start]', '[data-act=tutorial]']) { const r = await swReach(pg, tag, mode + ' with the speed row', sel); if (r && sel.indexOf('start') < 0 && sel.indexOf('tutorial') < 0 && r.area < min.hit) fail(tag, mode + ': with the speed row only ' + Math.round(r.area) + ' px² of ' + sel + ' can be hit'); }
   }
   // not a rule: choosing a rule set leaves the speed alone
   await swPress(pg, isPhone, tag, 'choose slow', '[data-speed=slow]');
@@ -1179,7 +1209,17 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
     // the waits. sleep(200): 500 / 320 / 200, and 67 with U.fast whatever the speed
     const waits = {};
     for (const k of SPD_KEYS) { await pg.evaluate('setSpeed("' + k + '")'); waits[k] = await pg.evaluate(SPD_TIME('sleep(200)')); spdNear(tag, 'sleep(200) on ' + k, waits[k], 200 * SPD_MULT[k]); }
-    for (const k of SPD_KEYS) { await pg.evaluate('setSpeed("' + k + '");U.fast=true'); const t = await pg.evaluate(SPD_TIME('sleep(300)')); spdNear(tag, 'sleep(300) with U.fast on ' + k, t, 100); await pg.evaluate('U.fast=false'); }
+    // U.fast is a third of the 快 wait whatever the speed: sleep(900) takes 300 ms. The mistake to catch is the speed's factor on top of it: 480 ms on 中, 750 on 慢 (on 快 the
+    // factor is 1 and nothing can tell). The bound is 390, halfway between 300 and the 480 of the mistake on 中 (spdNear above lets a wait be 150 ms late, which with the
+    // sleep(300) this line used to time let the 160 ms of the mistake through). A timer never fires early, so the mistake can never measure under 480; it can fire late on a busy
+    // machine, so the wait is timed up to SPD_FAST_TRIES times and one measurement inside the bound is enough: a machine fails this only if it is 90 ms late five times running.
+    for (const k of SPD_KEYS) {
+      await pg.evaluate('setSpeed("' + k + '");U.fast=true');
+      const got = []; do got.push(await pg.evaluate(SPD_TIME('sleep(' + SPD_FAST_MS * 3 + ')'))); while (got[got.length - 1] > SPD_FAST_MAX && got.length < SPD_FAST_TRIES);
+      const best = Math.min(...got); waits['U.fast on ' + k] = best;
+      if (best < SPD_FAST_MS - 3 || best > SPD_FAST_MAX) fail(tag, 'sleep(' + SPD_FAST_MS * 3 + ') with U.fast on ' + k + ': waited ' + got.map((t) => t.toFixed(0)).join(', ') + ' ms, want ' + SPD_FAST_MS + ' (at most ' + SPD_FAST_MAX + ': with the factor of ' + k + ' on top it would be ' + Math.round(SPD_FAST_MS * SPD_MULT[k]) + ')');
+      await pg.evaluate('U.fast=false');
+    }
     // on the table: after a flip 800 ms on 快, after a card drops 450 ms, and both times the speed's factor
     await pg.evaluate("setSeats(4);U.started=true;G=new Game(io,{mode:'qidong',huDiscard:true,xingBonus:1});render()");
     for (const k of SPD_KEYS) {
@@ -1205,7 +1245,7 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
     if (c.cut.length) fail(tag, where + ': ' + c.cut.join(', ') + ' of the top bar do not fit their box (the text wraps or is cut)');
     if (c.barW[0] > c.barW[1] + 1) fail(tag, where + ': the top bar is ' + c.barW[0] + ' px of content in ' + c.barW[1]);
     if (c.hit < 9) fail(tag, where + ': only ' + c.hit + ' of 9 points on the chip can be hit');
-    if (c.me.h < 23.5 || c.me.w < 44) fail(tag, where + ': the chip is only ' + c.me.w.toFixed(1) + ' x ' + c.me.h.toFixed(1) + ' px');
+    if (c.me.h < min.chipH || c.me.w < 44) fail(tag, where + ': the chip is only ' + c.me.w.toFixed(1) + ' x ' + c.me.h.toFixed(1) + ' px');
     return c;
   };
   const press = async () => { const c = await pg.evaluate(SPD_CHIP), x = c.me.l + c.me.w / 2, y = c.me.t + c.me.h / 2; if (isPhone) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(60); };
@@ -1249,6 +1289,7 @@ async function speedChecks(browser, name) {
   await c1.close();
   await speedPage(browser, name, 390, 700, true, true);
   for (const [w, h] of PHONES) if (!(w === 390 && h === 700)) await speedPage(browser, name, w, h, true, false);
+  await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
 }
 // ---- why 胡 is grey (B-48) ----
@@ -1260,6 +1301,12 @@ async function speedChecks(browser, name) {
 //    after 过 the engine asks the 碰, and the line says 过胡了，这张胡不了
 //  - low: the bar is not full and 四 makes a 碰: 这张胡不了
 //  - chi: the bar is not full and the seat before flips 四, which the player can 吃: 这张胡不了
+//  - fangoff: the hand of "can" with 放炮 switched off (G.huDiscard false) and 四 played by another seat: the engine does not ask 胡, it asks the 碰; the bar is full and the
+//    card would make the hand, so the line is the plain 这张胡不了 (not 凑不成牌, which would be false)
+//  - ownflip: the player's own flip (seat 0 flips 四), bar full, 二三 in hand: the engine asks the 吃, and the card makes no hand: 胡息够了，但这张凑不成牌
+//  - pao: 跑牌自动进行 off (G.paoAuto false), 四四四 in hand and another seat plays 四: the engine asks 要跑 四 吗？ (io.askPao), the bar is not full: 这张胡不了
+//  - passed: the hand of "can" after a 过胡 on an earlier card (passedHu above what 四 would make): the engine does not ask 胡 again, it asks the 碰, bar full: 过胡了，这张胡不了
+//    ("can" gets the same sentence by pressing 过 on this card; here the 过胡 is older and no 胡 question comes first)
 // On every question the line is one line, inside its box, and the table has no overlap and nothing outside the stage; and once more on the fullest board.
 const WHY_FULL = '胡息够了，但这张凑不成牌', WHY_NO = '这张胡不了', WHY_PASSED = '过胡了，这张胡不了';
 const WHY_SINGLES = '一二七九十壹贰伍陆捌玖';
@@ -1268,17 +1315,25 @@ const WHY_CASES = {
     { name: 'full', hand: '五五五拾拾拾四四贰叁肆陆柒玖', src: 'discard', by: 1, ask: 'peng', bar: 9, want: WHY_FULL },
     { name: 'can', hand: '五五五拾拾拾四四贰叁肆玖玖九', src: 'discard', by: 1, ask: 'hu', bar: 9, want: null, then: WHY_PASSED },
     { name: 'low', hand: '四四' + WHY_SINGLES + '拾', src: 'discard', by: 1, ask: 'peng', bar: 0, want: WHY_NO },
-    { name: 'chi', hand: '三五' + WHY_SINGLES + '拾', src: 'flip', by: -1, ask: 'chi', bar: 0, want: WHY_NO }
+    { name: 'chi', hand: '三五' + WHY_SINGLES + '拾', src: 'flip', by: -1, ask: 'chi', bar: 0, want: WHY_NO },
+    { name: 'fangoff', hand: '五五五拾拾拾四四贰叁肆玖玖九', src: 'discard', by: 1, huDiscard: false, ask: 'peng', bar: 9, full: true, want: WHY_NO },
+    { name: 'ownflip', hand: '五五五拾拾拾二三贰叁肆陆柒玖', src: 'flip', by: 0, ask: 'chi', bar: 9, want: WHY_FULL },
+    { name: 'pao', hand: '四四四' + WHY_SINGLES, src: 'discard', by: 1, paoAuto: false, ask: 'pao', bar: 3, want: WHY_NO },
+    { name: 'passed', hand: '五五五拾拾拾四四贰叁肆玖玖九', src: 'discard', by: 1, passedHu: 99, ask: 'peng', bar: 9, full: true, want: WHY_PASSED }
   ],
   lengjiang: [
     { name: 'full', hand: '五五五六六六八八八拾拾拾贰叁肆四四陆柒玖', src: 'discard', by: 1, ask: 'peng', bar: 15, want: WHY_FULL },
     { name: 'can', hand: '五五五六六六八八八拾拾拾贰叁肆四四玖玖九', src: 'discard', by: 1, ask: 'hu', bar: 15, want: null, then: WHY_PASSED },
     { name: 'low', hand: '五五五六六六四四' + WHY_SINGLES + '拾', src: 'discard', by: 1, ask: 'peng', bar: 6, want: WHY_NO },
-    { name: 'chi', hand: '八八八拾拾拾三五' + WHY_SINGLES + '柒', src: 'flip', by: -1, ask: 'chi', bar: 9, want: WHY_NO }
+    { name: 'chi', hand: '八八八拾拾拾三五' + WHY_SINGLES + '柒', src: 'flip', by: -1, ask: 'chi', bar: 9, want: WHY_NO },
+    { name: 'fangoff', hand: '五五五六六六八八八拾拾拾贰叁肆四四玖玖九', src: 'discard', by: 1, huDiscard: false, ask: 'peng', bar: 15, full: true, want: WHY_NO },
+    { name: 'ownflip', hand: '五五五六六六八八八拾拾拾贰叁肆二三陆柒玖', src: 'flip', by: 0, ask: 'chi', bar: 15, want: WHY_FULL },
+    { name: 'pao', hand: '五五五六六六四四四' + WHY_SINGLES, src: 'discard', by: 1, paoAuto: false, ask: 'pao', bar: 9, want: WHY_NO },
+    { name: 'passed', hand: '五五五六六六八八八拾拾拾贰叁肆四四玖玖九', src: 'discard', by: 1, passedHu: 99, ask: 'peng', bar: 15, full: true, want: WHY_PASSED }
   ]
 };
 // the computers hold nothing that makes a 吃, a 碰 or a win with 四
-function whySetup({ hand, src, by, names }) {
+function whySetup({ hand, src, by, names, huDiscard, paoAuto, passedHu }) {
   const N = G.n, POOL = [0, 1, 7, 8, 9, 10, 11, 12, 15, 16, 17, 18, 19];
   let k = 0;
   G.io = Object.assign({}, io, { event: window.__ev });          // the real events again (the start froze the global ones)
@@ -1287,6 +1342,7 @@ function whySetup({ hand, src, by, names }) {
   for (const ch of hand) G.players[0].hand[names.indexOf(ch)]++;
   for (let i = 1; i < N; i++) for (let n = 0; n < G.deal; n++) G.players[i].hand[POOL[k++ % POOL.length]]++;
   U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.msg = '';
+  G.huDiscard = huDiscard !== false; G.paoAuto = paoAuto !== false; G.players[0].passedHu = passedHu || 0;          // both switches are on in both rule sets unless the case turns one off
   window.__r = G.react(by < 0 ? N + by : by, 3, src);
   return G.players[0].hand.reduce((a, b) => a + b, 0) === G.deal;
 }
@@ -1324,7 +1380,7 @@ async function huWhyStep(browser, w, h, isPhone, mode) {
     asked++;
     const q = await pg.evaluate(WHY_READ);
     if (q.bar !== cs.bar) fail(tag, what + ': the 胡息 bar counts ' + q.bar + ', the case wants ' + cs.bar);
-    if ((q.bar >= q.minHu) !== (cs.want === WHY_FULL || cs.ask === 'hu')) fail(tag, what + ': the bar is ' + q.bar + ' / ' + q.minHu + ', which is not what the case is about');
+    if ((q.bar >= q.minHu) !== (cs.full != null ? cs.full : cs.want === WHY_FULL || cs.ask === 'hu')) fail(tag, what + ': the bar is ' + q.bar + ' / ' + q.minHu + ', which is not what the case is about');
     if (cs.ask === 'hu') {          // the card wins: 胡 is lit and nothing says it cannot be won, on the 胡 question and on a 碰 question for the same card
       if (q.huOff) fail(tag, what + ': the 胡 button is grey although the card wins');
       if (q.count || /胡不了|凑不成牌/.test(q.text)) fail(tag, what + ': the card wins but the page gives a reason against it: ' + JSON.stringify(q.text));
@@ -1338,7 +1394,10 @@ async function huWhyStep(browser, w, h, isPhone, mode) {
       line(what + ' after 过', q2, cs.then); await layout(what + ' after 过');
       continue;
     }
-    if (q.text.indexOf((cs.ask === 'chi' ? '要吃' : '要碰') + ' 四 吗？') < 0) fail(tag, what + ': the question is not on the table: ' + JSON.stringify(q.text));
+    if (q.text.indexOf({ chi: '要吃', peng: '要碰', pao: '要跑' }[cs.ask] + ' 四 吗？') < 0) fail(tag, what + ': the question is not on the table: ' + JSON.stringify(q.text));
+    const sw = await pg.evaluate("({hd:G.huDiscard,pa:G.paoAuto,ph:G.players[0].passedHu,cur:G.cur&&[G.cur.p,G.cur.src].join()})"), wantCur = cs.by + ',' + cs.src;
+    if (sw.hd !== (cs.huDiscard !== false) || sw.pa !== (cs.paoAuto !== false) || sw.ph !== (cs.passedHu || 0)) fail(tag, what + ': the game has 放炮 ' + sw.hd + ', 跑牌自动进行 ' + sw.pa + ', 过胡 ' + sw.ph + ', which is not the case');
+    if (cs.by >= 0 && sw.cur !== wantCur) fail(tag, what + ': the card on the table is from ' + sw.cur + ', want ' + wantCur);
     line(what, q, cs.want); await layout(what);
     if (cs.name === 'full') await shot('full');
   }
@@ -1361,19 +1420,24 @@ async function huWhyChecks(browser) {
 // from the table, that card ringed; 比 for each further group) and a ring on every hand card the plan uses. With several ways the question says how many and draws nothing.
 // The hands are set by hand (whySetup above), the card is 四 and the real engine asks on the real page:
 //  - one: 三五 in hand, one way: 吃 三四五, 四 ringed, 三 and 五 ringed in the hand and nothing else
+//  - spare: 三三五 in hand, the same one way, which takes one 三: one 三 and the 五 are ringed, the other 三 is not (the hand holds more of a card than the 吃 takes)
 //  - bi: 三三五五四: one way, 三四五 and a 比 三四五; all five hand cards ringed. Pressing 吃 here does the 吃: two melds, no ring or plan left
 //  - bi2: 二三三四四五五六: the 碰 is asked first (no plan, no ring; nor on a 跑 question swapped in for a moment); after 过 the one way has three groups, the most a 吃 can take
 //  - multi: 二三五六: three ways: 有 3 种吃法，点「吃」来选, no plan, no ring; 吃 opens the chooser with three plans; after 返回 and 过 nothing is left
+// A ringed hand card must be drawn ringed, not only carry the class: its computed box-shadow is not none and is not the shadow of a hand card without the ring.
+// While the player is to play a card (the discard question, swapped in on each 吃 question for a moment, and on the fullest board) no hand card is ringed.
 // On every question the table has no overlap and nothing outside the stage, the plan lies inside its box and the box does not touch the hand; and once more on the fullest board.
 const CHI_CASES = {
   qidong: [
     { name: 'one', hand: '三五一七九十壹贰伍陆捌玖拾柒', groups: [['吃', '三四五']], eat: '三五' },
+    { name: 'spare', hand: '三三五一七九十壹贰伍陆捌玖拾', groups: [['吃', '三四五']], eat: '三五', held: '三三五' },
     { name: 'bi', hand: '三三五五四一七九十壹贰陆玖拾', groups: [['吃', '三四五'], ['比', '三四五']], eat: '三三四五五', take: true },
     { name: 'bi2', hand: '二三三四四五五六一九十壹玖拾', peng: true, groups: [['吃', '二三四'], ['比', '三四五'], ['比', '四五六']], eat: '二三三四四五五六' },
     { name: 'multi', hand: '二三五六一七九十壹贰伍陆捌玖', ways: 3 }
   ],
   lengjiang: [
     { name: 'one', hand: '八八八拾拾拾三五一七九十壹贰伍陆捌玖柒柒', groups: [['吃', '三四五']], eat: '三五' },
+    { name: 'spare', hand: '八八八拾拾拾三三五一七九十壹贰伍陆捌玖柒', groups: [['吃', '三四五']], eat: '三五', held: '三三五' },
     { name: 'bi', hand: '八八八拾拾拾三三五五四一七九十壹贰陆玖柒', groups: [['吃', '三四五'], ['比', '三四五']], eat: '三三四五五', take: true },
     { name: 'bi2', hand: '八八八拾拾拾二三三四四五五六一九十壹玖柒', peng: true, groups: [['吃', '二三四'], ['比', '三四五'], ['比', '四五六']], eat: '二三三四四五五六' },
     { name: 'multi', hand: '八八八拾拾拾二三五六一七九十壹贰伍陆捌玖', ways: 3 }
@@ -1387,10 +1451,13 @@ let touch=0;for(let x=b.left+1.5;x<b.right;x+=3)for(let y=b.top+1.5;y<b.bottom;y
 const tiles=cp?[...cp.querySelectorAll('.t')]:[];let over=0;for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++){const p=tiles[i].getBoundingClientRect(),q=tiles[j].getBoundingClientRect();if(Math.min(p.right,q.right)-Math.max(p.left,q.left)>0.5&&Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>0.5)over++}
 return {type:U.pending&&U.pending.type,text:box.textContent,plans:cps.length+document.querySelectorAll('#stage .cp').length-cps.length,groups:cp?[...cp.querySelectorAll('.cpg')].map((g)=>[g.querySelector('.lab2').textContent,[...g.querySelectorAll('.t')].map((t)=>t.textContent).join('')]):[],
 ringed:cp?[...cp.querySelectorAll('.t.in')].map((t)=>t.textContent+'@'+[...cp.querySelectorAll('.cpg')].indexOf(t.closest('.cpg'))).join():'',in:cp?tiles.every(inside)&&inside(cp):true,over,sideways:box.scrollWidth>box.clientWidth,touch:touch*9,glyph:tiles.length?parseFloat(getComputedStyle(tiles[0]).fontSize)*U.k:null,
-ways:n?n.textContent:null,waysIn:n?inside(n):true,eat:[...document.querySelectorAll('.fan button.eat')].map((e)=>+e.dataset.t).sort((x,y)=>x-y).map((t)=>cname(t)).join(''),eatAnywhere:document.querySelectorAll('#stage .eat').length,
+ways:n?n.textContent:null,waysIn:n?inside(n):true,held:[...document.querySelectorAll('.fan button')].filter((e)=>[2,4].indexOf(+e.dataset.t)>=0).map((e)=>+e.dataset.t).sort((x,y)=>x-y).map((t)=>cname(t)).join(''),
+shadow:(()=>{const sh=(e)=>getComputedStyle(e).boxShadow,plain=[...new Set([...document.querySelectorAll('.fan button:not(.eat)')].map(sh))];return {plain,eat:[...document.querySelectorAll('.fan button.eat')].map(sh)}})(),eat:[...document.querySelectorAll('.fan button.eat')].map((e)=>+e.dataset.t).sort((x,y)=>x-y).map((t)=>cname(t)).join(''),eatAnywhere:document.querySelectorAll('#stage .eat').length,
 moved:[...document.querySelectorAll('.fan button')].map((e)=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map((v)=>v.toFixed(1)).join()}).join('|'),chooser:document.querySelectorAll('#stage .plan').length}})()`;
 // the same question with the rings and the plan taken away (what main drew): the hand must stand exactly where it stood
 const CHI_BARE = `(()=>{const keep=U.pending.plans;U.pending.plans=keep.concat([keep[0]]);render();const r=[...document.querySelectorAll('.fan button')].map((e)=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map((v)=>v.toFixed(1)).join()}).join('|');U.pending.plans=keep;render();return r})()`;
+// the same table with the player to play a card (what the round asks after a 吃), swapped in for a moment: how many ringed things, and whether the question is the discard's
+const CHI_AS_DISCARD = `(()=>{const keep=U.pending;U.pending={type:'discard',opts:G.players[0].hand.map((n,t)=>n?t:-1).filter((t)=>t>=0),resolve(){}};U.sel=null;render();const r={eat:document.querySelectorAll('#stage .eat').length,cards:document.querySelectorAll('.fan button:not([disabled])').length,text:[...document.querySelectorAll('#stage [aria-live]')].find((e)=>!e.closest('.tgp')).textContent,plans:document.querySelectorAll('#stage .cp').length};U.pending=keep;render();return r})()`;
 const CHI_AS_PAO = `(()=>{const keep=U.pending;U.pending={type:'pao',c:keep.c,kind:'kan',resolve(){}};render();const r=${CHI_READ};U.pending=keep;render();return r})()`;
 async function chiStep(browser, w, h, isPhone, mode) {
   const tag = browser.browserType().name() + ' 吃法 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
@@ -1417,7 +1484,7 @@ async function chiStep(browser, w, h, isPhone, mode) {
     if (q.ways != null || /种吃法/.test(q.text)) fail(tag, what + ': the sentence about several ways is on the page: ' + JSON.stringify(q.text));
   };
   const waitFor = async (what, expr) => { try { await pg.waitForFunction(expr, null, { timeout: 5000 }); return true; } catch (e) { fail(tag, what + ': never got to ' + expr + ' (the table has ' + (await state(pg)) + ')'); return false; } };
-  let asked = 0;
+  let asked = 0, discards = 0;
   for (const cs of CHI_CASES[mode]) {
     const what = cs.name;
     if (!(await pg.evaluate(whySetup, { hand: cs.hand, src: 'flip', by: -1, names: CARD_NAMES }))) { fail(tag, what + ': the hand of the case is not a full hand'); continue; }
@@ -1453,6 +1520,17 @@ async function chiStep(browser, w, h, isPhone, mode) {
     if (q.plans !== 1 || JSON.stringify(q.groups) !== JSON.stringify(cs.groups)) fail(tag, what + ': the plan is ' + JSON.stringify(q.groups) + ' (' + q.plans + ' on the page), want ' + JSON.stringify(cs.groups));
     if (q.ringed !== '四@0') fail(tag, what + ': the ringed tile of the plan is ' + JSON.stringify(q.ringed) + ', want the 四 of the first group');
     if (q.eat !== cs.eat || q.eatAnywhere !== cs.eat.length) fail(tag, what + ': the ringed hand cards are ' + JSON.stringify(q.eat) + ' (' + q.eatAnywhere + ' ringed things on the page), want ' + JSON.stringify(cs.eat));
+    if (cs.held && q.held !== cs.held) fail(tag, what + ': the hand shows ' + JSON.stringify(q.held) + ' of 三 and 五, the case wants ' + JSON.stringify(cs.held) + ' (more than the 吃 takes)');
+    // the ring is painted: every ringed card has a box-shadow, and not the one the other hand cards have
+    if (q.shadow.eat.length !== cs.eat.length) fail(tag, what + ': ' + q.shadow.eat.length + ' ringed hand cards were measured, want ' + cs.eat.length);
+    if (!q.shadow.plain.length) fail(tag, what + ': no hand card without a ring to compare with');
+    for (const sh of q.shadow.eat) if (!sh || sh === 'none' || q.shadow.plain.indexOf(sh) >= 0) fail(tag, what + ': a ringed hand card is drawn with box-shadow ' + JSON.stringify(sh) + ', which is ' + (sh === 'none' ? 'no ring' : 'what a card without the ring has'));
+    { // the player to play a card on this very table: no ring anywhere, no plan
+      const d = await pg.evaluate(CHI_AS_DISCARD);
+      if (d.text.indexOf('轮到你打牌') < 0 || !d.cards) fail(tag, what + ': the discard question (swapped in) does not show: ' + JSON.stringify(d.text) + ', ' + d.cards + ' cards to play');
+      if (d.eat || d.plans) fail(tag, what + ': while the player is to play a card ' + d.eat + ' thing(s) are ringed and ' + d.plans + ' plan(s) drawn');
+      discards++;
+    }
     if ((await pg.evaluate(CHI_BARE)) !== q.moved) fail(tag, what + ': the hand does not stand where it stands without the rings');
     await layout(what, q); if (isPhone ? w === 375 || w === 360 : true) await shot(what);
     if (cs.take) {          // one press of 吃 does it, as before; nothing of it is left on the page
@@ -1473,7 +1551,16 @@ async function chiStep(browser, w, h, isPhone, mode) {
   if (s.groups.length !== 3 || s.plans !== 1) fail(tag, 'the fullest board: the plan of three groups is not drawn: ' + JSON.stringify(s.groups));
   if (sw.count !== 1 || sw.lines !== 1 || !sw.inside) fail(tag, 'the fullest board: the reason line is not there with the plan, on one line, inside the box (' + JSON.stringify(sw.why) + ')');
   await layout('the fullest board', s); await shot('stress');
-  console.log(tag, JSON.stringify({ asked, cases: CHI_CASES[mode].length, planGlyphPx: s.glyph && Math.round(s.glyph * 10) / 10 }));
+  { // the fullest board with the player to play a card (STRESS as it is): no ring
+    await pg.evaluate(STRESS);
+    const d = await pg.evaluate("({type:U.pending&&U.pending.type,eat:document.querySelectorAll('#stage .eat').length,cards:document.querySelectorAll('.fan button').length})");
+    if (d.type !== 'discard' || !d.cards) fail(tag, 'the fullest board: the discard question is not on the table (' + d.type + ', ' + d.cards + ' cards)');
+    if (d.eat) fail(tag, 'the fullest board, the player to play a card: ' + d.eat + ' thing(s) are ringed');
+    discards++;
+  }
+  const wantDiscards = CHI_CASES[mode].filter((c) => !c.ways).length + 1;
+  if (discards !== wantDiscards) fail(tag, 'the discard question was looked at ' + discards + ' times, want ' + wantDiscards);
+  console.log(tag, JSON.stringify({ asked, cases: CHI_CASES[mode].length, discards, planGlyphPx: s.glyph && Math.round(s.glyph * 10) / 10 }));
   if (asked !== CHI_CASES[mode].length) fail(tag, 'the table asked the 吃 in ' + asked + ' of ' + CHI_CASES[mode].length + ' cases');
   await ctx.close();
 }
