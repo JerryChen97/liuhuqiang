@@ -174,7 +174,7 @@ function mingtang(h, ctx, cap) {
   // 一块匾: every red card sits in one 门子, and that 门子 is red from end to end
   const rg = h.groups.filter((g) => g.cards.some(red));
   if (rg.length === 1 && rg[0].kind !== 'pair' && rg[0].cards.every(red)) add('yikuaibian', '一块匾', 'x2');
-  if (h.hu === 30) add('sanshihu', '三十胡', 'hundred');
+  if (h.hu === 30) add('sanshihu', '大卡胡', 'hundred'); // 冷江 say 大卡胡, the rule pages 三十胡; the id stays sanshihu
   if (h.hu === 20) add('kahu', '卡胡', 'x2');
   if (ctx.src !== 'discard' && ctx.deckLeft === 0) add('haidi', '海底胡', 'x2');
   if (ctx.src === 'self' && !ctx.tian) add('zimo', '自摸', 'x2');
