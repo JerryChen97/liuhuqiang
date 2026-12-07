@@ -2,14 +2,16 @@
 // Usage: node test/ui.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui.js
 //        DEEP_ONLY=1 DEEP_HANDS=300 node test/ui.js     (only the deep stack gates, with more random hands than the default 60)
+//        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
-// 冷江 (three players, 20-21 cards in hand) is played at the tightest and the roomiest of these
+// the three-player rule set (20-21 cards in hand) is played at the tightest and the roomiest of these
 const PHONES_3P = [[375, 620], [390, 700], [430, 932]];
+const MODES_3P = ['lengjiang'];
 const ROUNDS = 2;
 const fails = [];
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
@@ -162,6 +164,22 @@ const off=[];keys.forEach(k=>all[k].forEach((a,x)=>{if(a.l<st.left-1||a.r>st.rig
 const seal=Math.min(...all.seals.map(r=>Math.min(r.r-r.l,r.b-r.t)));
 const fs=(sel)=>{const e=document.querySelector(sel);return e?parseFloat(getComputedStyle(e).fontSize)*U.k:0};const glyph=fs('#stage .t'),hand=fs('.fan .s');return {tileGlyphPx:Math.round(glyph*10)/10,handGlyphPx:Math.round(hand*10)/10,stage:[Math.round(st.width),Math.round(st.height)],phone:U.phone,H:U.H,overlaps:out,off,minSealPx:Math.round(seal),fanCards:q('.fan .s').length}})()`;
 const STRESS = `(()=>{U.result=null;U.chooser=false;const N=G.n,M=N===3?7:5;G.cur={p:N-1,c:12,src:'flip'};for(let i=0;i<N;i++){const pl=G.players[i];pl.discards=[];for(let k=0;k<20;k++)pl.discards.push((k*7+i)%20);pl.melds=[];for(let m=0;m<M;m++)pl.melds.push({kind:m?'chi':'pao',t:m,cards:m?[m,m+1,m+2]:[0,0,0,0],hu:m?0:6});}const me=G.players[0];me.hand=Array(20).fill(0);[1,1,2,3,5,5,6,8,11,12,14,15,17,18].concat(N===3?[0,4,7,9,10,13,16]:[]).forEach(t=>me.hand[t]++);U.msg='阿祁从牌墩翻出 <b>叁</b>';U.pending={type:'discard',opts:[1],resolve(){}};render();})()`;
+// A full-screen panel (start page, result) must sit inside the stage with nothing clipped or pushed out sideways.
+const PANEL = `(()=>{const st=document.getElementById('stage').getBoundingClientRect(),p=document.querySelector('#stage .panel');if(!p)return null;const r=p.getBoundingClientRect();return {top:r.top-st.top,bottom:st.bottom-r.bottom,left:r.left-st.left,right:st.right-r.right,wide:[...p.querySelectorAll('table,.res,.row')].filter(e=>e.scrollWidth>e.clientWidth+1).length}})()`;
+async function checkPanel(pg, tag, what) {
+  const m = await pg.evaluate(PANEL);
+  if (!m) return fail(tag, what + ': no panel on screen');
+  if (Math.min(m.top, m.bottom, m.left, m.right) < 6) fail(tag, what + ' is cut off by, or within 6 px of, the screen edge: ' + JSON.stringify(m));
+  if (m.wide) fail(tag, what + ': ' + m.wide + ' block(s) are wider than the panel');
+}
+// The worst result page of a 放炮罚 match: seven 门子 including two four-card ones, four 名堂 chips, capped at 200,
+// and the match settlement on top.
+const RESULT_STRESS = `(()=>{const N=G.n;U.pending=null;U.chooser=false;
+const groups=[{kind:'ti',cards:[11,11,11,11],hu:12},{kind:'pao',cards:[16,16,16,16],hu:9},{kind:'kan',cards:[1,1,1],hu:3},{kind:'seq',cards:[0,1,2],hu:3},{kind:'jiao',cards:[1,1,11],hu:0},{kind:'seq',cards:[12,13,14],hu:0},{kind:'pair',cards:[8,8],hu:0}];
+const mingtang={names:[{id:'honghu',name:'红胡',kind:'x2'},{id:'sanshihu',name:'三十胡',kind:'hundred'},{id:'zimo',name:'自摸',kind:'x2'},{id:'haidi',name:'海底胡',kind:'x2'}],x:200};
+G.players.forEach((p,i)=>{p.score=[-10,112,99][i]});
+U.result={type:'win',winner:1,h:{card:16,groups,hu:30},src:'discard',from:N-1,xing:null,unit:200,pays:[0,200,-100],mingtang};
+U.match={hu:[-10,112,99],a:[0,120,110],final:[-230,130,100]};render();})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
 // The player's own 庄 is the same gold chip as on the computers' name tags, first in the score row at the lower left
@@ -172,7 +190,8 @@ async function dealer(browser, mode, w, h, isPhone) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
-  const look = (d, score, dead, ming) => pg.evaluate(({ mode, isPhone, d, score, dead, ming }) => {
+  const fp = mode === 'lengjiang';   // 冷江 is scored by 放炮罚: its score row reads "本盘 12 / 100 胡", the others' "+12 分"
+  const look = (d, score, dead, ming) => pg.evaluate(({ mode, isPhone, d, score, dead, ming, fp }) => {
     setSeats(MODES[mode].n); U.started = true; G = new Game(io, { mode, xingBonus: 1 }); U.pending = null; U.result = null;
     G.dealer = d; const me = G.players[0]; me.score = score; me.dead = dead; me.mingpao = ming; render();
     const st = document.getElementById('stage'), chips = [...st.querySelectorAll('.zh')], own = chips.filter((c) => !c.closest('.pill')), c = own[0] || chips[0];
@@ -182,7 +201,7 @@ async function dealer(browser, mode, w, h, isPhone) {
     // the score row: the line (phone) or the right-hand text (desktop) that carries the score and now starts with the chip
     const row = c.parentElement, block = c.closest('[style*="position:absolute"]'), R = c.getBoundingClientRect(), S = st.getBoundingClientRect();
     out.first = [...row.childNodes].find((n) => n.nodeType === 1 || n.textContent.trim()) === c;
-    out.hasScore = /分/.test(row.textContent) && block.contains(row);
+    out.hasScore = (fp ? /本盘 -?\d+ \/ 100 胡/ : /分/).test(row.textContent) && block.contains(row);
     out.inside = R.left >= Math.max(0, S.left) - 1 && R.right <= Math.min(innerWidth, S.right) + 1 && R.top >= Math.max(0, S.top) - 1 && R.bottom <= Math.min(innerHeight, S.bottom) + 1;
     out.hidden = [[.5, .5], [.2, .25], [.8, .25], [.2, .75], [.8, .75]].filter(([a, b]) => { const e = document.elementFromPoint(R.left + R.width * a, R.top + R.height * b); return !(e && (e === c || c.contains(e))); }).length;
     // a hidden one-line copy of the row (with other text, if given), to measure it without the layout around it
@@ -195,13 +214,13 @@ async function dealer(browser, mode, w, h, isPhone) {
     }
     out.overlap = Math.round(overlap);
     // width of the row on one line, against what the old grey text needed for the same state
-    const sc = (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
+    const sc = fp ? '本盘 ' + score + ' / 100 胡' : (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
     const v = (x) => Math.round(x / U.k * 10) / 10; // virtual px (the stage is scaled to the screen)
     out.width = v(probe().width); out.oldWidth = v(probe(old).width); out.room = v(block.getBoundingClientRect().width);
     // one line: the text needs no more room than the row has (the row's height depends on the fonts, so it is not used)
     out.rowWidth = v(row.getBoundingClientRect().width); out.fits = probe().width <= row.getBoundingClientRect().width + 1;
     return out;
-  }, { mode, isPhone, d, score, dead, ming });
+  }, { mode, isPhone, d, score, dead, ming, fp });
   const opp = await look(1, 12, false, false);
   if (opp.own || opp.chips !== 1 || opp.pills !== 1) fail(tag, 'computer is dealer: want one chip, on its name tag only; got ' + opp.chips + ' chip(s), ' + opp.own + ' of them in the player\'s own row');
   if (opp.oldGrey) fail(tag, 'the grey "· 庄" text is still there');
@@ -230,12 +249,13 @@ async function phone(browser, name, w, h, mode) {
   await pg.goto(URL); await pg.waitForTimeout(500);
   if (!(await pg.evaluate('U.phone'))) fail(tag, 'portrait layout not active');
   if (mode !== 'qidong') await pg.tap('[data-mode=' + mode + ']');
+  await checkPanel(pg, tag, 'start page');
   await pg.tap('[data-act=start]'); await pg.evaluate('U.fast=true');
   if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
   let plays = 0, swipes = 0, rounds = 0, minArea = 1e9, shot = false;
   for (let i = 0; i < 700 && rounds < ROUNDS; i++) {
     const st = await state(pg);
-    if (st === 'result') { rounds++; if (rounds === 1) await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-result.png') }); if (rounds < ROUNDS) await pg.tap('[data-act=next]'); }
+    if (st === 'result') { rounds++; if (rounds === 1) { await checkPanel(pg, tag, 'result page'); await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-result.png') }); } if (rounds < ROUNDS) await pg.tap('[data-act=next]'); }
     else if (st === 'discard') {
       if (!shot) { shot = true; await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-play.png') }); }
       const pt = await pg.evaluate(VIS('null'));
@@ -259,6 +279,7 @@ async function phone(browser, name, w, h, mode) {
   }
   if (rounds < ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
   if (minArea < 600) fail(tag, 'smallest tappable card area is ' + minArea + ' px²');
+  if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-settle.png') }); }
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE);
   await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-stress.png') });
@@ -270,16 +291,94 @@ async function phone(browser, name, w, h, mode) {
   await ctx.close();
 }
 
+// The 黄牌 page of a 放炮罚 game names a deduction only when there is one: with huangPenalty 0 (冷江 as it ships) it says
+// nothing about 扣 (it used to say "扣 0 胡息"); with a penalty it names the dealer and the number; 祁东 never names one.
+async function huangSentence(browser, name) {
+  const tag = name + ' huang sentence';
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: name !== 'firefox', hasTouch: true });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const say = (mode, penalty, dealer) => pg.evaluate(({ mode, penalty, dealer }) => {
+    setSeats(MODES[mode].n); U.started = true; G = new Game(io, { mode, xingBonus: 1, huangPenalty: penalty }); U.pending = null; U.chooser = false; U.match = null;
+    G.dealer = dealer; const pays = Array(G.n).fill(0); if (penalty) pays[dealer] = -penalty;
+    U.result = { type: 'huang', pays }; render();
+    const p = [...document.querySelectorAll('.panel p')].map((e) => e.textContent).find((t) => t.indexOf('牌墩摸完') === 0);
+    return { text: p || null, dealer: NAMES[dealer] };
+  }, { mode, penalty, dealer });
+  const plain = '牌墩摸完没有人胡，庄家不变。';
+  const cases = [
+    ['冷江 with no penalty (as it ships)', 'lengjiang', 0, 0, () => plain],
+    ['冷江 with a 10 胡息 penalty, dealer 0', 'lengjiang', 10, 0, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
+    ['冷江 with a 10 胡息 penalty, dealer 2', 'lengjiang', 10, 2, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
+    ['祁东 (scored by 几胡几分)', 'qidong', 0, 1, () => plain]
+  ];
+  for (const [what, mode, penalty, dealer, want] of cases) {
+    const r = await say(mode, penalty, dealer);
+    if (r.text !== want(r.dealer)) fail(tag, what + ': the page says ' + JSON.stringify(r.text) + ', want ' + JSON.stringify(want(r.dealer)));
+  }
+  console.log(tag, 'checked ' + cases.length + ' cases');
+  await ctx.close();
+}
+// A 放炮罚 match that reaches 100 胡: the result page shows the settlement and the button says 下一盘; the click settles
+// the match (scores back to zero, the settled result booked) before the next hand starts.
+async function settleFlow(browser, name, w, h) {
+  const tag = name + ' ' + w + 'x' + h + ' lengjiang match settlement';
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(500);
+  await pg.tap('[data-mode=lengjiang]'); await pg.tap('[data-act=start]');
+  await pg.evaluate('U.fast=true;G.players.forEach((p)=>{p.score=99})'); // the first win ends the match
+  let done = false, hands = 0;
+  for (let i = 0; i < 1500 && !done; i++) {
+    const st = await state(pg);
+    if (st === 'result') {
+      hands++;
+      const r = await pg.evaluate("({type:U.result.type,match:!!U.match,label:document.querySelector('[data-act=next]').textContent,cols:document.querySelectorAll('.panel thead th').length})");
+      if (r.type === 'win') {
+        if (!r.match) fail(tag, 'a player is past 100 胡 but no settlement is shown');
+        if (r.label !== '下一盘') fail(tag, 'the button says ' + r.label + ' instead of 下一盘');
+        if (r.cols !== 4) fail(tag, 'the settlement table has ' + r.cols + ' columns, expected 4');
+        await checkPanel(pg, tag, 'settlement page');
+        await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + '-lengjiang-settlement.png') });
+        const fin = await pg.evaluate('U.match.final');
+        if (fin.reduce((a, b) => a + b, 0) !== 0) fail(tag, 'the settlement does not add up to zero: ' + fin);
+        await pg.tap('[data-act=next]');
+        const after = await pg.evaluate('({matches:G.matches,scores:G.players.map((p)=>p.score),totals:G.players.map((p)=>p.total)})');
+        if (after.matches !== 1 || after.scores.some((v) => v !== 0)) fail(tag, 'the next match did not start from zero: ' + JSON.stringify(after));
+        if (after.totals.join() !== fin.join()) fail(tag, 'the settled result was not booked: ' + JSON.stringify(after.totals) + ' vs ' + JSON.stringify(fin));
+        done = true;
+      } else {
+        if (r.match || r.label !== '下一局') fail(tag, 'a drawn hand must not end the match (' + JSON.stringify(r) + ')');
+        await pg.tap('[data-act=next]');
+      }
+    }
+    else if (st === 'discard') await pg.evaluate('U.pending.resolve(U.pending.opts[0])');
+    else if (st === 'hu' || st === 'peng') await pg.evaluate('U.pending.resolve(' + (st === 'hu') + ')');
+    else if (st === 'chi') await pg.evaluate('U.pending.resolve(null)');
+    await pg.waitForTimeout(60);
+  }
+  if (!done) fail(tag, 'no hand ended with a win in ' + hands + ' hand(s)');
+  console.log(tag, JSON.stringify({ hands, done }));
+  await ctx.close();
+}
+
 // Result page wording. A win on the winner's own flip (src not 'discard', from === winner) reads 自摸, never
-// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". The results come from all-computer
+// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". 几胡几分 (祁东) names the payers, 放炮罚 (冷江)
+// does not and adds （堂出） to someone else's flip. The endings are written out here, per rule set. The results come from all-computer
 // rounds, one of each kind (winner is the player / a computer), so src, from and winner are what the engine produces.
+const RESULT_ENDINGS = {
+  qidong: (from) => ({ discard: from + ' 放炮，一人付三份', own: '自摸，三家各付一份', other: from + ' 翻出，三家各付一份' }),
+  lengjiang: (from) => ({ discard: from + ' 放炮', own: '自摸', other: from + ' 翻出（堂出）' })
+};
 async function zimo(browser, w, h, isPhone) {
   const tag = browser.browserType().name() + ' zimo ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
   const seen = [];
-  for (const [mode, cn] of [['qidong', '三'], ['lengjiang', '两']]) {
+  for (const mode of ['qidong', 'lengjiang']) {
     const got = await pg.evaluate(async (mode) => {
       const m = MODES[mode]; setSeats(m.n); U.started = true; U.result = null; U.pending = null;
       G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
@@ -295,7 +394,7 @@ async function zimo(browser, w, h, isPhone) {
     for (const k of Object.keys(got)) {
       const r = got[k];
       const res = await pg.evaluate((r) => { U.result = r; render(); return { line: document.querySelector('.ov h2 + .mut').textContent, all: document.querySelector('.ov').textContent, from: NAMES[r.from] }; }, r);
-      const want = k.indexOf('discard') === 0 ? res.from + ' 放炮，一人付' + cn + '份' : k.indexOf('own flip') === 0 ? '自摸，' + cn + '家各付一份' : res.from + ' 翻出，' + cn + '家各付一份';
+      const E = RESULT_ENDINGS[mode](res.from), want = k.indexOf('discard') === 0 ? E.discard : k.indexOf('own flip') === 0 ? E.own : E.other;
       if (!res.line.endsWith(' · ' + want)) fail(tag, mode + ' ' + k + ': result line is "' + res.line + '", want it to end with "' + want + '"');
       if (res.all.indexOf('自己翻出') >= 0) fail(tag, mode + ' ' + k + ': the result page still says 自己翻出');
       seen.push(k.indexOf('own flip') === 0 ? '自摸' : k.indexOf('discard') === 0 ? '放炮' : '翻出');
@@ -317,6 +416,7 @@ async function desktop(browser, name, mode) {
     await pg.focus('[data-mode=' + mode + ']'); await pg.keyboard.press('Enter');
     if (await pg.evaluate('document.activeElement.dataset.mode') !== mode) fail(tag, 'keyboard focus lost after choosing the rule set');
   }
+  await checkPanel(pg, tag, 'start page');
   await pg.focus('[data-act=start]'); await pg.keyboard.press('Enter'); await pg.evaluate('U.fast=true');
   if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
   const focused = "(()=>{const a=document.activeElement;return !!(a&&a!==document.body&&document.getElementById('stage').contains(a))})()";
@@ -325,7 +425,7 @@ async function desktop(browser, name, mode) {
     const st = await state(pg);
     if (st) {
       if (acted && !(await pg.evaluate(focused))) fail(tag, 'keyboard focus lost before a ' + st + ' prompt');
-      if (st === 'result') { rounds++; if (rounds < ROUNDS) { await pg.focus('[data-act=next]'); await pg.keyboard.press('Enter'); } }
+      if (st === 'result') { rounds++; if (rounds === 1) await checkPanel(pg, tag, 'result page'); if (rounds < ROUNDS) { await pg.focus('[data-act=next]'); await pg.keyboard.press('Enter'); } }
       else if (st === 'discard') { await pg.focus('.fan button:not([disabled])'); await pg.keyboard.press('Enter'); await pg.keyboard.press('Enter'); if ((await state(pg)) === 'discard') fail(tag, 'keyboard discard did not go through'); }
       else if (st === 'hu' || st === 'peng') { await pg.focus('[data-act=' + st + ']'); await pg.keyboard.press('Enter'); }
       else if (st === 'chi') { await pg.focus('[data-act=chi]'); await pg.keyboard.press('Enter'); if (await pg.evaluate('U.chooser')) { await pg.focus('[data-plan="0"]'); await pg.keyboard.press('Enter'); } }
@@ -334,6 +434,7 @@ async function desktop(browser, name, mode) {
     await pg.waitForTimeout(100);
   }
   if (rounds < ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
+  if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-settle.png') }); }
   await pg.evaluate(STRESS);
   const m = await pg.evaluate(MEASURE.replace("q('.mt')", "q('.row')"));
   await pg.screenshot({ path: path.join(OUT, name + '-desktop' + sfx + '-stress.png') });
@@ -378,6 +479,10 @@ async function melds(browser, w, h, isPhone) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await deepGates(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ndeep stack gates passed'); process.exit(fails.length ? 1 : 0);
   }
+  if (process.env.HUANG_ONLY) {            // HUANG_ONLY=1 node test/ui.js: only the 黄牌 sentence check
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await huangSentence(browser, name); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\nhuang sentence check passed'); process.exit(fails.length ? 1 : 0);
+  }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
     for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
@@ -388,8 +493,11 @@ async function melds(browser, w, h, isPhone) {
     await deepGates(browser, name);
     await desktop(browser, name, 'qidong');
     await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false);
-    for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, 'lengjiang');
-    await desktop(browser, name, 'lengjiang');
+    for (const mode of MODES_3P) {
+      for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, mode);
+      await desktop(browser, name, mode);
+      if (mode === 'lengjiang') { await settleFlow(browser, name, 390, 700); await huangSentence(browser, name); }
+    }
     await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
     await browser.close();
   }

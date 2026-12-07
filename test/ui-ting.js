@@ -9,6 +9,8 @@
 //  3. Real games: at every discard the marks and the box agree with the engine, the box after playing a card
 //     equals the preview shown before, every win offered on a card on the table was a ringed wait, and every ring on a card
 //     that appears is followed by the win being offered to me, unless another seat wins first.
+//  4. 冷江 (three players, scored by 放炮罚): the fullest box on its table at the tightest phone and on the desktop, and a real game
+//     with the same checks as in 3.
 // Usage: node test/ui-ting.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-ting.js
 // Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
@@ -82,17 +84,19 @@ io.event=(type,d)=>{const r=ev(type,d);if(type==='flip'||type==='discard')__tr.p
 io.askHu=(p,h,c)=>{if(!p)__tr.push({k:'ask',c});return hu(p,h,c)}})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
-async function open(browser, name, w, h, phone, freeze) {
+async function open(browser, name, w, h, phone, freeze, mode) {
   const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
-  const pg = await ctx.newPage(), tag = name + ' ' + (phone ? w + 'x' + h : 'desktop');
+  const pg = await ctx.newPage(), tag = name + ' ' + (phone ? w + 'x' + h : 'desktop') + (mode ? ' ' + mode : '');
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(400);
   if ((await pg.evaluate('U.phone')) !== phone) fail(tag, 'wrong layout for this window');
+  if (mode) { if (phone) await pg.tap('[data-mode=' + mode + ']'); else await pg.click('[data-mode=' + mode + ']'); }
   // freeze: the game is started through the real button but stops at its first event, so positions can be set up by hand
   if (freeze) await pg.evaluate('io.event = () => new Promise(() => {})');
   if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
   await pg.evaluate('U.fast = true');
   if ((await pg.evaluate('typeof G.ting')) !== 'function') fail(tag, 'Game.ting is missing');
+  if (mode && (await pg.evaluate('G.mode.id')) !== mode) fail(tag, 'started the wrong rule set');
   return { ctx, pg, tag };
 }
 const hit = async (pg, phone, t) => { const pt = await pg.evaluate(POINT(t)); if (!pt) return false; if (phone) await pg.touchscreen.tap(pt[0], pt[1]); else await pg.mouse.click(pt[0], pt[1]); await pg.waitForTimeout(40); return true; };
@@ -157,14 +161,14 @@ async function forced(browser, name, w, h, phone) {
 }
 
 // 2. layout of the fullest box
-async function layout(browser, name, w, h, phone) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+async function layout(browser, name, w, h, phone, mode) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, mode);
   await pg.evaluate(RESET); await pg.evaluate(CROWD);
   const seen = {};
   for (const st of Object.keys(CROWD_STATE)) {
     await pg.evaluate(CROWD_STATE[st]); await pg.waitForTimeout(250);
     const m = await pg.evaluate(MEASURE);
-    await shot(pg, name, w, h, 'full-' + st);
+    await shot(pg, name, w, h, (mode ? mode + '-' : '') + 'full-' + st);
     if (!m) { fail(tag, 'no hint box in state ' + st); continue; }
     if (m.hits.length) fail(tag, st + ': the hint box overlaps ' + m.hits.join(', '));
     if (m.off) fail(tag, st + ': the hint box leaves the stage');
@@ -192,8 +196,8 @@ function checkRings(tag, tr, n) {
 }
 
 // 3. real games
-async function play(browser, name, w, h, phone) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, false);
+async function play(browser, name, w, h, phone, mode) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, false, mode);
   await pg.evaluate(TRACE); // the first event after the start is slow (800 ms), so this is in place before any card appears
   const n = { discards: 0, marked: 0, previews: 0, waitingBoxes: 0, winsOffered: 0, ringed: 0, rings: 0, ringsAsked: 0, ringsBeaten: 0 };
   const rowsOf = (b, max) => (b ? b.cells.map((c) => [c.c, c.left, c.off, c.now, !!c.tag]) : []).slice(0, max);
@@ -218,7 +222,7 @@ async function play(browser, name, w, h, phone) {
         n.previews++;
         if (!b || !same(rowsOf(b, max), want(e, max))) fail(tag, 'preview for card ' + t + ': box ' + JSON.stringify(b && b.cells) + ' engine ' + JSON.stringify(e.rows));
         else if (e.legal && b.head.indexOf('听牌共' + e.sum + '张') < 0) fail(tag, 'preview heading ' + b.head + ' but the engine counts ' + e.sum);
-        if (n.previews === 1) await shot(pg, name, w, h, 'game');
+        if (n.previews === 1) await shot(pg, name, w, h, (mode ? mode + '-' : '') + 'game');
       } else if (b && b.cells.length) fail(tag, 'box lists waits for card ' + t + ' but the engine has none');
       if (phone) await pg.tap('[data-act=play]'); else await hit(pg, phone, t);
       await pg.waitForTimeout(60);
@@ -254,6 +258,11 @@ async function play(browser, name, w, h, phone) {
     await layout(browser, name, 1280, 800, false);
     await play(browser, name, 390, 700, true);
     await play(browser, name, 1280, 800, false);
+    // 冷江: three players, 放炮罚 scoring (the hint does not depend on how a win is scored, but the table, the pills and the result page do)
+    await layout(browser, name, 375, 620, true, 'lengjiang');
+    await layout(browser, name, 1280, 800, false, 'lengjiang');
+    await play(browser, name, 390, 700, true, 'lengjiang');
+    await play(browser, name, 1280, 800, false, 'lengjiang');
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
