@@ -4,8 +4,9 @@
 //   * Asked (askPao(p, c, kind), true = 跑): a 偎 on the table whose fourth card is flipped or discarded by somebody else, a 碰 on the table whose
 //     fourth card is FLIPPED (by anybody, the owner too), three of a kind in hand whose fourth card is flipped or discarded by somebody else.
 //     A 碰's fourth card discarded by another seat is not asked: it could never be a 跑.
-//   * Order: everybody who can win first, then the 跑, then the 碰, then the 吃. A "yes" ends the card; a "no" changes nothing at all (no 臭牌,
-//     no 过张, no 过胡 value, no 打明跑 mark) and the card goes on to the 吃 question, or falls in front of whoever put it out.
+//   * Order: everybody who can win first, then the 跑, then the 吃. (The 碰 question sits between the two in the engine, but it is never asked for such a
+//     card: a 碰 needs exactly two of it in a hand, and the other three are with the seat that can 跑.) A "yes" ends the card; a "no" changes nothing at
+//     all (no 臭牌, no 过张, no 过胡 value, no 打明跑 mark) and the card goes on to the 吃 question, or falls in front of whoever put it out.
 //   * 打明跑 (the discarder of a 偎'd card may not 吃 or 碰 any more) is for a 跑 that happened only.
 //   * A 死手 is not asked: its 跑 stays automatic. The computers are not asked either way (they always say yes, in ui.js).
 //   * paoAuto true (the default of both rule sets) never calls askPao.

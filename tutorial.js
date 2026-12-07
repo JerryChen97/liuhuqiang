@@ -78,7 +78,7 @@
     deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
     discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
     fangpao: { text: '放炮：别人打出的牌被胡；开局页的“放炮”开关关掉后，只能胡牌墩翻出的牌', readme: '关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ledger: 'RL-02', ui: 'ui.js 开局页的“放炮”开关' },
-    paochoice: { text: '开局页有个“跑牌自动进行”开关；关掉后，跑不再自动，轮到能跑时牌桌问你要不要跑（偎和提仍然自动）', ui: 'ui.js 开局页的“跑牌自动进行”开关（startHtml 里的 data-act="paoauto"），关掉后牌桌问“要跑 X 吗？”，按钮条用 PAO_SEALS（test/tutorial.js 读 ui.js 核对）', engine: 'paochoice' },
+    paochoice: { text: '开局页有个“跑牌自动进行”开关；关掉后，跑不再自动，轮到能跑时牌桌问你要不要跑（偎和提仍然自动）', readme: '只有跑不再自动，偎、提照旧', ui: 'ui.js 开局页的“跑牌自动进行”开关（startHtml 里的 data-act="paoauto"），关掉后牌桌问“要跑 X 吗？”，按钮条用 PAO_SEALS（test/tutorial.js 读 ui.js 核对）', engine: 'paochoice' },
     buttons: { text: '牌桌上问你的四个按钮：吃、碰、过、胡；过是不要这张牌', engine: 'buttons', ui: 'ui.js 的按钮 吃、碰、过、胡（test/tutorial.js 读 ui.js 核对）' },
     mjsuits: { text: '常见麻将：万、条、筒三种花色，常见的还有风、箭牌', common: true },
     mj13: { text: '常见麻将：每人 13 张，庄家 14 张', common: true },
@@ -253,7 +253,7 @@
       id: 'priority', title: '优先级和强制动作', blurb: '几家抢一张牌谁先，哪些动作是自动的',
       steps: [
         { type: 'say', title: '哪些自动，哪些要你按', facts: ['forced', 'paochoice'],
-          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。', '开局页有个开关，可以改成跑牌自己决定。'] },
+          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。', '另外，开局页的“跑牌自动进行”开关关掉后，跑也由你决定（偎、提不变）。'] },
         { type: 'press', title: '能胡就先问你胡不胡', facts: ['ownhu', 'forced'],
           text: ['你自己翻出了 七，手里有一对 七，本来要偎。可是这张牌能让你胡。', '能胡就先问你胡不胡。点对的按钮。'],
           scene: [{ center: '七' }, { acts: true }, { fan: '七七|一二三|壹贰叁|四五六|肆伍陆', still: true }],
@@ -440,7 +440,7 @@
     lj_peel: { text: '结算叫“剥皮”：两两比胡息，高的从低的那里拿走差；三人胡息 100、30、40，结果 +130、−80、−50（朋友的算例）', readme: '100 / 30 / 40 得 +130 / −80 / −50', engine: 'ljpeel', ledger: 'RL-24' },
     lj_pay: { text: '放炮的人扣的胡息，和胡牌的人得的一样，最多扣 100；自摸或胡别人翻出的牌，别人不扣（朋友只说到一块匾放炮罚翻倍后的数；其余出自网上规则页）', readme: '放炮的人扣的数：和胡牌的人所得一样，最多 100', engine: 'ljpay', ledger: ['RL-23', 'RL-24'] },
     shared: { text: '门子、胡息表、吃碰偎提跑的用法：冷江字牌和祁东六胡抢用同一套（README“共同的规则”）', readme: '偎、提、跑为强制动作；吃、碰、胡可选；吃牌时手里还有同一张必须比牌', engine: 'sharedrules', ledger: 'RL-04' },
-    startsw: { text: '放炮、放炮必胡、打明跑三项，开局页上可以自己开关（放炮必胡只在放炮开着时才有）；选玩法时三项回到该玩法的默认值', ui: 'ui.js startHtml 里的三个开关 data-act="fang"、"must"、"ming"，放炮关着时不画必胡；ui.js 点玩法按钮时 swOf 取 MODES 的值，点开始时三项都传给 new Game', engine: 'startswitches' }
+    startsw: { text: '放炮、放炮必胡、打明跑、跑牌自动进行四项，开局页上可以自己开关（放炮必胡只在放炮开着时才有，跑牌自动进行和放炮无关）；选玩法时四项回到该玩法的默认值', ui: 'ui.js startHtml 里的四个开关 data-act="fang"、"must"、"ming"、"paoauto"，放炮关着时不画必胡；ui.js 点玩法按钮时 swOf 取 MODES 的值（四项都在里面），点开始时四项都传给 new Game', engine: ['startswitches', 'paochoice'] }
   });
 
   // 第 4 课的断言：research 档（网上规则页的整理，没有核对）只许在这一课用；对照表每一行一条，文字由表里的格子拼出来

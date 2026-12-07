@@ -129,7 +129,7 @@ const PHRASES = {
   dealer: { must: [/谁胡了，下一局谁坐庄/, /黄牌（没人胡）不换庄/], not: [/黄牌[^。；]{0,6}(?<!不)换庄/] },
   deckdef: { must: [/牌墩（还没翻的牌叠成的一摞）/], not: [] },
   discarddef: { must: [/弃牌（没人要的牌，放在各自面前）/, /落进你的弃牌/], not: [] },
-  paochoice: { must: [/开局页有个开关，可以改成跑牌自己决定/], not: [/(默认|平时|一开始)[^。；]{0,8}(问你|自己决定)/, /(偎|提)[^。；]{0,6}(也)?可以(改成)?自己决定/] },
+  paochoice: { must: [/另外，开局页的“跑牌自动进行”开关关掉后，跑也由你决定（偎、提不变）/], not: [/(默认|平时|一开始)[^。；]{0,8}(问你|自己决定)/, /(偎|提)[^。；]{0,6}(也)?可以(改成)?自己决定/] },
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
   no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
@@ -736,6 +736,7 @@ const CHECKS = {
     eq('paochoice: switched off, nobody is asked about a 偎 (自己翻出的牌和手里一对) either', (await run({ hand: '五五' + junk(12, t) }, { paoAuto: false, pao: () => false }, 'flip', 0)).asked, []);
     // 开局页和牌桌（读 ui.js）：开关、把开关交给牌局、问的那一条按钮（吃、胡灰着，跑在碰的位置，过可按）、跑回答是、过回答否
     eq('paochoice: the start page has the switch, and a game starts with it', [/data-act="paoauto" role="switch"[^>]*>跑牌自动进行：/.test(UI), /new Game\(io, \{[^}]*paoAuto: U\.pao/.test(UI)], [true, true]);
+    eq('paochoice: the switch starts at the rule set\'s value (swOf reads MODES) and a tap flips it', [/const swOf = \(id\) => \(\{[^}]*\bpao: !!MODES\[id\]\.paoAuto\b[^}]*\}\);/.test(UI), /act === 'paoauto'\) \{ U\.pao = !U\.pao;/.test(UI)], [true, true]);
     eq('paochoice: the question is asked on the bar of the 碰 question (吃 and 胡 grey, 跑 where 碰 is, 过 on)',
       /const PAO_SEALS = '<button class="seal" data-act="chi" disabled>吃<\/button><button class="seal" data-act="pao">跑<\/button><button class="seal" data-act="pass">过<\/button><button class="seal hu" data-act="hu" aria-label="胡" disabled>胡<\/button>';/.test(UI), true);
     eq('paochoice: 跑 answers yes, 过 answers no, and the computers always 跑',
@@ -932,7 +933,7 @@ Object.assign(CHECKS, {
 });
 
 Object.assign(CHECKS, {
-  async startswitches() {          // 开局页的三个开关：放炮、放炮必胡、打明跑。引擎按局收这三项；开局页怎么画、怎么传，读 ui.js 核对（浏览器里的点法在 test/ui.js）
+  async startswitches() {          // 开局页四个开关里的三个：放炮、放炮必胡、打明跑（第四个，跑牌自动进行，在 paochoice 里核对）。引擎按局收这三项；开局页怎么画、怎么传，读 ui.js 核对（浏览器里的点法在 test/ui.js）
     // 各玩法的默认值（写死）：点玩法按钮时三个开关回到这几个值；引擎里的 MODES 要和这里一致
     const DEF = { qidong: { fang: true, must: false, ming: true }, lengjiang: { fang: true, must: false, ming: false } };
     eq('startswitches: the rule sets this check knows', Object.keys(E.MODES).sort(), Object.keys(DEF).sort());
