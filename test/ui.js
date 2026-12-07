@@ -388,7 +388,7 @@ async function huangSentence(browser, name) {
     ['冷江 with no penalty (as it ships)', 'lengjiang', 0, 0, () => plain],
     ['冷江 with a 10 胡息 penalty, dealer 0', 'lengjiang', 10, 0, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
     ['冷江 with a 10 胡息 penalty, dealer 2', 'lengjiang', 10, 2, (who) => '牌墩摸完没有人胡，庄家（' + who + '）扣 10 胡息，庄家不变。'],
-    ['祁东 (scored by 几胡几分)', 'qidong', 0, 1, () => plain]
+    ['祁东 (scored by 囤 × 番)', 'qidong', 0, 1, () => plain]
   ];
   for (const [what, mode, penalty, dealer, want] of cases) {
     const r = await say(mode, penalty, dealer);
@@ -442,7 +442,7 @@ async function settleFlow(browser, name, w, h) {
 }
 
 // Result page wording. A win on the winner's own flip (src not 'discard', from === winner) reads 自摸, never
-// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". 几胡几分 (祁东) names the payers, 放炮罚 (冷江)
+// 自己翻出; a win on someone else's flip stays "X 翻出", on a discard "X 放炮". 囤 × 番 (祁东) names the payers, 放炮罚 (冷江)
 // does not and adds （堂出） to someone else's flip. The endings are written out here, per rule set. The results come from all-computer
 // rounds, one of each kind (winner is the player / a computer), so src, from and winner are what the engine produces.
 const RESULT_ENDINGS = {
@@ -456,7 +456,7 @@ const COLLECT_WINS = async (mode) => {
   G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
   const found = {}, KINDS = 6;
   for (let i = 0; i < 4000 && Object.keys(found).length < KINDS; i++) {
-    const r = await G.playRound(); if (r.type !== 'win') continue;
+    const r = await G.playRound(); if (r.type !== 'win' || r.h.opening) continue;      // an opening 3 提 (祁东) has its own line and its own check (qidongScorePages)
     const k = (r.src === 'discard' ? 'discard' : r.from === r.winner ? 'own flip' : 'other flip') + (r.winner === 0 ? ' won by you' : ' won by a computer');
     if (!found[k]) found[k] = JSON.parse(JSON.stringify(r));
   }
@@ -484,6 +484,82 @@ async function zimo(browser, w, h, isPhone) {
   await ctx.close();
 }
 
+// 祁东 囤 × 番 on the result page (RL-28). 1. Every win COLLECT_WINS found: the page spells the sum out (胡息 = 囤, the 醒, each 名堂 with its 番, (囤 + 醒) × 番 = one share,
+// who pays how much), and its numbers are worked out here again from the hand (囤 from the 胡息, the 醒 from the cards, the 番 from the 名堂 table written out below), not read
+// from the result. 2. A page with everything on it at once (seven 门子, two 名堂, a 醒 that counts, a discard): the three lines word for word, the numbers from the page's own
+// engine. 3. An opening 3 提 played through the real question: the player is asked, presses 胡, and the result page has no winning card to name. Returns the pages looked at.
+const QD_FAN = { 天胡: 5, 地胡: 5, 黑胡: 5, 大红: 5, 一点红: 3, 自摸: 2 };
+const QD_READ = () => { const d = document.querySelector('.ov .qd'), ov = document.querySelector('.ov'); if (!d) return null; const rows = [...ov.querySelectorAll('tbody tr')].map((tr) => +tr.children[1].textContent);
+  return { data: [+d.dataset.hu, +d.dataset.tun, +d.dataset.xing, +d.dataset.fan, +d.dataset.unit], chips: [...d.querySelectorAll('.mtn')].map((e) => e.textContent), lines: [...d.children].map((e) => e.textContent), rows, line: ov.querySelector('h2 + .mut').textContent, all: ov.textContent, names: NAMES.slice() }; };
+async function qidongScorePages(pg, tag, got) {
+  let pages = 0;
+  for (const k of Object.keys(got)) {
+    const r = got[k], v = await pg.evaluate((r) => { U.result = r; U.match = null; U.chooser = false; render(); }, r).then(() => pg.evaluate(QD_READ)), what = '祁东 ' + k;
+    if (!v) { fail(tag, what + ': the result page has no 囤 × 番 block'); continue; }
+    const cards = [].concat(...r.h.groups.map((g) => g.cards)), reds = cards.filter((t) => [1, 6, 9].indexOf(t % 10) >= 0).length;
+    const tun = Math.floor((r.h.hu - 3) / 3), xing = cards.filter((t) => t === r.xing.card).length;
+    const fan = v.chips.reduce((a, c) => { const m = /^(\S+) (\d+) 番$/.exec(c); if (!m || QD_FAN[m[1]] !== +m[2]) fail(tag, what + ': 名堂 chip "' + c + '" is not a 名堂 of the table with its 番'); return a + (m ? +m[2] : 0); }, 0) || 1;
+    const unit = (tun + xing) * fan;
+    const wantChips = [].concat(reds === 0 ? ['黑胡 5 番'] : [], reds >= 10 ? ['大红 5 番'] : [], reds === 1 ? ['一点红 3 番'] : [], r.src === 'self' ? ['自摸 2 番'] : []), di = v.chips.filter((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0);
+    if (JSON.stringify(v.chips.filter((c) => di.indexOf(c) < 0)) !== JSON.stringify(wantChips)) fail(tag, what + ': the page lists ' + JSON.stringify(v.chips) + ', the hand (' + reds + ' red cards, ' + r.src + ') has ' + JSON.stringify(wantChips) + ' besides 天胡 / 地胡');
+    if (JSON.stringify(v.data) !== JSON.stringify([r.h.hu, tun, xing, fan, unit])) fail(tag, what + ': the page works with [胡息, 囤, 醒, 番, 一份] ' + JSON.stringify(v.data) + ', worked out here ' + JSON.stringify([r.h.hu, tun, xing, fan, unit]));
+    if (r.unit !== unit) fail(tag, what + ': the engine says one share is ' + r.unit + ', worked out here ' + unit);
+    const calc = (xing ? '(' + tun + ' + ' + xing + ')' : tun + ' 囤') + ' × ' + fan + ' 番 = ' + unit + '　' + (r.src === 'discard' ? v.names[r.from] + ' 付 ' + 3 * unit + ' 分（' + unit + ' × 3）' : '每家付 ' + unit + ' 分');
+    if (v.lines[2] !== calc) fail(tag, what + ': the sum reads "' + v.lines[2] + '", want "' + calc + '"');
+    if (v.lines[0].indexOf('合计 ' + r.h.hu + ' 胡息 = ' + tun + ' 囤') !== 0 || v.lines[0].indexOf('中 ' + xing + ' 张' + (xing ? ' +' + xing + ' 囤' : '')) < 0) fail(tag, what + ': the first line reads "' + v.lines[0] + '"');
+    if (!v.chips.length && v.lines[1] !== '名堂 没有，算 1 番') fail(tag, what + ': without a 名堂 the second line reads "' + v.lines[1] + '"');
+    const rows = v.rows.map((x, i) => (r.src === 'discard' ? (i === r.winner ? 3 * unit : i === r.from ? -3 * unit : 0) : i === r.winner ? 3 * unit : -unit));
+    if (JSON.stringify(v.rows) !== JSON.stringify(rows) || v.rows.reduce((a, b) => a + b, 0) !== 0) fail(tag, what + ': the table shows ' + JSON.stringify(v.rows) + ' for this round, want ' + JSON.stringify(rows));
+    pages++;
+  }
+  // everything at once. The numbers come from the engine in the page (qidongScore), the sentences are written out here: 9 胡 = 2 囤, 一 twice in the hand, 地胡 + 一点红 = 8 番
+  const v = await pg.evaluate(() => {
+    const groups = [{ kind: 'ti', cards: [12, 12, 12, 12], hu: 12 }, { kind: 'pao', cards: [13, 13, 13, 13], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'jiao', cards: [0, 10, 10], hu: 0 }, { kind: 'seq', cards: [2, 3, 4], hu: 0 }, { kind: 'seq', cards: [3, 4, 5], hu: 0 }, { kind: 'pair', cards: [7, 7], hu: 0 }];
+    const h = { card: 2, groups, hu: 9 }, qd = qidongScore(h, { src: 'discard', di: true, xing: 2, xingBonus: 1 });
+    G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.players.forEach((p, i) => { p.score = [1234, -567, 890, -1557][i]; });
+    U.pending = null; U.chooser = false; U.match = null;
+    U.result = { type: 'win', winner: 0, h, src: 'discard', from: 3, xing: { card: 0, count: 2, fromDeck: true }, unit: qd.unit, pays: [3 * qd.unit, 0, 0, -3 * qd.unit], mingtang: null, qd }; render();
+  }).then(() => pg.evaluate(QD_READ));
+  const want = ['合计 9 胡息 = 2 囤　翻醒 一，中 2 张 +2 囤', '名堂 地胡 5 番 一点红 3 番 共 8 番', '(2 + 2) × 8 番 = 32　' + (v ? v.names[3] : '') + ' 付 96 分（32 × 3）'];
+  if (!v || JSON.stringify(v.lines) !== JSON.stringify(want)) fail(tag, '祁东 full page: the three lines read ' + JSON.stringify(v && v.lines) + ', want ' + JSON.stringify(want));
+  if (v && JSON.stringify(v.rows) !== '[96,0,0,-96]') fail(tag, '祁东 full page: the table shows ' + JSON.stringify(v.rows) + ', want [96,0,0,-96]');
+  await checkPanel(pg, tag, '祁东 full 囤 × 番 page'); pages++;
+  // opening 3 提, through the real question: the engine's check is given the player's seat a hand of 一一一一 三三三三 四四四四 二 七 (the cards on the table stay as dealt)
+  await pg.evaluate(() => {
+    setSeats(4); U.started = true; U.result = null; U.pending = null; U.match = null; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1;
+    const real = openingHu; window.__realOpeningHu = real;
+    openingHu = (pl) => (pl === G.players[0] ? real({ hand: [4, 1, 4, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }) : real(pl));
+    loop();
+  });
+  const asked = await pg.waitForFunction("U.pending && U.pending.type === 'hu' && U.pending.h.opening === '3ti'", null, { timeout: 15000 }).then(() => true, () => false);
+  if (!asked) fail(tag, '祁东 opening 3 提: the player was not asked whether to win (state: ' + await state(pg) + ')');
+  else {
+    const q = await pg.evaluate(() => ({ text: document.getElementById('stage').textContent, hu: !!document.querySelector('[data-act="hu"]:not([disabled])'), pass: !!document.querySelector('[data-act="pass"]:not([disabled])') }));
+    if (q.text.indexOf('起手 3 提，直接胡（天胡），27 胡息') < 0 || !q.hu || !q.pass) fail(tag, '祁东 opening 3 提: the question does not read 起手 3 提，直接胡（天胡），27 胡息 with 胡 and 过 to press: ' + JSON.stringify({ hu: q.hu, pass: q.pass }));
+    if (q.text.indexOf('undefined') >= 0) fail(tag, '祁东 opening 3 提: the table says "undefined" while the question is up');
+    await checkPanel0(pg, tag);
+    await pg.evaluate(() => document.querySelector('[data-act="hu"]').click());
+    await pg.waitForFunction('U.result', null, { timeout: 15000 }).catch(() => {});
+    const o = await pg.evaluate(QD_READ);
+    if (!o) fail(tag, '祁东 opening 3 提: no result page after pressing 胡');
+    else {
+      if (o.line !== '起手 3 提，直接胡 · 三家各付一份') fail(tag, '祁东 opening 3 提: the result line reads "' + o.line + '"');
+      if (o.chips.indexOf('天胡 5 番') !== 0 || o.chips.some((c) => c.indexOf('地胡') === 0 || c.indexOf('自摸') === 0)) fail(tag, '祁东 opening 3 提: the 名堂 are ' + JSON.stringify(o.chips) + ', want 天胡 5 番 first and neither 地胡 nor 自摸');
+      if (o.data[0] !== 27 || o.data[1] !== 8 || o.data[4] !== (8 + o.data[2]) * o.data[3] || JSON.stringify(o.rows) !== JSON.stringify([3 * o.data[4], -o.data[4], -o.data[4], -o.data[4]])) fail(tag, '祁东 opening 3 提: numbers ' + JSON.stringify(o.data) + ', table ' + JSON.stringify(o.rows));
+      if (o.all.indexOf('undefined') >= 0 || o.all.indexOf('NaN') >= 0) fail(tag, '祁东 opening 3 提: the result page says undefined or NaN');
+      await checkPanel(pg, tag, '祁东 opening 3 提 result page'); pages++;
+    }
+  }
+  await pg.evaluate(() => { openingHu = window.__realOpeningHu; });
+  return pages;
+}
+// while the question is up there is no panel: the box that asks it lies inside the stage and its text is not cut off
+async function checkPanel0(pg, tag) {
+  const m = await pg.evaluate(() => { const st = document.getElementById('stage').getBoundingClientRect(); let e = [...document.querySelectorAll('#stage div')].filter((d) => d.textContent.indexOf('起手 3 提') >= 0).pop(); if (!e) return null;
+    const r = e.getBoundingClientRect(); return { out: r.left < st.left - 1 || r.right > st.right + 1 || r.top < st.top - 1 || r.bottom > st.bottom + 1, cut: e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1 }; });
+  if (!m || m.out || m.cut) fail(tag, '祁东 opening 3 提: the box with the question is outside the stage or its text is cut off: ' + JSON.stringify(m));
+}
+
 // Every result page a rule set has: one of each kind of win (from COLLECT_WINS), the drawn hand (冷江 with and without a 扣 for the dealer) and, for 冷江, the match settlement page.
 // Each sits inside the stage with the margin checkPanel wants and has nothing wider than its panel. These are the pages with the most Chinese punctuation on them, so
 // test/ui-notrim.js runs this again with the squeeze of full-width punctuation off (WebKit does not squeeze).
@@ -497,6 +573,7 @@ async function resultPages(browser, name, w, h, isPhone) {
     const got = await pg.evaluate(COLLECT_WINS, mode);
     if (Object.keys(got).length !== 6) fail(tag, mode + ': only found ' + JSON.stringify(Object.keys(got)) + ' in 4000 all-computer rounds');
     for (const k of Object.keys(got)) { await pg.evaluate((r) => { U.result = r; U.match = null; U.chooser = false; render(); }, got[k]); await checkPanel(pg, tag, mode + ' ' + k); pages++; }
+    if (mode === 'qidong') pages += await qidongScorePages(pg, tag, got);
     for (const penalty of mode === 'lengjiang' ? [0, 10] : [0]) {
       await pg.evaluate(({ mode, penalty }) => { G = new Game(io, { mode, xingBonus: 1, huangPenalty: penalty }); G.dealer = 2; const pays = Array(G.n).fill(0); if (penalty) pays[G.dealer] = -penalty; U.pending = null; U.chooser = false; U.match = null; U.result = { type: 'huang', pays }; render(); }, { mode, penalty });
       await checkPanel(pg, tag, mode + ' drawn hand' + (penalty ? ' with a 扣' : '')); pages++;
@@ -576,7 +653,7 @@ async function melds(browser, w, h, isPhone) {
   const want = [['偎', 3, 2, '··六'], ['提', 4, 3, '···八'], ['跑', 4, 0, '九九九九'], ['碰', 3, 0, '四四四'], ['吃', 3, 0, '一二三']];
   if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
   if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.opp) + ', want the same three times');
-  await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 25, pays: [75, 0, 0, -75] }; render(); });
+  await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 7, pays: [21, 0, 0, -21], qd: { hu: 25, tun: 7, xingTun: 0, reds: 1, names: [], fan: 1, unit: 7 } }; render(); });
   const ov = await pg.evaluate(() => ({ covered: document.querySelectorAll('.ov .s.bk').length, groups: [...document.querySelectorAll('.ov .res .md')].map((m) => m.querySelectorAll('.s').length) }));
   if (ov.covered) fail(tag, 'result overlay hides ' + ov.covered + ' card(s)');
   if (JSON.stringify(ov.groups) !== '[3,4,3,2]') fail(tag, 'result overlay draws groups of ' + JSON.stringify(ov.groups) + ' cards, want [3,4,3,2] (偎, 提, 一句话, 将)');

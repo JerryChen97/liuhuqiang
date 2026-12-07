@@ -57,6 +57,20 @@ function specFangpao(r, x) {
   if (r.src === 'self' && !x.tian) x2('zimo');
   return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
 }
+// 祁东 囤 × 番 (RL-28), written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
+// di (the winner is not the dealer and has not discarded a card), xing (cards of the hand that match the 醒 card).
+function specQidong(r, x) {
+  const reds = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []).filter(isRed).length, ids = [];
+  let fan = 0;
+  if (x.tian) { fan += 5; ids.push('tian'); }
+  if (x.di && !x.tian) { fan += 5; ids.push('di'); }
+  if (reds === 0) { fan += 5; ids.push('hei'); }
+  if (reds >= 10) { fan += 5; ids.push('dahong'); }
+  if (reds === 1) { fan += 3; ids.push('yidianhong'); }
+  if (r.src === 'self' && !x.tian) { fan += 2; ids.push('zimo'); }
+  const tun = Math.floor((r.h.hu - 3) / 3);
+  return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
+}
 let V, stat, g, T; // V: violations, stat: counters, T: per-round trackers
 const viol = (k, d) => { V[k] = (V[k] || 0) + 1; if (V[k] <= 2) console.log('VIOL', k, JSON.stringify(d)); };
 const inc = k => stat[k] = (stat[k] || 0) + 1;
@@ -85,6 +99,8 @@ const io = {
     if (h.hu <= T.passedHu[p]) viol('guohu', { p, hu: h.hu, passed: T.passedHu[p] });
     if (T.expectHu) { const e = T.expectHu.shift(); if (e !== p) viol('huOrder', { got: p, exp: e }); }
     else if (g.cur) viol('unexpectedHuAsk', { p });
+    // 祁东 起手 3 提 / 5 坎: asked before anything is flipped or discarded, and a no leaves no 过胡 value behind
+    if (h.opening) { inc('askOpeningHu'); if (T.dealDone || g.scoring !== 'share') viol('openingHuAsk', { p, dealDone: T.dealDone, scoring: g.scoring }); return Math.random() > PASS; }
     const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; else T.huTaken = true; return yes;
   },
   // 跑牌自己决定: who may be asked, about what, and when. The answer is remembered with a copy of the whole table so that the next thing that
@@ -155,14 +171,14 @@ const io = {
     if (type !== 'win' && type !== 'huang' && type !== 'deal' && n !== 80) viol('conservation', { type, n });
     if (type === 'deal') {
       const seats = () => Array.from({ length: N }, (_, i) => i);
-      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nDisc: 0 };
+      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nDisc: 0, discBy: Array(N).fill(0) };
       const size = (i) => g.players[i].hand.reduce((a, b) => a + b, 0);
       if (size(d.dealer) !== g.deal + 1) viol('dealerSize', { got: size(d.dealer), want: g.deal + 1 });
       for (let i = 0; i < N; i++) if (i !== d.dealer && size(i) !== g.deal) viol('otherSize', { i, got: size(i), want: g.deal });
       if (g.deck.length !== 80 - N * g.deal - 1) viol('deckAfterDeal', { got: g.deck.length });
     }
     if (type === 'flip' || type === 'discard') {
-      if (type === 'discard') T.nDisc++;
+      if (type === 'discard') { T.nDisc++; T.discBy[d.p]++; }
       if (type === 'flip') { if (T.next != null && T.next !== d.p) viol('turnOrder', { exp: T.next, got: d.p }); for (let i = 0; i < N; i++) { const pl = g.players[i]; if (E.total(pl) !== E.target(pl, g.deal)) { if (E.discardable(pl).length) viol('sizeAtFlip', { i, tot: E.total(pl), tg: E.target(pl, g.deal) }); else inc('stuckOverfullNoDiscard'); } } }
       if (type === 'discard' && !T.firstDiscard) { T.firstDiscard = true; if (d.p !== T.dealer) inc('firstDiscardNotDealer'); }
       // expected hu askers
@@ -241,13 +257,29 @@ async function run(variant, R) {
     else {
       if (g.dealer !== r.winner) viol('winnerDealer', {});
       const n = r.h.groups.reduce((a, x) => a + x.cards.length, 0), q = r.h.groups.filter(x => x.kind === 'ti' || x.kind === 'pao').length;
+      if (r.h.opening) {
+        // 祁东 起手 3 提 / 5 坎: the hand as dealt (the dealer's has one card more), not a formed hand; counted again here from the cards
+        inc('opening:' + r.h.opening);
+        const cc = Array(20).fill(0); for (const x of r.h.groups) for (const t of x.cards) cc[t]++;
+        const ti = cc.filter((v) => v === 4).length, kan = cc.filter((v) => v === 3).length;
+        if (g.scoring !== 'share' || T.dealDone || r.src !== 'self' || (ti < 3 && kan < 5) || n !== g.deal + (r.winner === prevDealer ? 1 : 0)) viol('openingWin', { ti, kan, n, dealDone: T.dealDone, src: r.src });
+        let hs = 0; for (let t = 0; t < 20; t++) { if (cc[t] === 4) hs += t >= 10 ? 12 : 9; if (cc[t] === 3) hs += t >= 10 ? 6 : 3; }
+        if (r.h.hu < hs || r.h.hu !== r.h.groups.reduce((a, x) => a + x.hu, 0)) viol('openingHu', { hu: r.h.hu, hs });
+      } else {
       if (n !== g.deal + 1 + Math.max(0, q - 1)) viol('winSize', { n, q });
       const pairs = r.h.groups.filter(x => x.kind === 'pair').length; if (pairs !== (q >= 1 ? 1 : 0)) viol('pairRule', { pairs, q });
+      }
       const delta = g.players.map((p, k) => p.score - before[k]);
       let cnt = 0;
       if (!!r.xing !== g.xing) viol('xingPresence', { has: !!r.xing, want: g.xing });
       if (r.xing) { for (const x of r.h.groups) for (const t of x.cards) if (t === r.xing.card) cnt++; if (cnt !== r.xing.count) viol('xingCount', { cnt, got: r.xing.count }); }
-      const unit = r.h.hu + cnt;
+      // 囤 × 番: 天胡 = the win came before anything was flipped or discarded; 地胡 = the winner is not the dealer and has not discarded yet
+      const sq = g.scoring === 'fangpao' ? null : specQidong(r, { tian: !T.dealDone, di: r.winner !== prevDealer && T.discBy[r.winner] === 0, xing: cnt });
+      const unit = sq ? sq.units : 0;
+      if (sq) {
+        if (r.unit !== sq.units || !r.qd || r.qd.unit !== sq.units || r.qd.tun !== sq.tun || r.qd.fan !== sq.fan || r.qd.xingTun !== cnt || r.qd.names.map((n) => n.id).join() !== sq.ids.join()) viol('qidongUnit', { got: r.unit, qd: r.qd, want: sq });
+        for (const id of sq.ids) inc('qd:' + id);
+      } else if (r.qd) viol('qidongScoreUnderFangpao', {});
       const exp = Array(N).fill(0);
       if (g.scoring === 'fangpao') {
         const sp = specFangpao(r, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length });
