@@ -926,11 +926,11 @@ Object.assign(CHECKS, {
     ];
     for (const [what, got, ids, shown, x] of cases) eq('ljmt100 ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
   },
-  async ljmtnet() {          // 朋友没说到、网上规则页写的四个：天胡、地胡、三十胡（算 100）、卡胡（×2）
+  async ljmtnet() {          // 网上规则页写的四个：天胡、地胡、大卡胡（30 胡算 100，规则页叫三十胡）、卡胡（×2）；后两个朋友 2026-12-07 也说到了
     const cases = [
       ['天胡 = 100', mtOf('天胡', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6), ['tian'], ['天胡'], 100],
       ['地胡 = 100', mtOf('地胡', PLAIN6, 17, { src: 'discard', di: true }, 6), ['di'], ['地胡'], 100],
-      ['三十胡: exactly 30 胡 counts 100', mtOf('三十胡', PLAIN6, 30, null, 6), ['sanshihu'], ['三十胡'], 100],
+      ['大卡胡: exactly 30 胡 counts 100', mtOf('大卡胡', PLAIN6, 30, null, 6), ['sanshihu'], ['大卡胡'], 100],
       ['卡胡: exactly 20 胡 counts double', mtOf('卡胡', PLAIN6, 20, null, 6), ['kahu'], ['卡胡'], 40]
     ];
     for (const [what, got, ids, shown, x] of cases) eq('ljmtnet ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
@@ -1612,7 +1612,8 @@ function checkFactText() {
     eq('MODES: how each rule set is scored', Object.keys(MODES_WANT).map((k) => E.MODES[k].scoring), Object.keys(MODES_WANT).map((k) => MODES_WANT[k].scoring));
     // 冷江课说的放炮罚：每个名堂的叫法和引擎里显示的一样；用的是“放炮罚”“剥皮”；不再写几胡几分；不写“冷江就是这样打”；每条规则话的出处是朋友（RL-24）或网页（RL-23）
     { const t3 = lesson('lengjiang').steps.map((st) => st.text.map((p) => TU.fmt(p)).join('')), all = t3.join('\n');
-      for (const name of ['一点珠', '一块匾', '红胡', '十三红', '乌胡', '自摸', '海底胡', '天胡', '地胡', '三十胡', '卡胡']) if (t3[2].indexOf(name) < 0) fail('lesson lengjiang', 'the 名堂 page does not name ' + name);
+      for (const name of ['一点珠', '一块匾', '红胡', '十三红', '乌胡', '自摸', '海底胡', '天胡', '地胡', '大卡胡', '卡胡']) if (t3[2].indexOf(name) < 0) fail('lesson lengjiang', 'the 名堂 page does not name ' + name);
+      if (all.indexOf('三十胡') >= 0) fail('lesson lengjiang', 'the lesson says 三十胡: the game shows the 冷江 friend\'s word 大卡胡 (the id stays sanshihu)');
       for (const w of ['放炮罚', '剥皮', '累计', '满 100']) if (all.indexOf(w) < 0) fail('lesson lengjiang', 'the lesson never says ' + w);
       if (t3[2].indexOf('不是将') < 0 || TU.FACTS.lj_mt2.text.indexOf('不是将') < 0) fail('lesson lengjiang', 'the 一块匾 sentence and its fact must say that the all-red 门子 is not the 将 (a red pair does not make 一块匾; ljmt2 checks it)');
       for (const re of [/一点红/, /几胡几分/, /按网上公布/, /(冷江|当地)[^。；，]{0,4}(就是|都是|都)这(样|么)(打|算)/, /就是这样打|都是这样打|就是这么打|都这么打|都这样打/]) if (re.test(all)) fail('lesson lengjiang', 'the text says something it must not (' + re + ')');
