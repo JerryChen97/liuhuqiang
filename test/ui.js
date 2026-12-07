@@ -5,6 +5,8 @@
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 //        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao)
+//        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -25,15 +27,18 @@ const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  
 //    players, 20/21 冷江. The area is counted with elementFromPoint on a grid that starts at whole pixels (so it does not depend on where the engine puts a
 //    card's box to a fraction of a pixel): 4 px apart, and for the cards that come out under DEEP_REFINE the smaller of two 2 px grids, started one pixel apart
 //    (one grid alone moves by up to 50 px² with where it starts).
-//  - the cards of a stack stay at least DEEP_STEP apart along the stack, so no card's head character (it reaches 40.5 px down) is covered by the next one;
-//    a card that is lifted by being selected is left out. The desktop keeps 42 and stackGeo answers [42, 0] there.
-//  - on the full table (20 discards and 5 melds a seat), on a phone, the head character of every card of a 4-card stack, taken as the box 7..41 x 13..40.5 stage px
-//    of the card, is hit-tested on a grid: at most DEEP_COVER percent of it may lie under the bottom bar (or off the screen), under a tile or label of the table,
-//    or under the next card of its own stack. Cards of the neighbouring columns are not counted: the fan overlaps them everywhere, as it always did.
+//  - the cards of a stack are drawn exactly DEEP_STEP = 42 stage px apart along the stack, on the phone as on the desktop (a card's head character reaches 40.5 px down, so
+//    less would let the next card cover it; more is a different layout than the README and the review gates know); a card that is lifted by being selected is left out.
+//    stackGeo answers step 42 for every stack, and a lift of 0 for the stacks of 1 to 3 cards everywhere and for every stack on the desktop; only a 4-card stack on the phone is lifted.
+//  - on the full table (20 discards and 5 melds a seat), on the phone sizes and on the desktop, the head character of every card of a 4-card stack, taken as the box 7..41 x 13..40.5
+//    stage px of the card, is hit-tested on a grid: at most DEEP_COVER percent of it may lie under the bottom bar (or off the screen), under a tile or label of the table,
+//    or under the next card of its own stack. The cards of the neighbouring columns are the cover the fan has always had (it overlaps its columns everywhere): they are not held
+//    to DEEP_COVER, only to the ceiling DEEP_SIDE, set above what the fan does on these hands today (53% of the box; the PR #9 review counted ink and found 28% in the middle, 40% at the most).
+//    This is still a box and not the ink of the character: how much of a glyph is hidden depends on the font of the machine, and the box does not.
 //  - the STRESS table with a 4-card stack in the middle (a 4-card stack beside it), at the far left and at the far right of the fan: nothing of the table may
 //    overlap it or reach below the top of the fan, and no card of it is painted over a discard or meld tile. Three players have 7 more cards.
 const ENGINE_MODES = require('../engine.js').MODES, { stacksOf } = require('../stacks.js'), CARD_NAMES = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
-const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_MIN = 600, DEEP_REFINE = 760, DEEP_STEP = 40, DEEP_COVER = 12;   // 60 random hands (about 4 in 10 have a 4-card stack)
+const DEEP_HANDS = +process.env.DEEP_HANDS || 60, DEEP_MIN = 600, DEEP_REFINE = 760, DEEP_STEP = 42, DEEP_COVER = 12, DEEP_SIDE = 60;   // 60 random hands (about 4 in 10 have a 4-card stack)
 function dealHands(seed, sizes, count) {
   const rnd = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const hands = [];
@@ -62,15 +67,15 @@ out.push({min,hidden,smin,smax,maxg,stacks:stacksOf(me.hand).map((g)=>g.length).
 // browser puts that card's top edge (a hit test cannot tell a pixel: the next card answers about a pixel above its edge). The worst card of all the hands. A
 // card's local points are placed on the page by zero-size probes inside it, so the browser does the rotation.
 const GLYPH = (hands) => `(()=>{const st=document.getElementById('stage'),barsNow=()=>[...st.children].filter((e)=>/z-index:[56](;|$)/.test((e.getAttribute('style')||'').replace(/\\s/g,'')));
-const worst={bar:0,table:0,next:0,cards:0,maxg:0};
+const worst={bar:0,table:0,next:0,side:0,cards:0,maxg:0};
 const at=(e)=>{const mk=(u,v)=>{const p=document.createElement('i');p.style.cssText='position:absolute;display:block;width:0;height:0;left:'+u+'px;top:'+v+'px';e.appendChild(p);const r=p.getBoundingClientRect();p.remove();return [r.left,r.top]};const o=mk(0,0),a=mk(48,0),b=mk(0,200);return (u,v)=>[o[0]+(a[0]-o[0])*u/48+(b[0]-o[0])*v/200,o[1]+(a[1]-o[1])*u/48+(b[1]-o[1])*v/200]};
 for(const hand of ${JSON.stringify(hands)}){const me=G.players[0];me.hand=hand.slice();U.sel=null;U.pending={type:'discard',opts:[0],resolve(){}};render();const bars=barsNow();
 const by={};for(const e of document.querySelectorAll('.fan button'))(by[e.dataset.g]=by[e.dataset.g]||[]).push(e);
-for(const g of Object.values(by)){worst.maxg=Math.max(worst.maxg,g.length);if(g.length!==4)continue;for(const e of g){const P=at(e),k=+e.dataset.k;let n=0,cb=0,ct=0,cn=0;
+for(const g of Object.values(by)){worst.maxg=Math.max(worst.maxg,g.length);if(g.length!==4)continue;for(const e of g){const P=at(e),k=+e.dataset.k;let n=0,cb=0,ct=0,cn=0,cs=0;
 if(k<3){const nx=g.find((x)=>+x.dataset.k===k+1),o=P(0,0),d=P(0,200),m=at(nx)(0,0),bx=(d[0]-o[0])/200,by2=(d[1]-o[1])/200,vN=((m[0]-o[0])*bx+(m[1]-o[1])*by2)/(bx*bx+by2*by2);cn=100*Math.max(0,40.5-vN)/27.7}
 for(let u=7;u<=41;u+=4)for(const v of [13,16.5,20,23.5,27,30.5,34,37.5,40]){n++;const [x,y]=P(u,v);if(y>innerHeight-1||x<0||x>innerWidth-1||y<0){cb++;continue}const h=document.elementFromPoint(x,y);if(!h||h===e||e.contains(h))continue;
-if(bars.some((b)=>b.contains(h)))cb++;else if(!h.closest('.fan button')&&st.contains(h)&&h!==st)ct++}
-worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n);worst.next=Math.max(worst.next,cn);worst.cards++}}}
+if(bars.some((b)=>b.contains(h)))cb++;else if(!h.closest('.fan button')&&st.contains(h)&&h!==st)ct++;else{const o=h.closest('.fan button');if(o&&o.dataset.g!==e.dataset.g)cs++}}
+worst.bar=Math.max(worst.bar,100*cb/n);worst.table=Math.max(worst.table,100*ct/n);worst.next=Math.max(worst.next,cn);worst.side=Math.max(worst.side,100*cs/n);worst.cards++}}}
 return worst})()`;
 // area (px²) of the table's small tiles and meld labels that a hand card is painted over, on a 3 px grid
 const TOUCH = `(()=>{let n=0;for(const e of document.querySelectorAll('#stage .t, #stage .lab2')){const r=e.getBoundingClientRect();for(let x=r.left+1.5;x<r.right;x+=3)for(let y=r.top+1.5;y<r.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))n++}return n*9})()`;
@@ -99,11 +104,20 @@ async function deepGate(browser, name, w, h, mode) {
   if (hid.length) fail(tag, hid.length + ' hand(s) have a card nothing of which can be hit, e.g. ' + names(hid[0]));
   if (tall.length) fail(tag, tall.length + ' hand(s) have a stack of more than 4 cards on the page, e.g. ' + names(tall[0]) + ': ' + tall[0].maxg + ' cards in one stack');
   if (!with4) fail(tag, 'the ' + res.length + ' hands have no 4-card stack: the gate would not test deep stacks');
-  // the head character of a card reaches 40.5 px down: the next card of the stack must start at least DEEP_STEP below. The desktop keeps 42, with no lift.
-  const smin = Math.min(...res.map((r) => r.smin)), smax = Math.max(...res.map((r) => r.smax));
-  if (desk ? Math.abs(smin - 42) > 0.05 || Math.abs(smax - 42) > 0.05 : smin < DEEP_STEP - 0.05) fail(tag, 'cards of a stack are ' + smin.toFixed(2) + ' to ' + smax.toFixed(2) + ' stage px apart, ' + (desk ? 'the desktop table draws them 42 apart' : 'less than ' + DEEP_STEP + ' hides the foot of a head character'));
-  const geo = await pg.evaluate('[1,2,3,4].map((n)=>[0,9.5,19,28.5].map((a)=>JSON.stringify(stackGeo(n,a))).join(""))');
-  if (desk && geo.some((x) => x !== '[42,0]'.repeat(4))) fail(tag, 'on the desktop stackGeo must answer [42,0] for every stack, it answers ' + geo.join(' / '));
+  // the head character of a card reaches 40.5 px down: the next card of the stack starts exactly DEEP_STEP below (the phone as well as the desktop; 40 would put the next card
+  // over the foot of the character, 44 would move the stacks apart from what the gates below were measured on). Tolerance 0.05 stage px on the desktop, 0.1 on the scaled phone stage.
+  const smin = Math.min(...res.map((r) => r.smin)), smax = Math.max(...res.map((r) => r.smax)), tol = desk ? 0.05 : 0.1;
+  if (Math.abs(smin - DEEP_STEP) > tol || Math.abs(smax - DEEP_STEP) > tol) fail(tag, 'cards of a stack are ' + smin.toFixed(2) + ' to ' + smax.toFixed(2) + ' stage px apart, want exactly ' + DEEP_STEP + (smin < DEEP_STEP ? ' (less hides the foot of a head character)' : ''));
+  // stackGeo, asked directly: [step, lift] of a stack of n cards standing a degrees off the middle of the fan. The step is 42 for every stack. The lift is 0 for 1, 2 and 3 cards,
+  // everywhere, and for every stack on the desktop; a 4-card stack on the phone is lifted (written as "more than 5 and less than 60 stage px": the numbers themselves are set by the
+  // gates below)
+  const geo = await pg.evaluate('[1,2,3,4].map((n)=>[0,9.5,19,28.5].map((a)=>stackGeo(n,a)))');
+  geo.forEach((row, i) => row.forEach(([step, lift], j) => {
+    const what = 'stackGeo(' + (i + 1) + ', ' + [0, 9.5, 19, 28.5][j] + ') answers [' + step + ', ' + lift + ']';
+    if (step !== DEEP_STEP) fail(tag, what + ': the step must be ' + DEEP_STEP);
+    if (desk || i < 3) { if (lift !== 0) fail(tag, what + ': a stack of ' + (i + 1) + ' card(s) ' + (desk ? 'on the desktop' : 'on the phone') + ' is not lifted'); }
+    else if (!(lift > 5 && lift < 60)) fail(tag, what + ': a 4-card stack on the phone is lifted by more than 5 and less than 60 stage px');
+  }));
   // the table around the stacks: the stress table, with the hands of DEEP_EDGES in turn
   await pg.evaluate(STRESS);
   const edges = DEEP_EDGES.map(([where, hs, shape]) => [where, toHand(hs[mode.n]), shape]);
@@ -111,10 +125,14 @@ async function deepGate(browser, name, w, h, mode) {
     const l = stacksOf(hand).map((g) => g.length);
     if (!shape(l)) fail(tag, 'the STRESS hand ' + where + ' should have its 4-card stack there; its stacks are ' + l.join(' '));
   }
-  const glyph = desk ? null : await pg.evaluate(GLYPH(hands.concat(edges.map((e) => e[1]))));
+  const glyph = await pg.evaluate(GLYPH(hands.concat(edges.map((e) => e[1]))));
   if (glyph) {
     for (const [what, label] of [['bar', 'the bottom bar'], ['table', 'a discard, meld or label above it'], ['next', 'the next card of its stack']])
       if (glyph[what] > DEEP_COVER) fail(tag, 'the head character of a card in a 4-card stack is ' + glyph[what].toFixed(0) + '% under ' + label + ' (more than ' + DEEP_COVER + '%)');
+    // the neighbouring column is the one cover this file lets happen (the fan overlaps its columns everywhere, as it always did), so it only has a ceiling: the most the fan does on these
+    // hands today is 53% of the head box (the box is the glyph's whole box, so that is far more than the ink: the PR #9 review counted ink and found 28% in the middle, 40% at the most),
+    // and the ceiling leaves a few points to spare. A fan that stands its columns closer together goes through it.
+    if (glyph.side > DEEP_SIDE) fail(tag, 'the head character of a card in a 4-card stack is ' + glyph.side.toFixed(0) + '% under a card of the neighbouring column (more than ' + DEEP_SIDE + '%)');
     if (glyph.maxg > 4) fail(tag, 'a stack of ' + glyph.maxg + ' cards on the full table');
     if (!glyph.cards) fail(tag, 'no card of a 4-card stack was tested for its head character');
   }
@@ -136,7 +154,7 @@ async function deepGate(browser, name, w, h, mode) {
   }
   if (!desk) touch.filter(([, a]) => a).forEach(([where, a]) => fail(tag, 'a 4-card stack ' + where + ' of the fan is painted over ' + a + ' px² of the discards or melds above it'));
   const pct = (x) => Math.round(x);
-  console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: glyph ? 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% (' + glyph.cards + ' cards)' : '-' }));
+  console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% side ' + glyph.side.toFixed(1) + '% (' + glyph.cards + ' cards)' }));
   await ctx.close();
 }
 async function deepGates(browser, name) {
@@ -219,8 +237,11 @@ async function dealer(browser, mode, w, h, isPhone) {
     const sc = fp ? '本盘 ' + score + ' / 100 胡' : (score > 0 ? '+' : '') + score + ' 分', old = isPhone ? sc + ' · 庄' + (dead ? ' · 死手' : '') + (ming ? ' · 明跑' : '') : '起胡 ' + G.minHu + ' · ' + sc + ' · 庄';
     const v = (x) => Math.round(x / U.k * 10) / 10; // virtual px (the stage is scaled to the screen)
     out.width = v(probe().width); out.oldWidth = v(probe(old).width); out.room = v(block.getBoundingClientRect().width);
-    // one line: the text needs no more room than the row has (the row's height depends on the fonts, so it is not used)
-    out.rowWidth = v(row.getBoundingClientRect().width); out.fits = probe().width <= row.getBoundingClientRect().width + 1;
+    // one line: the text needs no more room than the row has, give or take half a screen pixel (the desktop row is exactly as wide as its text, the phone rows have 10 px and more to spare,
+    // so anything the half pixel lets through is under half a pixel too wide, and with a whole pixel of give a row that wraps by 0.9 px passed). The row's height depends on the fonts, so it
+    // is not used for this; it only tells how many lines a row that does wrap takes (the row's height over the height of the one-line copy)
+    out.rowWidth = v(row.getBoundingClientRect().width); out.fits = probe().width <= row.getBoundingClientRect().width + 0.5;
+    out.lines = Math.round(row.getBoundingClientRect().height / probe().height);
     return out;
   }, { mode, isPhone, d, score, dead, ming, fp });
   const opp = await look(1, 12, false, false);
@@ -237,8 +258,12 @@ async function dealer(browser, mode, w, h, isPhone) {
     if (x.hidden) fail(tag, name + ': the chip is covered by another element (' + x.hidden + ' of 5 points)');
     if (x.overlap > 1) fail(tag, name + ': the chip overlaps a neighbouring text by ' + x.overlap + ' px²');
     if (x.width > x.oldWidth + 6) fail(tag, name + ': the score row is ' + x.width + ' px wide, more than 6 px wider than the old grey text needed (' + x.oldWidth + ' px)');
-    if (name.indexOf('+12') > 0 && !x.fits) fail(tag, name + ': the score row wraps (its text needs ' + x.width + ' px, the row is ' + x.rowWidth + ' px wide)');
-    if (name.indexOf('+12') < 0) console.log(tag, name, 'row text ' + x.width + ' px in a ' + x.rowWidth + ' px row' + (x.fits ? '' : ', WRAPS'));
+    // Both rows stay on one line, the worst one too (a column that is 20 px too narrow wraps it). Except 冷江 on the phone: its worst row (-999, 死手, 明跑: a state the test builds
+    // by hand) is 209 px of text in the 160 px column and goes on to a second line today; that is taken as it is, with a ceiling of two lines.
+    const maxLines = name.indexOf('+12') < 0 && fp && isPhone ? 2 : 1;
+    if (maxLines === 1 && !x.fits) fail(tag, name + ': the score row wraps (its text needs ' + x.width + ' px, the row is ' + x.rowWidth + ' px wide)');
+    if (x.lines > maxLines) fail(tag, name + ': the score row takes ' + x.lines + ' lines, at most ' + maxLines + ' (its text needs ' + x.width + ' px, the row is ' + x.rowWidth + ' px wide)');
+    console.log(tag, name, 'row text ' + x.width + ' px in a ' + x.rowWidth + ' px row, ' + x.lines + ' line' + (x.lines > 1 ? 's' : ''));
   }
   await ctx.close();
 }
@@ -377,6 +402,19 @@ const RESULT_ENDINGS = {
   qidong: (from) => ({ discard: from + ' 放炮，一人付三份', own: '自摸，三家各付一份', other: from + ' 翻出，三家各付一份' }),
   lengjiang: (from) => ({ discard: from + ' 放炮', own: '自摸', other: from + ' 翻出（堂出）' })
 };
+// One result of each kind of win a rule set has (own flip / another's flip / a discard, won by the player / by a computer), taken from all-computer rounds of the page's own engine;
+// run in the page. Leaves a game of that rule set as G.
+const COLLECT_WINS = async (mode) => {
+  const m = MODES[mode]; setSeats(m.n); U.started = true; U.result = null; U.pending = null;
+  G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
+  const found = {}, KINDS = 6;
+  for (let i = 0; i < 4000 && Object.keys(found).length < KINDS; i++) {
+    const r = await G.playRound(); if (r.type !== 'win') continue;
+    const k = (r.src === 'discard' ? 'discard' : r.from === r.winner ? 'own flip' : 'other flip') + (r.winner === 0 ? ' won by you' : ' won by a computer');
+    if (!found[k]) found[k] = JSON.parse(JSON.stringify(r));
+  }
+  return found;
+};
 async function zimo(browser, w, h, isPhone) {
   const tag = browser.browserType().name() + ' zimo ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
@@ -384,17 +422,7 @@ async function zimo(browser, w, h, isPhone) {
   await pg.goto(URL); await pg.waitForTimeout(300);
   const seen = [];
   for (const mode of ['qidong', 'lengjiang']) {
-    const got = await pg.evaluate(async (mode) => {
-      const m = MODES[mode]; setSeats(m.n); U.started = true; U.result = null; U.pending = null;
-      G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
-      const found = {}, KINDS = 6;
-      for (let i = 0; i < 4000 && Object.keys(found).length < KINDS; i++) {
-        const r = await G.playRound(); if (r.type !== 'win') continue;
-        const k = (r.src === 'discard' ? 'discard' : r.from === r.winner ? 'own flip' : 'other flip') + (r.winner === 0 ? ' won by you' : ' won by a computer');
-        if (!found[k]) found[k] = JSON.parse(JSON.stringify(r));
-      }
-      return found;
-    }, mode);
+    const got = await pg.evaluate(COLLECT_WINS, mode);
     if (Object.keys(got).length !== 6) fail(tag, mode + ': only found ' + JSON.stringify(Object.keys(got)) + ' in 4000 all-computer rounds');
     for (const k of Object.keys(got)) {
       const r = got[k];
@@ -406,6 +434,29 @@ async function zimo(browser, w, h, isPhone) {
     }
   }
   console.log(tag, 'result lines checked: ' + seen.length + ' (' + seen.filter((x) => x === '自摸').length + ' 自摸, ' + seen.filter((x) => x === '翻出').length + ' 翻出, ' + seen.filter((x) => x === '放炮').length + ' 放炮)');
+  await ctx.close();
+}
+
+// Every result page a rule set has: one of each kind of win (from COLLECT_WINS), the drawn hand (冷江 with and without a 扣 for the dealer) and, for 冷江, the match settlement page.
+// Each sits inside the stage with the margin checkPanel wants and has nothing wider than its panel. These are the pages with the most Chinese punctuation on them, so
+// test/ui-notrim.js runs this again with the squeeze of full-width punctuation off (WebKit does not squeeze).
+async function resultPages(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' result pages';
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  let pages = 0;
+  for (const mode of ['qidong', 'lengjiang']) {
+    const got = await pg.evaluate(COLLECT_WINS, mode);
+    if (Object.keys(got).length !== 6) fail(tag, mode + ': only found ' + JSON.stringify(Object.keys(got)) + ' in 4000 all-computer rounds');
+    for (const k of Object.keys(got)) { await pg.evaluate((r) => { U.result = r; U.match = null; U.chooser = false; render(); }, got[k]); await checkPanel(pg, tag, mode + ' ' + k); pages++; }
+    for (const penalty of mode === 'lengjiang' ? [0, 10] : [0]) {
+      await pg.evaluate(({ mode, penalty }) => { G = new Game(io, { mode, xingBonus: 1, huangPenalty: penalty }); G.dealer = 2; const pays = Array(G.n).fill(0); if (penalty) pays[G.dealer] = -penalty; U.pending = null; U.chooser = false; U.match = null; U.result = { type: 'huang', pays }; render(); }, { mode, penalty });
+      await checkPanel(pg, tag, mode + ' drawn hand' + (penalty ? ' with a 扣' : '')); pages++;
+    }
+    if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); pages++; }
+  }
+  console.log(tag, JSON.stringify({ pages }));
   await ctx.close();
 }
 
@@ -458,7 +509,8 @@ async function desktop(browser, name, mode, pao) {          // pao === false: �
 }
 
 // Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up.
-// The result overlay shows every card face up.
+// Which card shows, and where it sits, is checked too, tile by tile (· is a back): the one face-up tile of a 偎 or 提 is that meld's own card and comes last. The result
+// overlay shows every card face up.
 async function melds(browser, w, h, isPhone) {
   const tag = browser.browserType().name() + ' melds ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
@@ -466,16 +518,17 @@ async function melds(browser, w, h, isPhone) {
   await pg.goto(URL); await pg.waitForTimeout(300);
   const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }];
   await pg.evaluate((M) => { setSeats(4); U.started = true; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1; U.pending = null; U.result = null; for (const p of G.players) p.melds = JSON.parse(JSON.stringify(M)); render(); }, M);
-  // [kind, tiles drawn, tiles face down] for every meld, the player's own and the three computers'
+  // [kind, tiles drawn, tiles face down, the tiles from first to last] for every meld, the player's own and the three computers'
   const seen = await pg.evaluate((isPhone) => {
-    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length];
+    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length, [...m.querySelectorAll('.s, .t')].map((e) => (e.classList.contains('bk') ? '·' : e.textContent)).join('')];
     if (isPhone) return { own: [...document.querySelectorAll('#stage .mt.col')].map(info), opp: [...document.querySelectorAll('#stage .mt.hz')].map(info) };
     const mine = [...document.querySelectorAll('#stage .mut')].find((e) => e.textContent === '我的亮牌').nextElementSibling, all = [...document.querySelectorAll('#stage .md')];
     return { own: all.filter((m) => mine.contains(m)).map(info), opp: all.filter((m) => !mine.contains(m)).map(info) };
   }, isPhone);
-  const want = [['偎', 3, 2], ['提', 4, 3], ['跑', 4, 0], ['碰', 3, 0], ['吃', 3, 0]];
-  if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
-  if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered) ' + JSON.stringify(seen.opp) + ', want the same three times');
+  // M above: 偎 of 六 (card 5), 提 of 八 (7), 跑 of 九 (8), 碰 of 四 (3), 吃 一二三
+  const want = [['偎', 3, 2, '··六'], ['提', 4, 3, '···八'], ['跑', 4, 0, '九九九九'], ['碰', 3, 0, '四四四'], ['吃', 3, 0, '一二三']];
+  if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
+  if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.opp) + ', want the same three times');
   await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 25, pays: [75, 0, 0, -75] }; render(); });
   const ov = await pg.evaluate(() => ({ covered: document.querySelectorAll('.ov .s.bk').length, groups: [...document.querySelectorAll('.ov .res .md')].map((m) => m.querySelectorAll('.s').length) }));
   if (ov.covered) fail(tag, 'result overlay hides ' + ov.covered + ' card(s)');
@@ -619,7 +672,7 @@ async function swPress(pg, isPhone, tag, where, sel) {
   await pg.waitForTimeout(40);
   return r;
 }
-async function startSwitches(browser, name, w, h, isPhone) {
+async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          // geomOnly: the geometry of the page in every state, without starting the games
   const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' start switches';
   const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
@@ -627,6 +680,11 @@ async function startSwitches(browser, name, w, h, isPhone) {
   if ((await pg.evaluate('U.phone')) !== isPhone) fail(tag, 'wrong layout for this window');
   const read = () => pg.evaluate(SW_READ);
   const info = { scrolls: {}, areas: [] }; swMinGap = Infinity;
+  // the first look, before anything is tapped (B-18): the page opens on 祁东 with that rule set's own four switches, as SW_MODES writes them out. (Tapping a rule set puts
+  // the four back to the rule set's values, so everything below would hide a wrong initial U.) swOf is what a tap on a rule set copies into U: it must say the same for both.
+  swCheck(tag, 'first look, nothing tapped', 'qidong', Object.assign({}, SW_MODES.qidong.start), await read());
+  const own = await pg.evaluate("({qidong:swOf('qidong'),lengjiang:swOf('lengjiang')})");
+  for (const mode of ['qidong', 'lengjiang']) if (JSON.stringify(own[mode]) !== JSON.stringify(SW_MODES[mode].start)) fail(tag, 'swOf(' + mode + ') is ' + JSON.stringify(own[mode]) + ', want ' + JSON.stringify(SW_MODES[mode].start));
   // first look, on both rule sets: the start values, the geometry, then each switch flipped once and back
   for (const mode of ['qidong', 'lengjiang']) {
     const M = SW_MODES[mode]; let st = Object.assign({}, M.start);
@@ -700,6 +758,7 @@ async function startSwitches(browser, name, w, h, isPhone) {
     }
   } else info.scrolls.noScroll = true;
   await ctx.close();
+  if (geomOnly) { console.log(tag, JSON.stringify({ geometry: true, scrollsBy: info.scrolls, smallestGap: +swMinGap.toFixed(2) })); return; }
   // starting: the game gets what the switches said. A flip of each switch on both rule sets, and two together. (The value of 放炮必胡 with 放炮 off is not pinned: the engine does not look at it then.)
   const combos = [[], ['fang'], ['must'], ['ming'], ['pao'], ['must', 'ming'], ['fang', 'ming'], ['must', 'fang'], ['pao', 'must'], ['pao', 'fang'], ['must', 'ming', 'pao']];
   const ctx2 = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
@@ -929,25 +988,32 @@ async function paoChecks(browser, name) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await paoChecks(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\n跑牌自己决定 checks passed'); process.exit(fails.length ? 1 : 0);
   }
+  if (process.env.GEOM_ONLY) {            // GEOM_ONLY=1 node test/ui.js: only the geometry of the pages with the most Chinese on them (the start page in every state, the result pages); test/ui-notrim.js runs it with the squeeze of punctuation off
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
+  }
+  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), part = (k) => !ONLY.length || ONLY.indexOf(k) >= 0;      // ONLY=dealer,melds: just those parts
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
-    for (const [w, h] of PHONES) await startSwitches(browser, name, w, h, true);
-    await startSwitches(browser, name, 1280, 800, false);
-    for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
-    await dealer(browser, 'qidong', 1280, 800, false);
-    for (const [w, h] of PHONES_3P) await dealer(browser, 'lengjiang', w, h, true);
-    await dealer(browser, 'lengjiang', 1280, 800, false);
-    for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
-    await deepGates(browser, name);
-    await desktop(browser, name, 'qidong');
-    await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false);
-    for (const mode of MODES_3P) {
+    if (part('start')) { for (const [w, h] of PHONES) await startSwitches(browser, name, w, h, true); await startSwitches(browser, name, 1280, 800, false); }
+    if (part('dealer')) {
+      for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
+      await dealer(browser, 'qidong', 1280, 800, false);
+      for (const [w, h] of PHONES_3P) await dealer(browser, 'lengjiang', w, h, true);
+      await dealer(browser, 'lengjiang', 1280, 800, false);
+    }
+    if (part('phone')) for (const [w, h] of PHONES) await phone(browser, name, w, h, 'qidong');
+    if (part('deep')) await deepGates(browser, name);
+    if (part('desktop')) await desktop(browser, name, 'qidong');
+    if (part('zimo')) { await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false); }
+    if (part('results')) { for (const [w, h] of PHONES) await resultPages(browser, name, w, h, true); await resultPages(browser, name, 1280, 800, false); }
+    if (part('lengjiang')) for (const mode of MODES_3P) {
       for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, mode);
       await desktop(browser, name, mode);
       if (mode === 'lengjiang') { await settleFlow(browser, name, 390, 700); await huangSentence(browser, name); }
     }
-    await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
-    await paoChecks(browser, name);
+    if (part('melds')) { await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false); }
+    if (part('pao')) await paoChecks(browser, name);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
