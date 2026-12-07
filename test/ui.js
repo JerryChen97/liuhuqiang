@@ -5,10 +5,11 @@
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 //        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
+const SPEED = require('./speed.js');          // every page of this run opens on the speed 快, the waits the tests were timed on; the speed checks open theirs with SPEED.plain
 const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
@@ -973,6 +974,175 @@ async function paoChecks(browser, name) {
   await desktop(browser, name, 'qidong', false);
 }
 
+// ---- 电脑出牌速度: 慢 / 中 / 快 (ONLY=speed) ------------------------------------------------------------------------------
+// The waits after a computer's move (sleep in ui.js) are the old ones on 快, 1.6 times as long on 中 and 2.5 times on 慢; a page nobody chose a speed on opens on 中; the choice is
+// made on the start page (a row of three under the switches) or with the 速度 chip on the table (慢 → 中 → 快 → 最快, which is U.fast: a third of the 快 waits), and is kept in localStorage.
+// Every other test of this file runs on 快 (test/speed.js stores that choice before the page loads); the pages here are opened with SPEED.plain, as a new player gets them.
+//  - a new player's page: 中, the row says so, nothing is stored yet; a page of the other tests: 快;
+//  - the row on the five phones and the desktop, on both rule sets: three buttons 慢 中 快 after the words 电脑出牌速度, inside the panel, as high as the switches, not over each other,
+//    the words or the switches, each can be scrolled to and hit (at least the 2200 px² the switches must have); a tap chooses, choosing a rule set leaves the speed alone;
+//  - the waits themselves, timed in the page: sleep(200) on each speed and on U.fast, and io.event after a flip (800 ms on 快) and after a drop (450 ms on 快);
+//  - the choice survives loading the page again and a new page; rubbish in localStorage reads as 中; without localStorage the page works and keeps the choice while it is open;
+//  - the chip on the table goes round its four states, says which one is on, stores the speed, the next wait follows it, and it stays inside the top bar clear of its neighbours.
+const SPD_MULT = { slow: 2.5, mid: 1.6, fast: 1 }, SPD_NAME = { slow: '慢', mid: '中', fast: '快' }, SPD_KEYS = ['slow', 'mid', 'fast'], SPD_DEFAULT = 'mid';
+const SPD_READ = `(()=>{const row=document.querySelector('#stage .panel .spd');let stored='(threw)';try{stored=localStorage.getItem(${JSON.stringify(SPEED.KEY)})}catch(e){}
+return {speed:U.speed,fast:U.fast,mult:SPEEDS[U.speed],stored,row:!!row,role:row&&row.getAttribute('role'),label:row&&row.getAttribute('aria-label'),words:row&&row.firstElementChild.textContent,inArea:!!(row&&row.closest('.spb')),afterTogs:!!(row&&row.previousElementSibling&&row.previousElementSibling.classList.contains('togs')),
+btns:row?[...row.querySelectorAll('button')].map((b)=>({k:b.dataset.speed,text:b.textContent,pressed:b.getAttribute('aria-pressed')})):[]}})()`;
+function spdCheck(tag, where, got, want, stored) {
+  if (got.speed !== want) fail(tag, where + ': U.speed is ' + got.speed + ', want ' + want);
+  if (got.mult !== SPD_MULT[want]) fail(tag, where + ': the waits are multiplied by ' + got.mult + ', want ' + SPD_MULT[want]);
+  if (stored !== undefined && got.stored !== stored) fail(tag, where + ': localStorage holds ' + JSON.stringify(got.stored) + ', want ' + JSON.stringify(stored));
+  if (!got.row) return;          // on the table: no row
+  if (!got.inArea || !got.afterTogs) fail(tag, where + ': the speed row must be in the scrolling part, right under the switches');
+  if (got.role !== 'group' || got.label !== '电脑出牌速度' || got.words !== '电脑出牌速度') fail(tag, where + ': the speed row is role ' + got.role + ', labelled "' + got.label + '", reads "' + got.words + '"');
+  if (got.btns.map((b) => b.k).join() !== SPD_KEYS.join() || got.btns.map((b) => b.text).join('') !== SPD_KEYS.map((k) => SPD_NAME[k]).join('')) fail(tag, where + ': the speed buttons are ' + JSON.stringify(got.btns) + ', want 慢 中 快');
+  for (const b of got.btns) if (b.pressed !== String(b.k === want)) fail(tag, where + ': the ' + b.k + ' button has aria-pressed ' + b.pressed + ' while the speed is ' + want);
+}
+// the row's boxes (screen px): the words, the three buttons, the switches above it, the panel and the scrolling part
+const SPD_GEO = `(()=>{const p=document.querySelector('#stage .panel'),sb=p.querySelector('.spb'),row=p.querySelector('.spd'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+return {panel:R(p),area:R(sb),row:R(row),words:R(row.firstElementChild),btns:[...row.querySelectorAll('button')].map((b)=>Object.assign({k:b.dataset.speed},R(b))),sw:[...p.querySelectorAll('.togs button')].map((b)=>Object.assign({k:b.dataset.act},R(b))),
+note:(()=>{const e=row.nextElementSibling;return e?R(e):null})(),sideways:sb.scrollWidth>sb.clientWidth+1,wraps:row.scrollWidth>row.clientWidth+1}})()`;
+function spdGeo(tag, where, g) {
+  const fangH = g.sw.find((a) => a.k === 'fang').h, boxes = [Object.assign({ k: 'words' }, g.words)].concat(g.btns);
+  if (g.sideways || g.wraps) fail(tag, where + ': the speed row does not fit its line (the scrolling part scrolls sideways: ' + g.sideways + ', the row overflows: ' + g.wraps + ')');
+  for (const a of boxes) {
+    if (a.l < g.panel.l - 0.5 || a.r > g.panel.r + 0.5 || a.l < g.area.l - 0.5 || a.r > g.area.r + 0.5) fail(tag, where + ': ' + a.k + ' of the speed row leaves the panel sideways (' + a.l.toFixed(1) + ' to ' + a.r.toFixed(1) + ', panel ' + g.panel.l.toFixed(1) + ' to ' + g.panel.r.toFixed(1) + ')');
+    if (a.l < -0.5 || a.r > g.vw + 0.5) fail(tag, where + ': ' + a.k + ' of the speed row leaves the screen');
+  }
+  for (const a of g.btns) {
+    if (Math.abs(a.h - fangH) > 0.6) fail(tag, where + ': the ' + a.k + ' speed button is ' + a.h.toFixed(1) + ' px high, the 放炮 switch is ' + fangH.toFixed(1));
+    if (a.h < 33.5 || a.w < 70) fail(tag, where + ': the ' + a.k + ' speed button is only ' + a.w.toFixed(1) + ' x ' + a.h.toFixed(1) + ' px');
+  }
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j], gap = b.l - a.r;
+    if (Math.abs(a.t + a.b - b.t - b.b) > 2) fail(tag, where + ': ' + a.k + ' and ' + b.k + ' of the speed row are not on one line');
+    if (j === i + 1 && gap < SW_MINGAP) fail(tag, where + ': ' + a.k + ' and ' + b.k + ' of the speed row are ' + gap.toFixed(1) + ' px apart, want at least ' + SW_MINGAP);
+  }
+  const swBottom = Math.max(...g.sw.map((a) => a.b)), top = Math.min(...boxes.map((a) => a.t)), bottom = Math.max(...boxes.map((a) => a.b));
+  if (top - swBottom < SW_MINGAP) fail(tag, where + ': the speed row starts ' + (top - swBottom).toFixed(1) + ' px below the switches, want at least ' + SW_MINGAP);
+  if (g.note && g.note.t < bottom - 0.5) fail(tag, where + ': the line under the speed row starts ' + (bottom - g.note.t).toFixed(1) + ' px inside it');
+}
+const SPD_TIME = (expr) => `(async()=>{const t=performance.now();await ${expr};return performance.now()-t})()`;
+// a wait that should take `want` ms: a timer never fires early, and a busy page fires it late (150 ms or a fifth are allowed: the factors themselves are compared exactly in spdCheck)
+const spdNear = (tag, where, got, want) => { if (got < want - 3 || got > want + Math.max(150, want * 0.2)) fail(tag, where + ': waited ' + got.toFixed(0) + ' ms, want ' + want.toFixed(0)); };
+const SPD_CHIP = `(()=>{const c=document.querySelector('#stage [data-act=fast]'),bar=c.parentElement,R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height,text:e.textContent.slice(0,12)}},st=R(document.getElementById('stage'));
+const kids=[...bar.children].filter((e)=>e.getBoundingClientRect().width>0).map(R),me=R(c);let over=[];for(let i=0;i<kids.length;i++)for(let j=i+1;j<kids.length;j++){const a=kids[i],b=kids[j];if(Math.min(a.r,b.r)-Math.max(a.l,b.l)>0.5&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>0.5)over.push(a.text+' / '+b.text)}
+let hit=0;for(const u of [.2,.5,.8])for(const v of [.25,.5,.75]){const h=document.elementFromPoint(me.l+me.w*u,me.t+me.h*v);if(h&&(h===c||c.contains(h)))hit++}
+return {text:c.textContent,aria:c.getAttribute('aria-label'),me,over,out:kids.filter((a)=>a.l<st.l-0.5||a.r>st.r+0.5||a.l<-0.5||a.r>innerWidth+0.5).map((a)=>a.text),barW:[bar.scrollWidth,bar.clientWidth],cut:[...bar.children].filter((e)=>e.scrollHeight>e.clientHeight+1||e.scrollWidth>e.clientWidth+1||e.getBoundingClientRect().height>bar.getBoundingClientRect().height+0.5).map((e)=>e.textContent.slice(0,12)),hit,speed:U.speed,fast:U.fast,stored:localStorage.getItem(${JSON.stringify(SPEED.KEY)})}})()`;
+async function speedPage(browser, name, w, h, isPhone, full) {          // full: also the waits, the stored choice and rubbish (one phone and the desktop); otherwise the row and the chip only
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' speed';
+  const opts = isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } };
+  const ctx = await SPEED.plain(browser, opts);
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(400);
+  const read = () => pg.evaluate(SPD_READ), geo = async () => Object.assign(await pg.evaluate(SPD_GEO), { vw: w });
+  const info = { areas: [] };
+  // a new player's page
+  spdCheck(tag, 'first look, nothing chosen', await read(), SPD_DEFAULT, null);
+  // the row, on both rule sets (冷江 has a line under it), at the top of the page and scrolled to its end; then every button
+  for (const mode of ['qidong', 'lengjiang']) {
+    await swPress(pg, isPhone, tag, mode + ' choose', '[data-mode=' + mode + ']');
+    spdCheck(tag, mode + ' chosen', await read(), SPD_DEFAULT, mode === 'qidong' ? null : 'mid');          // the first round ended by choosing 中
+    spdGeo(tag, mode + ' first look', await geo());
+    await pg.evaluate(SW_SCROLL(9999)); spdGeo(tag, mode + ' at the end of the scroll', await geo()); await checkPanel(pg, tag, mode + ' start page with the speed row, scrolled');
+    await pg.evaluate(SW_SCROLL(-9999));
+    for (const k of ['slow', 'fast', 'mid']) {
+      const r = await swPress(pg, isPhone, tag, mode + ' speed ' + k, '[data-speed=' + k + ']'); if (!r) continue;
+      info.areas.push(Math.round(r.area));
+      if (r.area < 2200) fail(tag, mode + ' speed ' + k + ': only ' + Math.round(r.area) + ' px² of the button can be hit (a switch must have 2200)');
+      spdCheck(tag, mode + ' after choosing ' + k, await read(), k, k);
+      spdGeo(tag, mode + ' with ' + k + ' chosen', await geo());
+    }
+    // the four switches and the buttons can still be reached with the row on the page
+    for (const sel of ['[data-act=fang]', '[data-act=must]', '[data-act=ming]', '[data-act=paoauto]', '[data-act=start]', '[data-act=tutorial]']) { const r = await swReach(pg, tag, mode + ' with the speed row', sel); if (r && sel.indexOf('start') < 0 && sel.indexOf('tutorial') < 0 && r.area < 2200) fail(tag, mode + ': with the speed row only ' + Math.round(r.area) + ' px² of ' + sel + ' can be hit'); }
+  }
+  // not a rule: choosing a rule set leaves the speed alone
+  await swPress(pg, isPhone, tag, 'choose slow', '[data-speed=slow]');
+  await swPress(pg, isPhone, tag, 'choose qidong', '[data-mode=qidong]'); spdCheck(tag, 'after choosing a rule set with 慢 on', await read(), 'slow', 'slow');
+  const sw = await pg.evaluate('JSON.stringify([U.fang,U.must,U.ming,U.pao])'); if (sw !== JSON.stringify([true, false, true, true])) fail(tag, 'choosing a speed changed the switches: ' + sw);
+  if (!isPhone) {          // keyboard: Enter chooses and the focus stays on the button
+    await pg.focus('[data-speed=fast]'); await pg.keyboard.press('Enter');
+    const f = await pg.evaluate('document.activeElement.dataset.speed'); if (f !== 'fast') fail(tag, 'after Enter on 快 the focus is on ' + f);
+    spdCheck(tag, 'after Enter on 快', await read(), 'fast', 'fast');
+    await swPress(pg, isPhone, tag, 'back to slow', '[data-speed=slow]');
+  }
+  if (full) {
+    // the choice survives loading the page again, and a new page
+    await pg.reload(); await pg.waitForTimeout(300); spdCheck(tag, 'after loading the page again with 慢 chosen', await read(), 'slow', 'slow');
+    const pgB = await ctx.newPage(); await pgB.goto(URL); await pgB.waitForTimeout(300); spdCheck(tag, 'a new page with 慢 chosen', await pgB.evaluate(SPD_READ), 'slow', 'slow'); await pgB.close();
+    await swPress(pg, isPhone, tag, 'choose fast', '[data-speed=fast]'); await pg.reload(); await pg.waitForTimeout(300); spdCheck(tag, 'after loading the page again with 快 chosen', await read(), 'fast', 'fast');
+    // rubbish in localStorage: 中, and the page works
+    for (const raw of ['turbo', '', 'FAST', ' fast', '2.5', '{"speed":"slow"}', 'null', 'constructor', '__proto__', 'toString']) {
+      await pg.evaluate(([k, v]) => localStorage.setItem(k, v), [SPEED.KEY, raw]); await pg.reload(); await pg.waitForTimeout(250);
+      spdCheck(tag, 'with ' + JSON.stringify(raw) + ' stored', await read(), SPD_DEFAULT, raw);
+    }
+    await swPress(pg, isPhone, tag, 'choose slow over rubbish', '[data-speed=slow]'); spdCheck(tag, 'choosing 慢 over rubbish', await read(), 'slow', 'slow');
+    await pg.evaluate((k) => localStorage.removeItem(k), SPEED.KEY); await pg.reload(); await pg.waitForTimeout(250); spdCheck(tag, 'with the stored choice removed', await read(), SPD_DEFAULT, null);
+    // the waits. sleep(200): 500 / 320 / 200, and 67 with U.fast whatever the speed
+    const waits = {};
+    for (const k of SPD_KEYS) { await pg.evaluate('setSpeed("' + k + '")'); waits[k] = await pg.evaluate(SPD_TIME('sleep(200)')); spdNear(tag, 'sleep(200) on ' + k, waits[k], 200 * SPD_MULT[k]); }
+    for (const k of SPD_KEYS) { await pg.evaluate('setSpeed("' + k + '");U.fast=true'); const t = await pg.evaluate(SPD_TIME('sleep(300)')); spdNear(tag, 'sleep(300) with U.fast on ' + k, t, 100); await pg.evaluate('U.fast=false'); }
+    // on the table: after a flip 800 ms on 快, after a card drops 450 ms, and both times the speed's factor
+    await pg.evaluate("setSeats(4);U.started=true;G=new Game(io,{mode:'qidong',huDiscard:true,xingBonus:1});render()");
+    for (const k of SPD_KEYS) {
+      await pg.evaluate('setSpeed("' + k + '")');
+      waits[k + ' flip'] = await pg.evaluate(SPD_TIME("io.event('flip',{p:1,c:3})")); spdNear(tag, 'the wait after a flip on ' + k, waits[k + ' flip'], 800 * SPD_MULT[k]);
+      waits[k + ' discard'] = await pg.evaluate(SPD_TIME("io.event('discard',{p:1,c:3})")); spdNear(tag, 'the wait after a discard on ' + k, waits[k + ' discard'], 800 * SPD_MULT[k]);
+      waits[k + ' drop'] = await pg.evaluate(SPD_TIME("io.event('drop',{p:1,c:3})")); spdNear(tag, 'the wait after a drop on ' + k, waits[k + ' drop'], 450 * SPD_MULT[k]);
+    }
+    info.waits = Object.keys(waits).map((k) => k + ' ' + Math.round(waits[k])).join(', ');
+    await pg.evaluate((k) => localStorage.removeItem(k), SPEED.KEY); await pg.reload(); await pg.waitForTimeout(250);
+  } else { await pg.evaluate((k) => localStorage.removeItem(k), SPEED.KEY); await pg.reload(); await pg.waitForTimeout(250); }
+  // the chip on the table: starts on what the start page said (中 for a new player), then 快 → 最快 → 慢 → 中
+  spdCheck(tag, 'before starting', await read(), SPD_DEFAULT, null);
+  await swPress(pg, isPhone, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(200);
+  const chipCheck = async (where, speed, fast, stored) => {
+    const c = await pg.evaluate(SPD_CHIP), word = fast ? '最快' : SPD_NAME[speed];
+    if (c.text !== '速度：' + word) fail(tag, where + ': the chip reads "' + c.text + '", want "速度：' + word + '"');
+    if (!c.aria || c.aria.indexOf('电脑出牌速度：' + word) !== 0) fail(tag, where + ': the chip is labelled "' + c.aria + '"');
+    if (c.speed !== speed || c.fast !== fast) fail(tag, where + ': U.speed ' + c.speed + ', U.fast ' + c.fast + ', want ' + speed + ', ' + fast);
+    if (c.stored !== stored) fail(tag, where + ': localStorage holds ' + JSON.stringify(c.stored) + ', want ' + JSON.stringify(stored));
+    if (c.over.length) fail(tag, where + ': in the top bar ' + c.over.join(', ') + ' overlap');
+    if (c.out.length) fail(tag, where + ': ' + c.out.join(', ') + ' of the top bar leave the stage');
+    if (c.cut.length) fail(tag, where + ': ' + c.cut.join(', ') + ' of the top bar do not fit their box (the text wraps or is cut)');
+    if (c.barW[0] > c.barW[1] + 1) fail(tag, where + ': the top bar is ' + c.barW[0] + ' px of content in ' + c.barW[1]);
+    if (c.hit < 9) fail(tag, where + ': only ' + c.hit + ' of 9 points on the chip can be hit');
+    if (c.me.h < 23.5 || c.me.w < 44) fail(tag, where + ': the chip is only ' + c.me.w.toFixed(1) + ' x ' + c.me.h.toFixed(1) + ' px');
+    return c;
+  };
+  const press = async () => { const c = await pg.evaluate(SPD_CHIP), x = c.me.l + c.me.w / 2, y = c.me.t + c.me.h / 2; if (isPhone) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(60); };
+  await chipCheck('the chip at the start', SPD_DEFAULT, false, null);
+  const round = [['fast', false, 'fast', 400], ['fast', true, 'fast', 400 / 3], ['slow', false, 'slow', 1000], ['mid', false, 'mid', 640]];
+  for (const [speed, fast, stored, ms] of round) {
+    await press(); await chipCheck('the chip after a tap (' + speed + (fast ? ', U.fast' : '') + ')', speed, fast, stored);
+    spdNear(tag, 'the next wait after the chip went to ' + speed + (fast ? ' + U.fast' : ''), await pg.evaluate(SPD_TIME('sleep(400)')), ms);          // the next wait follows the chip
+  }
+  await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-speed-table.png') });
+  await ctx.close();
+  console.log(tag, JSON.stringify(Object.assign({ smallestHitArea: Math.min(...info.areas) }, info.waits ? { waits: info.waits } : {})));
+}
+async function speedChecks(browser, name) {
+  // the other tests' pages: a context opened the usual way has 快 stored before the page loads, so their waits are the ones they were timed on
+  const c0 = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: name !== 'firefox', hasTouch: true }), p0 = await c0.newPage();
+  await p0.goto(URL); await p0.waitForTimeout(300);
+  const kept = await p0.evaluate(SPD_READ); spdCheck(name + ' speed', 'a page of the other tests (test/speed.js)', kept, 'fast', 'fast');
+  spdNear(name + ' speed', 'sleep(300) on a page of the other tests', await p0.evaluate(SPD_TIME('sleep(300)')), 300);
+  await c0.close();
+  // without localStorage: the page opens on 中, a choice holds while the page is open
+  const c1 = await SPEED.plain(browser, { viewport: { width: 390, height: 700 }, isMobile: name !== 'firefox', hasTouch: true });
+  await c1.addInitScript(() => { const bad = () => { throw new Error('storage disabled'); }; Object.defineProperty(window, 'localStorage', { get: bad }); });
+  const p1 = await c1.newPage(), tag1 = name + ' speed (no storage)'; p1.on('pageerror', (e) => fail(tag1, 'page error: ' + e.message));
+  await p1.goto(URL); await p1.waitForTimeout(300);
+  spdCheck(tag1, 'first look', await p1.evaluate(SPD_READ), SPD_DEFAULT, '(threw)');
+  await swPress(p1, true, tag1, 'choose slow', '[data-speed=slow]'); spdCheck(tag1, 'after choosing 慢', await p1.evaluate(SPD_READ), 'slow', '(threw)');
+  await swPress(p1, true, tag1, 'start', '[data-act=start]'); await p1.waitForTimeout(200);
+  const t1 = await p1.evaluate("document.querySelector('#stage [data-act=fast]').textContent"); if (t1 !== '速度：慢') fail(tag1, 'the chip on the table reads "' + t1 + '", want "速度：慢"');
+  await c1.close();
+  await speedPage(browser, name, 390, 700, true, true);
+  for (const [w, h] of PHONES) if (!(w === 390 && h === 700)) await speedPage(browser, name, w, h, true, false);
+  await speedPage(browser, name, 1280, 800, false, true);
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
@@ -1017,6 +1187,7 @@ async function paoChecks(browser, name) {
     }
     if (part('melds')) { await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false); }
     if (part('pao')) await paoChecks(browser, name);
+    if (part('speed')) await speedChecks(browser, name);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }

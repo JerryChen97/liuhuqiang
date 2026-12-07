@@ -52,8 +52,9 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .mode small{font-size:12px;color:#C9D3CB}
 .mode.on{border-color:#E8B84A;background:rgba(232,184,74,.12)}
 .tog{border:0;cursor:pointer;height:38px;padding:0 16px;font-size:14px;color:#EFEADB;background:rgba(0,0,0,.3)}
-.tog[aria-checked=true]{box-shadow:inset 0 0 0 2px #E8B84A}
+.tog[aria-checked=true],.tog[aria-pressed=true]{box-shadow:inset 0 0 0 2px #E8B84A}
 .togs{display:flex;flex-wrap:wrap;gap:8px}
+.spd{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;white-space:nowrap}.spd .tog{flex:1 1 0;max-width:120px;padding:0}.ph .spd{font-size:15px}
 /* start page: the panel is a column. .spb scrolls inside it (its padding and negative margin leave the focus rings room, a scroll box clips them) and .stk, the buttons, stays under it. Not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches) */
 .panel.sp,.ph .panel.sp{display:flex;flex-direction:column;padding-bottom:0;overflow:hidden}
 .spb{flex:1 1 auto;min-height:0;margin:-6px -8px 0;padding:6px 8px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}

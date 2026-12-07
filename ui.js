@@ -13,7 +13,16 @@ const U = { msg: '', pending: null, sel: null, result: null, match: null, choose
 const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto });
 Object.assign(U, swOf(U.pick));
 let G;
-const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms));
+// How long a computer's move stays on the table before the next one. The waits in io.event are written for 快 (800 ms after a flip, a discard or a meld, 450 ms after a card nobody
+// wanted drops); 中 waits 1.6 times and 慢 2.5 times as long. 中 is the default: players said 快, which was the only speed, is too fast to see who played and took what.
+// The choice is made on the start page or with the 速度 chip on the table, and is remembered in localStorage (not available: only for this page; anything else stored there: 中).
+// U.fast is what it always was, a third of the 快 waits whatever the choice (the chip calls it 最快); it is not remembered.
+const SPEEDS = { slow: 2.5, mid: 1.6, fast: 1 }, SPEED_NAME = { slow: '慢', mid: '中', fast: '快' }, SPEED_KEY = 'hnzp.speed.v1', SPEED_DEFAULT = 'mid';
+const speedOf = (raw) => (typeof raw === 'string' && Object.prototype.hasOwnProperty.call(SPEEDS, raw) ? raw : SPEED_DEFAULT);
+U.speed = (() => { let raw = null; try { raw = localStorage.getItem(SPEED_KEY); } catch (e) { /* 当作没选过 */ } return speedOf(raw); })();
+function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
+const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
+const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
 function S(t, o) {
   o = o || {}; const back = t == null || t < 0, cls = ['s'];
   if (back) cls.push('bk'); else if (red(t)) cls.push('r');
@@ -137,6 +146,8 @@ function startHtml() {
     '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button>' +
     // 跑牌自动进行 does not depend on 放炮: it is on the page whatever the other switches say
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
+    // 电脑出牌速度: one of three, not a rule (choosing a rule set leaves it alone). Each button has its own data-act so that render() gives the focus back to the one that was pressed
+    '<div class="spd" role="group" aria-label="电脑出牌速度"><span>电脑出牌速度</span>' + Object.keys(SPEEDS).map((k) => '<button class="chip tog" data-act="spd-' + k + '" data-speed="' + k + '" aria-pressed="' + (U.speed === k) + '">' + SPEED_NAME[k] + '</button>').join('') + '</div>' +
     (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') + '</div>' +
     '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
@@ -247,7 +258,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:34px">' + (U.fast ? '快' : '正常') + '</button>' + menuChip(34) + '</div>' +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:8px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? S(G.cur.c, { two: true, cls: 'hl', style: 'left:206px;top:' + (cTop + 3) + 'px;width:52px;height:118px;font-size:34px;padding:6px 0;transform:rotate(-4deg)' }) : '') +
@@ -317,7 +328,7 @@ function draw() {
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
-    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:32px">' + (U.fast ? '速度：快' : '速度：正常') + '</button>' + menuChip(32) + '</div>' +
+    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + (N === 3 ? 430 : 400) + 'px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
@@ -381,7 +392,9 @@ document.addEventListener('click', (e) => {
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
   }
   if (act === 'next') { if (U.next) U.next(); return; }
-  if (act === 'fast') { U.fast = !U.fast; render(); return; }
+  if (b.dataset.speed) { setSpeed(b.dataset.speed); render(); return; }
+  // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
+  if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'play') { if (p && p.type === 'discard' && U.sel) p.resolve(U.sel.t); return; }
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
