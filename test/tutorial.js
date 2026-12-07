@@ -12,6 +12,8 @@
 // TERMS 查“对家”“闲家”“臭牌”第一次出现的地方有解释，checkCount 查“有 N 件事”的 N，checkSceneWords 查正文和场景对得上（“两个提”、“XY 在等 Z”、玩法名后面的数），
 // checkSwitchText 把开局页（ui.js）的开关和课里列的、断言 startsw 的文字逐个对一遍，FACT_TEXT 钉住断言自己的 text；这些核对本身在 meta 自测里改课文试红。
 // 新的引擎检查：ownfirst（翻牌人自己必须偎、提时别人不被问胡）、musthu（放炮必胡）、duijia（座位的叫法，读 ui.js），sishou 多测死手自己翻出第四张。
+// B-61（审查 PR #18 留下的洞，PHRASES 的“必须说”是存在式）：六处各按步钉住。第 6 课 #1 的五件事逐项对名字、整段只能是那两句（checkCount）；第 5 课 #1 第一句、#8 的先后次序、
+// 第二层开关那一步的“放炮开着才有这个开关”（SPOTS，后一条 checkSwitchText 还读 ui.js 对）；第 5 课 #4 正文说的谁能吃、碰、胡，按先后算出牌归谁，和答案对（checkPickText）。
 // Usage: node test/tutorial.js            Exits 1 on any failure.
 //        node test/tutorial.js --table    打印“规则断言和出处”表（写 PR 描述用）
 const fs = require('fs'), path = require('path');
@@ -34,7 +36,7 @@ const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
   'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述',
-  'RL-25': '开关', 'RL-26（待 SPM 补）': '待补出处' };          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 台账里还没有这一条（翻牌人自己必须偎或提时别人不被问胡），SPM 补上以后，FACTS.ownfirst 的 ledger 改成 RL-26，这里的键跟着改
+  'RL-25': '开关', 'RL-26': '暂定' };          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，SPM 2026-12-07 补进台账（暂定、没开关；状态抄自 B-62，台账不在仓库里）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
@@ -147,9 +149,9 @@ const PHRASES = {
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
   no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
   startsw: { must: [/开局页能改的开关：/, /用开局页上的开关/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/, /这几项在开局页可以自己改/, /把“放炮”关掉/] },          // 开局页上能改的是这四个开关，翻醒不在里面（startswitches；SW_WANT 和 checkSwitchText 把课里列的和 ui.js 里画的逐个对一遍）
-  ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
+  ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他能胡，就只问他，他胡就他赢；他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
   duijia: { must: [/对家（坐在你对面的一位）/], not: [/对家[^。；，]{0,6}(下家|上家|旁边)/] },
-  musthu: { must: [/放炮必胡（别人打出的牌能胡就必须胡）/], not: [/放炮必胡[^。；]{0,8}(翻出的牌|牌墩)/] },
+  musthu: { must: [/放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）/], not: [/放炮必胡[^。；]{0,8}(翻出的牌|牌墩)/] },
   lj_mt2: { must: [/一点珠（红字只有一张）/, /一块匾（红字全在同一个门子里，这个门子全红，不是将）/], not: [/一点珠（红字只有[二两三四五六七八九十]/] },          // 汉字写的数也钉住（ljmt2：一点珠 = 恰好 1 张红字；全红的门子是将（一对）不算一块匾）
   lj_shape: { must: [/庄家多一张/], not: [/庄家多[二两三四]张/] },          // modeshape：庄家比闲家多一张
   lj_peel: { must: [/三人胡息 100、30、40，结果 \+130、−80、−50/], not: [] }          // 朋友的算例是三人（ljpeel 用 3 个人算）
@@ -199,16 +201,17 @@ const SPOTS = {
   // 第 4 课
   'melds#6 text': { must: [/手里正好有一对一样的，必须偎/], not: [/手里[^。；]{0,6}(三|四)张[^。；]{0,8}必须偎/] },          // V03
   // 第 5 课
-  'priority#1 text': { must: [/只有一个例外/], not: [/没有(什么|任何)?例外/, /无例外/] },          // I33（第三句“另外，开局页的……”由 PHRASES.paochoice 钉）
+  'priority#1 text': { must: [/只有一个例外/, /^偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。/, /吃、碰、胡可选：牌桌会问你/], not: [/没有(什么|任何)?例外/, /无例外/, /(吃|碰|胡)是强制的/] },          // B-61：第一句整句钉在段首（“偎、提、跑”换成别的、“强制”换成“可选”都红）          // I33（第三句“另外，开局页的……”由 PHRASES.paochoice 钉）
   'priority#2 text': { must: [/能胡就先问你胡不胡/], not: [] },          // I03a
   'priority#2 wrong.pass': { must: [/按“过”就是不胡/], not: [/过”就是胡|过就是胡/] },          // V12
   'priority#3 text': { must: [/翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/], not: [] },
-  'priority#4 text': { must: [/对家（坐在你对面的一位）/], not: [] },
+  'priority#4 text': { must: [/对家（坐在你对面的一位）/, /你手里有 四五，能吃/, /下家手里有两张 三，能碰/, /对家（坐在你对面的一位）的牌正好能胡/], not: [] },          // B-61：谁能做什么（checkPickText 再按这三句算出牌归谁，和答案对）
+  'priority#4 ok': { must: [/先问能胡的，对家胡了，牌就是他的/, /他要是不胡，才轮到下家碰，最后才是你吃/], not: [] },
   'priority#4 wrong.s0': { must: [/吃排在最后/], not: [/最前|吃(最大|优先)|先轮到你/] },          // V08
   'priority#4 wrong.s1': { must: [/碰比吃先/, /胡比碰还先/], not: [/吃比碰先/] },
-  'priority#5 text': { must: [/翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了/], not: [] },
+  'priority#5 text': { must: [/翻牌的人自己必须偎或提时除外：他能胡，就只问他，他胡就他赢；他不胡，别人就都不问了/], not: [/他不胡[^。；]{0,8}(再|才|接着|就)问(别人|下家|他的下家)/, /他胡[^。；，]{0,6}(不算|别人赢|也不赢)/] },          // B-60（4）：例外的两半都写（引擎 react：翻牌人能胡先问他，胡了他赢；不胡就偎、提，别人不问）
   'priority#7 text': { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(是你|你来?(坐|当)庄|你是庄家)/] },          // I21
-  'priority#8 text': { must: [/能胡的牌，先问你胡不胡/, /翻牌的人自己偎、提时，别人不被问胡/], not: [] },          // I03c
+  'priority#8 text': { must: [/能胡的牌，先问你胡不胡/, /翻牌的人自己偎、提时，别人不被问胡/, /几家想要同一张牌：先胡，再自动跑，再碰，最后吃；/], not: [/先(吃|碰|自动跑)，/, /最后(胡|碰)/] },          // I03c
   // 第 6 课
   'pitfalls#2 wrong.ask': { must: [/不能再吃/], not: [/碰/] },
   'pitfalls#2 ok': { must: [/不能再吃同样的牌/], not: [/碰/] },          // V10
@@ -220,7 +223,8 @@ const SPOTS = {
   'pitfalls#6 wrong.no': { must: [/这张牌自动跑/], not: [/自动提/] },
   'pitfalls#7 text': { must: [/这一局不能再吃（放过不碰的牌也不能再碰）/], not: [/不能再吃[、，]\s*(不能再)?碰/] },          // I30
   // 第二层（开局页的开关）
-  'lengjiang#2 text': { must: [/开局页上的开关/], not: [/把“放炮”关掉|把放炮关掉/] }
+  'lengjiang#2 text': { must: [/开局页上的开关/, /放炮、打明跑和你们家的打法不同，就用开局页上的开关改；翻醒没有开关，改不了/], not: [/把“放炮”关掉|把放炮关掉/, /翻醒[^。；]{0,10}(?<!不)(能改|可以改)/] },          // B-60（1）：能用开关改的是放炮、打明跑；翻醒没有开关（开局页画了哪几个开关，checkSwitchText 读 ui.js 对）
+  'modes#3 text': { must: [/放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）/, /跑牌自动进行（关掉就先问你跑不跑）/], not: [/放炮必胡[^。；]{0,30}(一直|总是|随时|任何时候|什么时候都|都能改|都可以改)/, /放炮关着[^。；）]{0,6}(也|还)(有|能)/] }          // B-60（2）（3）、B-61：必胡开关只在放炮开着时才画；跑牌自动进行有一句解释
 };
 // 术语第一次出现的地方要有一句话解释：从第一课往下，第一个用到这个词的步骤必须是 at，那一步的说明卡里有 def，而且词在说明卡里第一次出现就在 def 里面
 const TERMS = [
@@ -230,6 +234,8 @@ const TERMS = [
 ];
 // 开局页（ui.js startHtml）上的开关，按画的顺序：[data-act, 短名]。短名取标签里括号中的（“别人打出的牌也能胡（放炮）：开”→ 放炮），没有括号取冒号前面的
 const SW_WANT = [['fang', '放炮'], ['must', '放炮必胡'], ['ming', '打明跑'], ['paoauto', '跑牌自动进行']];
+const MUST_ONLY_WITH_FANG = /\(U\.fang \? '<button class="chip tog" data-act="must"[^\n]*?<\/button>' : ''\)/.test(UI);          // 必胡开关写在 (U.fang ? '<button …>' : '') 里：放炮关着不画
+const PIT_THINGS = [['自己打出或翻出的牌', '臭牌'], ['放过的牌（这两种叫臭牌）', '臭牌'], ['吃牌时手里有同一张（比牌）', '比牌'], ['放过的胡（过胡）', '过胡'], ['没牌可打（死手）', '死手']];          // 第 6 课第 1 步列的五件事，和它对应的练习步标题冒号前面的词
 const START_SW = Array.from(UI.matchAll(/data-act="(\w+)" role="switch" aria-checked="' \+ U\.\w+ \+ '">([^：']+)：/g)).map((m) => [m[1], (m[2].match(/（([^）]+)）/) || [0, m[2]])[1]]);
 // FACT 自己的 text（课里不显示，是“这条断言说什么”的记录，出处的核对按它来）：关键的短语要钉住。审查 PR #16 的注入 i17：把 startsw 的 text 里“放炮必胡”改成“翻醒”，没有任何检查读它
 const FACT_TEXT = {
@@ -1169,6 +1175,22 @@ function checkCount() {
   eq('pitfalls#1: "有 N 件事": N is the number of practice steps in the lesson', numVal(m[1]), presses);
   eq('pitfalls#1: the things listed after the colon (a thing in brackets, like （这两种叫臭牌）, is not one more) are as many as the practice steps', m[2].replace(/（[^）]*）/g, '').split('、').length, presses);
   eq('pitfalls#1: the number in the title (五个容易踩的坑)', t && numVal(t[1]), presses);
+  // B-61：所列的五件事逐项对名字（个数不变、内容换成别的也红）；每一件对应这一课的一个练习步，练习步标题冒号前面的词按顺序就是这五个
+  eq('pitfalls#1: the five things it lists, by name and in order', m[2].split('、'), PIT_THINGS.map((x) => x[0]));
+  eq('pitfalls#1: the practice steps of the lesson, by the word before the colon of their titles, are these five things in this order', l.steps.filter((s) => s.type === 'press').map((s) => s.title.split('：')[0]), PIT_THINGS.map((x) => x[1]));
+  // B-61：这一步不带规则断言（facts 是空的），所以整段只能是这两句：多出来的话没有任何断言管，一律红
+  eq('pitfalls#1: it states no rule (facts is empty)', st.facts, []);
+  if (!new RegExp('^有\\s*(' + NUM_RE + ')\\s*件事，新手在牌桌上最容易踩：[^。]*。每件事先讲一句规矩，再给你一个牌桌上的场景，问你会发生什么。$').test(body)) fail('pitfalls#1', 'the card must be exactly the list sentence and the sentence about how the lesson goes, nothing more (this step carries no rule fact): ' + body);
+}
+// 第 5 课第 4 步：正文说谁能吃、谁能碰、谁能胡，按“胡、碰、吃”的先后算出牌归谁，必须就是这一步的答案；三个选项的叫法和正文里的一样（B-61：正文改了、答案没改，以前不红）
+function checkPickText() {
+  const st = stepByKey('priority#4'), body = TU.fmt(st.text.join('')), RANK = { 胡: 3, 碰: 2, 吃: 1 }, pick = ((st.scene || []).find((x) => x.pick) || {}).pick || [];
+  const said = pick.map(([key, name]) => { const m = body.match(new RegExp((name === '你' ? '你手里有' : name) + '[^；。]*?能(吃|碰|胡)')); return [key, name, m && m[1]]; });
+  eq('priority#4: the options are 你, 下家, 对家', pick.map((o) => o[1]), ['你', '下家', '对家']);
+  if (said.some((x) => !x[2])) return fail('priority#4', 'the text must say for each of 你, 下家, 对家 what they can do with the card (能吃 / 能碰 / 能胡): ' + JSON.stringify(said));
+  eq('priority#4: the three seats can do three different things', said.map((x) => x[2]).sort(), ['吃', '碰', '胡'].sort());
+  eq('priority#4: by what the text says (胡 before 碰 before 吃), the card goes to the answer of the step', said.slice().sort((a, b) => RANK[b[2]] - RANK[a[2]])[0][0], st.answer);
+  eq('priority#4: the text asks who gets the card', /这张牌归谁？/.test(body), true);
 }
 // 玩法名后面的数：“祁东……每人 N 张，庄家 M 张”“冷江字牌 N 胡息”，和写死的 MODES_WANT 一样。返回 [玩法, 什么, 数] 的列表
 const MODE_OF = { 祁东: 'qidong', 冷江: 'lengjiang' };
@@ -1205,7 +1227,11 @@ function checkSwitchText() {
   else {
     if (m[1] != null) eq('modes#3: if it counts the switches, N is the number of switches on the start page', numVal(m[1]), SW_WANT.length);
     eq('modes#3: the switches it lists (a bracket after one is its explanation, not one more), in the order of the page', m[2].replace(/（[^）]*）/g, '').split('、'), names);
-    if (!/放炮必胡（别人打出的牌能胡就必须胡）/.test(m[2])) fail('modes#3', '放炮必胡 is not explained where it is first listed: ' + m[2]);
+    if (!/放炮必胡（别人打出的牌能胡就必须胡[，）]/.test(m[2])) fail('modes#3', '放炮必胡 is not explained where it is first listed: ' + m[2]);
+    // B-61：必胡开关在开局页是“放炮开着才画”（读 ui.js），课里列它的地方就得这样说；ui.js 改成一直画，这句话也得跟着改
+    eq('start page: ui.js draws the 放炮必胡 switch only while 放炮 is on', MUST_ONLY_WITH_FANG, true);
+    if (MUST_ONLY_WITH_FANG !== /放炮必胡（[^）]*放炮开着才有这个开关）/.test(m[2])) fail('modes#3', 'the start page draws the 放炮必胡 switch only while 放炮 is on, so where it is listed the text must say 放炮开着才有这个开关: ' + m[2]);
+    if (!/跑牌自动进行（[^）]*关掉[^）]*问你[^）]*）/.test(m[2])) fail('modes#3', '跑牌自动进行 is not explained where it is listed (关掉…问你…): ' + m[2]);
   }
   const lj = TU.LESSONS2.find((x) => x.id === 'lengjiang').steps[1], t = TU.fmt(lj.text.join(''));
   if (!/开局页上的开关/.test(t)) fail('lengjiang#2', 'it must point at the switches of the start page (not at one of them): ' + t);
@@ -1325,7 +1351,7 @@ function checkFactText() {
   // 前三课的小改：每处钉在它所在的那一步
   for (const [k, res] of Object.entries(STEP_PHRASES)) res.forEach((re) => { if (!re.test(stepText[k] || '')) fail('step phrases ' + k, 'this step no longer says ' + re); });
   // 按位置钉住的句子、术语的解释、“有 N 件事”、文字和场景的对应、开局页的四个开关、断言自己的文字
-  checkSpots(); checkTerms(); checkCount(); checkSceneWords(); checkSwitchText(); checkFactText();
+  checkSpots(); checkTerms(); checkCount(); checkPickText(); checkSceneWords(); checkSwitchText(); checkFactText();
   // “第 N 课”指的是真讲碰、吃、偎、提、跑的那一课
   for (const [k, t] of Object.entries(stepText)) for (const m of t.matchAll(/第 (\d+) 课/g)) { const tgt = L[+m[1] - 1]; if (!tgt || !['peng', 'chi', 'wei', 'ti', 'pao'].every((f) => tgt.steps.some((s) => s.facts.indexOf(f) >= 0))) fail(k, '第 ' + m[1] + ' 课 is not the lesson that teaches 碰、吃、偎、提、跑'); }
   // 第 3 课副标题：写的是课文里用的词（翻牌、拿牌、打牌），不再有“抢牌”
@@ -1491,12 +1517,29 @@ function checkFactText() {
     setTo('SCENE: round#1 gives 冷江 the 祁东 number (X8)', ST('round#1'), 0, '祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:qidong} 张，庄家 {deal1:lengjiang} 张）。', checkSceneWords);
     setTo('SCENE: goal#5 gives 冷江 the 祁东 起胡线', ST('goal#5'), 0, '起胡线因玩法而不同：祁东六胡抢 {minHu:qidong} 胡息，冷江字牌 {minHu:qidong} 胡息（每人 {deal:lengjiang} 张）。开局页选玩法时能看到；教程里的例子都按祁东。', checkSceneWords);
     const sw = (list, tail, n) => '开局页能改的开关' + (n ? '有' + n + '个' : '') + '：' + list + (tail === undefined ? '；翻醒不能改。' : tail);
-    const four = '放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行';
+    const four = '放炮、放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）、打明跑、跑牌自动进行（关掉就先问你跑不跑）';
     setTo('SWITCHES: modes#3 says 三个', ST('modes#3'), 4, sw(four, undefined, '三'), checkSwitchText);
     setTo('SWITCHES: modes#3 does not say that 翻醒 cannot be changed', ST('modes#3'), 4, sw(four, '。'), checkSwitchText);
     setTo('SWITCHES: modes#3 leaves out 跑牌自动进行', ST('modes#3'), 4, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑'), checkSwitchText);
     setTo('SWITCHES: modes#3 lists 翻醒 as one of them', ST('modes#3'), 4, sw('翻醒、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行'), checkSwitchText);
     setTo('SWITCHES: modes#3 does not explain 放炮必胡', ST('modes#3'), 4, sw('放炮、放炮必胡、打明跑、跑牌自动进行'), checkSwitchText);
+    setTo('SWITCHES: modes#3 does not say that 放炮必胡 is only there while 放炮 is on (B-60)', ST('modes#3'), 4, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行（关掉就先问你跑不跑）'), checkSwitchText);
+    setTo('SWITCHES: modes#3 gives 跑牌自动进行 by name only (B-60)', ST('modes#3'), 4, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）、打明跑、跑牌自动进行'), checkSwitchText);
+    setTo('SPOTS: modes#3 says 放炮必胡 can always be changed (B-61)', ST('modes#3'), 4, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡，一直能改）、打明跑、跑牌自动进行（关掉就先问你跑不跑）'), checkSpots);
+    setTo('SPOTS: lengjiang#2 says 这几项 (翻醒 among them) can be changed with the switches (B-60)', ST('lengjiang#2'), 1, '这几项他也没说到，是暂定的。和你们家的打法不同，就用开局页上的开关改。', checkSpots);
+    setTo('SPOTS: priority#5 gives only half of the exception (B-60)', ST('priority#5'), 2, '翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了。', checkSpots);
+    setTo('SPOTS: priority#1 first sentence says 吃、碰、跑 (B-61)', ST('priority#1'), 0, '吃、碰、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', checkSpots);
+    setTo('SPOTS: priority#1 first sentence says 可选 (B-61)', ST('priority#1'), 0, '偎、提、跑是可选的，条件一到牌桌会问你；只有一个例外，下一步讲。', checkSpots);
+    setTo('SPOTS: priority#8 recap turns the order around (B-61)', ST('priority#8'), 1, '几家想要同一张牌：先吃，再碰，再自动跑，最后胡；几家都能胡，按座次问；翻牌的人自己偎、提时，别人不被问胡。', checkSpots);
+    setTo('SPOTS: priority#8 recap swaps 碰 and 自动跑 (B-61)', ST('priority#8'), 1, '几家想要同一张牌：先胡，再碰，再自动跑，最后吃；几家都能胡，按座次问；翻牌的人自己偎、提时，别人不被问胡。', checkSpots);
+    setTo('PICK: priority#4 body gives the 胡 to 下家, the answer stays 对家 (B-61)', ST('priority#4'), 0, '上家翻出了 三。你手里有 四五，能吃；下家的牌正好能胡；对家（坐在你对面的一位）手里有两张 三，能碰。', checkPickText);
+    setTo('PICK: priority#4 answer changed to 下家, the body still says 对家 can 胡 (B-61)', sb('priority#4'), 'answer', 's1', checkPickText);
+    setTo('PICK: priority#4 body says two seats can 胡', ST('priority#4'), 0, '上家翻出了 三。你手里有 四五，能吃；下家手里有两张 三，能胡；对家（坐在你对面的一位）的牌正好能胡。', checkPickText);
+    setTo('COUNT: pitfalls#1 lists five things, one of them is something else (B-61, A14)', ST('pitfalls#1'), 0, things('五件', '自己打出或翻出的牌、放过的牌（这两种叫臭牌）、吃牌时手里有同一张（比牌）、放过的胡（过胡）、打明跑'), checkCount);
+    setTo('COUNT: pitfalls#1 lists the five things in another order', ST('pitfalls#1'), 0, things('五件', '自己打出或翻出的牌、放过的牌（这两种叫臭牌）、放过的胡（过胡）、吃牌时手里有同一张（比牌）、没牌可打（死手）'), checkCount);
+    setTo('COUNT: pitfalls#1 has one more sentence, a false one (B-61)', ST('pitfalls#1'), 1, '每件事先讲一句规矩，再给你一个牌桌上的场景，问你会发生什么。臭牌过一轮就能再吃。', checkCount);
+    setTo('COUNT: pitfalls#1 has a false sentence in front of the list', ST('pitfalls#1'), 0, '死手还能胡。' + things('五件', five), checkCount);
+    setTo('COUNT: a practice step of pitfalls is about something else than what the list says', sb('pitfalls#5'), 'title', '打明跑：放过的胡', checkCount);
     setTo('SWITCHES: modes#3 is the old sentence (这几项在开局页可以自己改)', ST('modes#3'), 4, '这几项在开局页可以自己改：放炮、放炮必胡、打明跑。', checkSwitchText);
     setTo('SWITCHES: lengjiang#2 points at 放炮 only', ST('lengjiang#2'), 1, '这几项他也没说到，是暂定的。和你们家的打法不同，就在开局页把“放炮”关掉。', checkSwitchText);
     setTo('SWITCHES: the FACT startsw says 翻醒 instead of 放炮必胡 (i17)', TU.FACTS.startsw, 'text', '放炮、翻醒、打明跑、跑牌自动进行四项，开局页上可以自己开关（放炮必胡只在放炮开着时才有，跑牌自动进行和放炮无关）；选玩法时四项回到该玩法的默认值', checkSwitchText);
