@@ -82,16 +82,31 @@ const stackGeo = (n, a) => {
 };
 function fanHtml() {
   const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
-  const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts();
+  const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts(), eat = chiUses(U.pending);
   let h = '';
   st.forEach((g, gi) => {
     const ang = ((gi - (n - 1) / 2) * step).toFixed(1), geo = stackGeo(g.length, Math.abs(ang));
     g.forEach((t, k) => {
       const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : '') + (eat && eat[t] > 0 && eat[t]-- ? ' eat' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
     });
   });
   return h;
+}
+// ---- the 吃 question shows what the 吃 takes ----
+// A plan (chiPlans in engine.js) is a list of groups of three: the first one takes the card on the table, every further one is a 比牌 made of hand cards only.
+// With one way to 吃, the 吃 button takes it at once, so the question itself shows it: chiPlanHtml draws the groups as columns of small tiles under the question
+// (吃 beside the first, the card from the table ringed; 比 beside each further one), and chiUses says how many of each hand card it takes, which fanHtml rings
+// in the fan (.eat: a ring only, no card moves). With several ways nothing is drawn or ringed: the question says how many there are, and 吃 opens the chooser.
+function chiUses(p) {
+  if (!p || p.type !== 'chi' || p.plans.length !== 1) return null;
+  const need = {}; for (const g of p.plans[0]) for (const t of g) need[t] = (need[t] || 0) + 1;
+  need[p.c]--;
+  return need;
+}
+function chiPlanHtml(p) {
+  let left = 1;
+  return '<div class="cp">' + p.plans[0].map((g, i) => '<div class="cpg" data-kind="' + (i ? 'bi' : 'chi') + '"><span class="lab2">' + (i ? '比' : '吃') + '</span><div>' + g.map((t) => T(t, !i && t === p.c && left-- > 0 ? 'in' : '')).join('') + '</div></div>').join('') + '</div>';
 }
 function groupsHtml(groups, mark) {
   let left = 1;
@@ -339,7 +354,9 @@ function draw() {
   else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'pao') hint = '要跑 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
+  if (t === 'chi' && p.plans.length > 1) hint += '<br><span class="cpn">有 ' + p.plans.length + ' 种吃法，点「吃」来选</span>';
   if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
+  if (t === 'chi' && p.plans.length === 1) hint += chiPlanHtml(p);
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =

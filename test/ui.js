@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, huwhy, ring, speed; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -1279,6 +1279,134 @@ async function huWhyChecks(browser) {
   await huWhyStep(browser, 1280, 800, false, 'lengjiang');
 }
 
+// ---- the 吃 question shows what the 吃 takes (ONLY=chi) ----
+// 吃 with one way to do it is done at one press, so the question has to show what it takes: the groups of the plan under the question (吃 for the one with the card
+// from the table, that card ringed; 比 for each further group) and a ring on every hand card the plan uses. With several ways the question says how many and draws nothing.
+// The hands are set by hand (whySetup above), the card is 四 and the real engine asks on the real page:
+//  - one: 三五 in hand, one way: 吃 三四五, 四 ringed, 三 and 五 ringed in the hand and nothing else
+//  - bi: 三三五五四: one way, 三四五 and a 比 三四五; all five hand cards ringed. Pressing 吃 here does the 吃: two melds, no ring or plan left
+//  - bi2: 二三三四四五五六: the 碰 is asked first (no plan, no ring; nor on a 跑 question swapped in for a moment); after 过 the one way has three groups, the most a 吃 can take
+//  - multi: 二三五六: three ways: 有 3 种吃法，点「吃」来选, no plan, no ring; 吃 opens the chooser with three plans; after 返回 and 过 nothing is left
+// On every question the table has no overlap and nothing outside the stage, the plan lies inside its box and the box does not touch the hand; and once more on the fullest board.
+const CHI_CASES = {
+  qidong: [
+    { name: 'one', hand: '三五一七九十壹贰伍陆捌玖拾柒', groups: [['吃', '三四五']], eat: '三五' },
+    { name: 'bi', hand: '三三五五四一七九十壹贰陆玖拾', groups: [['吃', '三四五'], ['比', '三四五']], eat: '三三四五五', take: true },
+    { name: 'bi2', hand: '二三三四四五五六一九十壹玖拾', peng: true, groups: [['吃', '二三四'], ['比', '三四五'], ['比', '四五六']], eat: '二三三四四五五六' },
+    { name: 'multi', hand: '二三五六一七九十壹贰伍陆捌玖', ways: 3 }
+  ],
+  lengjiang: [
+    { name: 'one', hand: '八八八拾拾拾三五一七九十壹贰伍陆捌玖柒柒', groups: [['吃', '三四五']], eat: '三五' },
+    { name: 'bi', hand: '八八八拾拾拾三三五五四一七九十壹贰陆玖柒', groups: [['吃', '三四五'], ['比', '三四五']], eat: '三三四五五', take: true },
+    { name: 'bi2', hand: '八八八拾拾拾二三三四四五五六一九十壹玖柒', peng: true, groups: [['吃', '二三四'], ['比', '三四五'], ['比', '四五六']], eat: '二三三四四五五六' },
+    { name: 'multi', hand: '八八八拾拾拾二三五六一七九十壹贰伍陆捌玖', ways: 3 }
+  ]
+};
+// what the question shows: its words, the plan (label and cards of each group, the ringed tile), the sentence about several ways, the ringed hand cards; whether the plan lies
+// inside its box, and how much of the box and of the fan lie on each other (px², sampled every 3 px)
+const CHI_READ = `(()=>{const box=[...document.querySelectorAll('#stage [aria-live]')].find((e)=>!e.closest('.tgp')),cps=[...box.querySelectorAll('.cp')],cp=cps[0],b=box.getBoundingClientRect(),n=box.querySelector('.cpn');
+const inside=(e)=>{const r=e.getBoundingClientRect();return r.left>=b.left-0.5&&r.right<=b.right+0.5&&r.top>=b.top-0.5&&r.bottom<=b.bottom+0.5};
+let touch=0;for(let x=b.left+1.5;x<b.right;x+=3)for(let y=b.top+1.5;y<b.bottom;y+=3)if(document.elementsFromPoint(x,y).some((o)=>o.matches('.fan button')))touch++;
+const tiles=cp?[...cp.querySelectorAll('.t')]:[];let over=0;for(let i=0;i<tiles.length;i++)for(let j=i+1;j<tiles.length;j++){const p=tiles[i].getBoundingClientRect(),q=tiles[j].getBoundingClientRect();if(Math.min(p.right,q.right)-Math.max(p.left,q.left)>0.5&&Math.min(p.bottom,q.bottom)-Math.max(p.top,q.top)>0.5)over++}
+return {type:U.pending&&U.pending.type,text:box.textContent,plans:cps.length+document.querySelectorAll('#stage .cp').length-cps.length,groups:cp?[...cp.querySelectorAll('.cpg')].map((g)=>[g.querySelector('.lab2').textContent,[...g.querySelectorAll('.t')].map((t)=>t.textContent).join('')]):[],
+ringed:cp?[...cp.querySelectorAll('.t.in')].map((t)=>t.textContent+'@'+[...cp.querySelectorAll('.cpg')].indexOf(t.closest('.cpg'))).join():'',in:cp?tiles.every(inside)&&inside(cp):true,over,sideways:box.scrollWidth>box.clientWidth,touch:touch*9,glyph:tiles.length?parseFloat(getComputedStyle(tiles[0]).fontSize)*U.k:null,
+ways:n?n.textContent:null,waysIn:n?inside(n):true,eat:[...document.querySelectorAll('.fan button.eat')].map((e)=>+e.dataset.t).sort((x,y)=>x-y).map((t)=>cname(t)).join(''),eatAnywhere:document.querySelectorAll('#stage .eat').length,
+moved:[...document.querySelectorAll('.fan button')].map((e)=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map((v)=>v.toFixed(1)).join()}).join('|'),chooser:document.querySelectorAll('#stage .plan').length}})()`;
+// the same question with the rings and the plan taken away (what main drew): the hand must stand exactly where it stood
+const CHI_BARE = `(()=>{const keep=U.pending.plans;U.pending.plans=keep.concat([keep[0]]);render();const r=[...document.querySelectorAll('.fan button')].map((e)=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map((v)=>v.toFixed(1)).join()}).join('|');U.pending.plans=keep;render();return r})()`;
+const CHI_AS_PAO = `(()=>{const keep=U.pending;U.pending={type:'pao',c:keep.c,kind:'kan',resolve(){}};render();const r=${CHI_READ};U.pending=keep;render();return r})()`;
+async function chiStep(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 吃法 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {}); U.fast = true");
+  await press('[data-act=start]');
+  const shot = (what) => pg.screenshot({ path: path.join(OUT, 'chi-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-' + what + '.png') });
+  const layout = async (what, q) => {
+    const m = await pg.evaluate(isPhone ? MEASURE : MEASURE.replace("q('.mt')", "q('.row')")), ov = m.overlaps.filter((x) => x.indexOf('below fan top') < 0 || isPhone);
+    if (ov.length) fail(tag, what + ': overlaps ' + ov.join(', '));
+    if (m.off.length) fail(tag, what + ': outside the stage ' + m.off.join(', '));
+    if (!q.in || !q.waysIn || q.sideways) fail(tag, what + ': the plan or the sentence leaves its box');
+    if (q.over) fail(tag, what + ': ' + q.over + ' pair(s) of tiles of the plan lie on each other');
+    if (q.touch) fail(tag, what + ': the box lies on the hand (' + q.touch + ' px²)');
+    if (q.glyph != null && q.glyph < 12) fail(tag, what + ': the tiles of the plan are ' + q.glyph.toFixed(1) + ' px on the screen, want 12 or more');
+  };
+  const none = (what, q) => {          // nothing of a 吃 on the page
+    if (q.plans || q.groups.length) fail(tag, what + ': a plan is drawn: ' + JSON.stringify(q.groups));
+    if (q.eat || q.eatAnywhere) fail(tag, what + ': hand cards are ringed: ' + JSON.stringify(q.eat) + ' (' + q.eatAnywhere + ')');
+    if (q.ways != null || /种吃法/.test(q.text)) fail(tag, what + ': the sentence about several ways is on the page: ' + JSON.stringify(q.text));
+  };
+  const waitFor = async (what, expr) => { try { await pg.waitForFunction(expr, null, { timeout: 5000 }); return true; } catch (e) { fail(tag, what + ': never got to ' + expr + ' (the table has ' + (await state(pg)) + ')'); return false; } };
+  let asked = 0;
+  for (const cs of CHI_CASES[mode]) {
+    const what = cs.name;
+    if (!(await pg.evaluate(whySetup, { hand: cs.hand, src: 'flip', by: -1, names: CARD_NAMES }))) { fail(tag, what + ': the hand of the case is not a full hand'); continue; }
+    if (cs.peng) {          // the 碰 comes first: nothing of a 吃 on it, nor on a 跑 question for the same card
+      if (!(await waitFor(what, "U.pending && U.pending.type === 'peng'"))) continue;
+      const q0 = await pg.evaluate(CHI_READ);
+      if (q0.text.indexOf('要碰 四 吗？') < 0) fail(tag, what + ': the 碰 question is not on the table: ' + JSON.stringify(q0.text));
+      none(what + ' 碰', q0);
+      const q1 = await pg.evaluate(CHI_AS_PAO);
+      if (q1.text.indexOf('要跑 四 吗？') < 0) fail(tag, what + ': the 跑 question (swapped in) does not show: ' + JSON.stringify(q1.text));
+      none(what + ' 跑', q1);
+      await press('[data-act=pass]');
+    }
+    if (!(await waitFor(what, "U.pending && U.pending.type === 'chi'"))) continue;
+    asked++;
+    const q = await pg.evaluate(CHI_READ);
+    if (q.text.indexOf('要吃 四 吗？') < 0) fail(tag, what + ': the question is not on the table: ' + JSON.stringify(q.text));
+    if (cs.ways) {          // several ways: the sentence, no plan, no ring; 吃 opens the chooser
+      const want = '有 ' + cs.ways + ' 种吃法，点「吃」来选';
+      if (q.ways !== want) fail(tag, what + ': the sentence is ' + JSON.stringify(q.ways) + ', want ' + JSON.stringify(want));
+      if (q.plans || q.groups.length) fail(tag, what + ': a plan is drawn although there are ' + cs.ways + ' ways: ' + JSON.stringify(q.groups));
+      if (q.eat || q.eatAnywhere) fail(tag, what + ': hand cards are ringed although there are ' + cs.ways + ' ways: ' + JSON.stringify(q.eat));
+      await layout(what, q); if (isPhone ? w === 375 : mode === 'qidong') await shot(what);
+      await press('[data-act=chi]');
+      const c = await pg.evaluate(CHI_READ);
+      if (c.type !== 'chi' || c.chooser !== cs.ways) fail(tag, what + ': 吃 did not open the chooser with ' + cs.ways + ' plans (' + c.type + ', ' + c.chooser + ')');
+      await press('[data-act=back]'); await press('[data-act=pass]');
+      if (!(await waitFor(what + ' after 过', "!U.pending || U.pending.type !== 'chi'"))) continue;
+      none(what + ' after 过', await pg.evaluate(CHI_READ));
+      continue;
+    }
+    if (q.ways != null || /种吃法/.test(q.text)) fail(tag, what + ': one way, but the page talks of several: ' + JSON.stringify(q.text));
+    if (q.plans !== 1 || JSON.stringify(q.groups) !== JSON.stringify(cs.groups)) fail(tag, what + ': the plan is ' + JSON.stringify(q.groups) + ' (' + q.plans + ' on the page), want ' + JSON.stringify(cs.groups));
+    if (q.ringed !== '四@0') fail(tag, what + ': the ringed tile of the plan is ' + JSON.stringify(q.ringed) + ', want the 四 of the first group');
+    if (q.eat !== cs.eat || q.eatAnywhere !== cs.eat.length) fail(tag, what + ': the ringed hand cards are ' + JSON.stringify(q.eat) + ' (' + q.eatAnywhere + ' ringed things on the page), want ' + JSON.stringify(cs.eat));
+    if ((await pg.evaluate(CHI_BARE)) !== q.moved) fail(tag, what + ': the hand does not stand where it stands without the rings');
+    await layout(what, q); if (isPhone ? w === 375 || w === 360 : true) await shot(what);
+    if (cs.take) {          // one press of 吃 does it, as before; nothing of it is left on the page
+      await press('[data-act=chi]');
+      if (!(await waitFor(what + ' after 吃', "!U.pending && G.players[0].melds.length > 0"))) continue;          // G.react has done the 吃 (the discard is asked by the round, which is not running here)
+      const a = await pg.evaluate(CHI_READ), melds = await pg.evaluate("G.players[0].melds.map((m)=>m.kind+':'+m.cards.map((t)=>cname(t)).join(''))");
+      if (melds.join() !== cs.groups.map((g) => 'chi:' + g[1]).join()) fail(tag, what + ': after 吃 the melds are ' + JSON.stringify(melds));
+      none(what + ' after 吃', a);
+    } else {
+      await press('[data-act=pass]');
+      if (!(await waitFor(what + ' after 过', "!U.pending || U.pending.type !== 'chi'"))) continue;
+      none(what + ' after 过', await pg.evaluate(CHI_READ));
+    }
+  }
+  // the fullest board (every meld row full, 20 discards each, a full hand, the bar full so that the reason line is there too) with a 吃 of three groups
+  await pg.evaluate(STRESS.replace("U.pending={type:'discard',opts:[1],resolve(){}}", "me.melds[0].hu=G.minHu;U.pending={type:'chi',c:12,plans:[[[11,12,13],[2,12,12],[12,13,14]]],resolve(){}}"));
+  const s = await pg.evaluate(CHI_READ), sw = await pg.evaluate(WHY_READ);
+  if (s.groups.length !== 3 || s.plans !== 1) fail(tag, 'the fullest board: the plan of three groups is not drawn: ' + JSON.stringify(s.groups));
+  if (sw.count !== 1 || sw.lines !== 1 || !sw.inside) fail(tag, 'the fullest board: the reason line is not there with the plan, on one line, inside the box (' + JSON.stringify(sw.why) + ')');
+  await layout('the fullest board', s); await shot('stress');
+  console.log(tag, JSON.stringify({ asked, cases: CHI_CASES[mode].length, planGlyphPx: s.glyph && Math.round(s.glyph * 10) / 10 }));
+  if (asked !== CHI_CASES[mode].length) fail(tag, 'the table asked the 吃 in ' + asked + ' of ' + CHI_CASES[mode].length + ' cases');
+  await ctx.close();
+}
+async function chiChecks(browser) {
+  for (const [w, h] of PHONES) await chiStep(browser, w, h, true, 'qidong');
+  await chiStep(browser, 1280, 800, false, 'qidong');
+  for (const [w, h] of PHONES_3P) await chiStep(browser, w, h, true, 'lengjiang');
+  await chiStep(browser, 1280, 800, false, 'lengjiang');
+}
+
 // ---- the focus ring on the start page (B-56) ----
 // The start page scrolls inside the panel (.spb) on a small phone, and a scroll box cuts off what is outside it. Tab brings a button into view, but only just: without
 // scroll-padding on .spb the ring (3 px outline, 2 px off the button: 5 stage px) of a button at the edge was cut. Tab goes forward through every button of the page and
@@ -1374,6 +1502,7 @@ async function tabRings(browser, name, w, h, isPhone) {
     if (part('pao')) await paoChecks(browser, name);
     if (part('speed')) await speedChecks(browser, name);
     if (part('huwhy')) await huWhyChecks(browser);
+    if (part('chi')) await chiChecks(browser);
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
   }
