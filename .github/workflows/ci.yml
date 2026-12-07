@@ -21,14 +21,17 @@ jobs:
           cache: npm
       - name: Rules engine checks
         run: npm test
-  browser:
-    name: browser (${{ matrix.browser }})
+  # Each browser script runs as its own job, so a pull request waits for the longest script (test/ui.js, about 10 minutes)
+  # instead of all four one after another (about 20 minutes). Together the jobs run exactly what `npm run test:ui` runs.
+  ui:
+    name: ui (${{ matrix.browser }}, ${{ matrix.script }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
+        script: [ui, ui-ting, ui-tutorial, ui-notrim]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -37,12 +40,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
-      - name: Browser checks (portrait phone sizes and desktop, ${{ matrix.browser }})
-        run: npm run test:ui
+      - name: Browser checks (test/${{ matrix.script }}.js, ${{ matrix.browser }})
+        run: node test/${{ matrix.script }}.js
         env:
           BROWSERS: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: screenshots-${{ matrix.browser }}
+          name: screenshots-${{ matrix.browser }}-${{ matrix.script }}
           path: test-output
+          if-no-files-found: ignore
+  # Keeps the check names "browser (chromium)" and "browser (webkit)" that the docs and the branch protection plan use.
+  # Each is green only when every browser script job passed.
+  browser:
+    name: browser (${{ matrix.browser }})
+    needs: ui
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        browser: [chromium, webkit]
+    steps:
+      - name: All browser script jobs passed
+        run: |
+          echo "ui jobs: ${{ needs.ui.result }}"
+          test "${{ needs.ui.result }}" = success
