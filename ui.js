@@ -8,9 +8,9 @@ const KIND = { ti: '提', pao: '跑', wei: '偎', peng: '碰', chi: '吃', kan: 
 // pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮)
 // match: the settlement of a finished 放炮罚 match, shown with the result of the hand that ended it
 const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0 };
-// The start page's three switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming). Each starts at the value the chosen rule set has in MODES,
-// and choosing a rule set puts all three back to that rule set's values.
-const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao });
+// The start page's four switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself, RL-25). Each starts at the value the chosen rule set has in MODES,
+// and choosing a rule set puts all four back to that rule set's values.
+const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto });
 Object.assign(U, swOf(U.pick));
 let G;
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms));
@@ -123,17 +123,20 @@ function resultHtml() {
 function startHtml() {
   const m = MODES[U.pick];
   const modes = Object.keys(MODES).map((id) => { const x = MODES[id]; return '<button class="mode' + (id === U.pick ? ' on' : '') + '" data-mode="' + id + '" aria-pressed="' + (id === U.pick) + '"><b>' + x.name + '</b><small>' + x.n + ' 人 · 每人 ' + x.deal + ' 张 · ' + x.minHu + ' 胡起胡</small></button>'; }).join('');
-  // sp: with the three switches the page can be taller than a small phone's stage. The panel is a column (max-height: the stage less 14 above and below and the panel's padding at the top;
+  // sp: with the four switches the page can be taller than a small phone's stage. The panel is a column (max-height: the stage less 14 above and below and the panel's padding at the top;
   // the padding at the bottom is the buttons' own): .spb, everything down to the last line, scrolls inside it, and .stk, the buttons (新手教程, 开始), stays under it and is always in view.
   // The buttons are not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches).
-  // The sentences follow the switches. With 放炮必胡 on a discard that wins wins without a question, so the third one leaves 胡 out of what the player decides.
+  // The sentences follow the switches. With 放炮必胡 on a discard that wins wins without a question, so the third one leaves 胡 out of what the player decides;
+  // with 跑牌自动进行 off a 跑 is asked, so the third one moves 跑 from what happens by itself to what the player decides.
   return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' +
     '<div class="modes">' + modes + '</div>' +
-    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>偎、提、跑自动进行；吃、碰' + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
+    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
     // 放炮必胡 means something only while 放炮 is on: with 放炮 off the switch is not drawn at all (it keeps its value for when 放炮 is turned on again)
     (U.fang ? '<button class="chip tog" data-act="must" role="switch" aria-checked="' + U.must + '">放炮必胡：' + (U.must ? '开' : '关') + '</button>' : '') +
-    '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button></div>' +
+    '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button>' +
+    // 跑牌自动进行 does not depend on 放炮: it is on the page whatever the other switches say
+    '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') + '</div>' +
     '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
@@ -227,6 +230,8 @@ function packMelds(melds, W) {
   if (cur.length) rows.push(cur);
   return rows;
 }
+// The question 要跑 X 吗？ (paoAuto false) is asked on the bar of the 碰 question, in the same places and sizes: 跑 where 碰 is, 过 on, 吃 and 胡 off.
+const PAO_SEALS = '<button class="seal" data-act="chi" disabled>吃</button><button class="seal" data-act="pao">跑</button><button class="seal" data-act="pass">过</button><button class="seal hu" data-act="hu" aria-label="胡" disabled>胡</button>';
 // The opponents sit side by side across the top: 上家 · 对家 · 下家 with four players, 上家 · 下家 with three
 // (wider columns, so two melds fit on a row). The lower half is the player's own hand.
 function phoneHtml(P, me, t, hu, pct, hint) {
@@ -240,6 +245,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
   const acts = t === 'discard'
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
+    : t === 'pao' ? PAO_SEALS
     : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:34px">' + (U.fast ? '快' : '正常') + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
@@ -305,6 +311,7 @@ function draw() {
   let hint = '';
   if (t === 'hu') hint = '可以胡，<b class="gold">' + p.h.hu + ' 胡息</b>';
   else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
+  else if (t === 'pao') hint = '要跑 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
@@ -323,13 +330,14 @@ function draw() {
     '<div class="fan">' + fanHtml() + '</div>' +
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
-    '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button></div>' +
+    (t === 'pao' ? PAO_SEALS : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
     chooserHtml() + resultHtml();
 }
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
 const io = {
   askHu: (p, h, c) => p ? Promise.resolve(true) : ask({ type: 'hu', h, c }),
   askPeng: (p, c) => p ? Promise.resolve(true) : ask({ type: 'peng', c }),
+  askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : ask({ type: 'chi', c, plans }),
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
   event: async (type, d) => {
@@ -366,7 +374,8 @@ document.addEventListener('click', (e) => {
   if (act === 'fang') { U.fang = !U.fang; render(); return; }
   if (act === 'must') { U.must = !U.must; render(); return; }
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, xingBonus: 1 }); loop(); return; }
+  if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
+  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
@@ -380,6 +389,7 @@ document.addEventListener('click', (e) => {
   if (!p) return;
   if (act === 'hu' && p.type === 'hu') p.resolve(true);
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
+  else if (act === 'pao' && p.type === 'pao') p.resolve(true);
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
   else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
