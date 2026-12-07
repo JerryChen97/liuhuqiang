@@ -53,11 +53,27 @@
     ti: { text: '四张一样的牌是提：手里三张加自己翻出的第四张，或桌上已经偎着的牌自己又翻出第四张', engine: 'ti', ledger: 'RL-04' },
     pao: { text: '别人翻出或打出的牌，正好是你桌上偎的第四张，或你手里三张的第四张：跑，四张亮在桌上', engine: 'pao', ledger: 'RL-04' },
     paopeng: { text: '碰过的牌，只有从牌墩翻出的第四张才能跑，别人打出的不行', readme: '碰过的牌只能跑翻出来的第四张', engine: 'paopeng' },
+    pengself: { text: '桌上碰着的牌，自己翻出第四张：是跑，不是提', readme: '碰过的牌只能跑翻出来的第四张', engine: 'paopeng', ledger: 'RL-04' },
     meldhu: { text: '胡息：碰 小字 1、大字 3；偎 3、6；跑 6、9；提 9、12；吃按它成的门子算', engine: 'meldhu', ledger: 'RL-03' },
     doors: { text: '成牌有两处：手里凑成的门子（三张一组），和桌上亮出来的牌（吃、碰、偎、提、跑）；两处的胡息加在一起算', engine: 'meldsum', ledger: 'RL-03' },
     xiajia: { text: '下家：按顺序下一个轮到的人（牌桌上在右手边）', readme: '右（下家）', engine: 'flip' },
     anyone: { text: '胡和碰不限座位：别人翻出或打出的牌，谁手里的牌够，谁就可以胡、可以碰', engine: 'anyone', ledger: 'RL-04' },
     afterclaim2: { text: '吃或碰之后，那个人打一张牌，没人要就落进他的弃牌，之后从他的下家翻牌（不是原来的轮次）', engine: 'afterclaim2' },
+    afterwei: { text: '偎之后要从手里打出一张牌', engine: 'afterforced', ledger: 'RL-04' },
+    quadtwo: { text: '第一个提或跑之后要打一张牌；第二个提或跑起不用打牌（过张）', readme: '第二次提或跑不用打牌（过张）', engine: 'afterforced', ledger: 'RL-10' },
+    ownhu: { text: '自己翻出的牌如果同时能让你胡，牌桌先问你胡不胡，不胡才自动偎、提；别人翻出或打出的牌，能胡也先问胡，不胡才自动跑', engine: 'ownhu', ledger: 'RL-04' },
+    priority: { text: '同一张牌几家都想要：先问能胡的人；没人胡，能跑的人自动跑，不问；再问能碰的人；最后才问能吃的人', engine: 'priority', ledger: 'RL-04' },
+    multihu: { text: '几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；先说“胡”的人胡牌，后面的人不再问', engine: 'multihu', ledger: 'RL-09' },
+    dealti: { text: '发牌时手里有四张一样的，自动亮成提，不用翻牌', engine: 'opening' },
+    dealer2ti: { text: '庄家起手有两个提：不补牌也不打牌，直接轮到下家翻牌', readme: '庄家起手两提：不补张也不打牌，直接轮到下家翻牌', engine: 'opening', ledger: 'RL-12' },
+    fan2ti: { text: '闲家起手有两个提：补一张牌', readme: '闲家起手两提补一张', engine: 'opening', ledger: 'RL-10' },
+    firstdealer: { text: '第一局的庄家是随机的；之后谁胡了谁坐庄', engine: 'firstdealer', ledger: 'RL-01' },
+    chou: { text: '自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌', readme: '自己打出或翻出的牌（不论落地还是被别人拿走）之后不能再吃', engine: 'chou', ledger: 'RL-06' },
+    chou2: { text: '按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰（大字和小字是两种牌）', readme: '臭牌不能再吃碰', engine: 'chou', ledger: 'RL-05' },
+    bipai: { text: '吃牌时手里如果还有同样的牌，也要一起吃进去（比牌）；凑不成句子，就不能吃', readme: '吃牌时手里还有同一张必须比牌', engine: 'bipai', ledger: 'RL-04' },
+    guohu: { text: '放过一次胡之后，这一局里胡息没有比放过的那次高，就不会再问你胡不胡；更高才再问', readme: '过胡后胡息不增加不能再胡', engine: 'guohu', ledger: 'RL-08' },
+    sishou: { text: '死手：轮到打牌却没有牌可打，这一局不能胡、不能吃碰，照常翻牌，桌上的偎、提、跑仍会自动进行', readme: '死手：轮到打牌却无牌可打（例如偎完手里没牌）的一家本局不能胡、不能吃碰，照常翻牌，仍会被强制跑、提', engine: 'sishou', ledger: 'RL-13' },
+    mingpaoptr: { text: '有的玩法开着“打明跑”，有的关着；它是什么，第二层的玩法对照里讲', engine: 'modeshape', ledger: 'RL-14' },
     dealer: { text: '庄家：谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄', readme: '谁胡谁坐庄，黄牌不换庄', engine: 'dealer', ledger: 'RL-01' },
     deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
     discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
@@ -149,7 +165,7 @@
           },
           ok: '对！全部成了门子，胡息 {hu:A}，够起胡线 {minHu:qidong}，按“胡”。' },
         { type: 'recap', title: '这一课学了什么', facts: ['goal', 'minhu', 'hutable', 'pair'],
-          text: ['胡牌：牌全部成门子，胡息够起胡线。', '胡息看每个门子：一二三、二七十小字 3，壹贰叁、贰柒拾大字 6，坎小字 3 大字 6，其余一句话和绞牌 0。', '有提或跑的时候，还要多一对一样的牌当将，学到提和跑再讲。', DISCLAIMER] }
+          text: ['胡牌：牌全部成门子，胡息够起胡线。', '胡息看每个门子：一二三、二七十小字 3，壹贰叁、贰柒拾大字 6，坎小字 3 大字 6，其余一句话和绞牌 0。', '有提或跑的时候，还要多一对一样的牌当将，第 {lesson:melds} 课讲。', DISCLAIMER] }
       ]
     },
     {
@@ -216,20 +232,96 @@
             pass: '过是不要这张牌。你想吃它，不要过。'
           },
           ok: '对！四五 加上 三，是一句话 三四五，按“吃”。' },
-        { type: 'look', title: '偎：自己翻出的一对', facts: ['wei', 'forced'],
-          text: ['自己翻出的牌，手里正好有一对一样的，必须偎：三张亮在桌上，自动进行，不用按按钮。', '偎是强制的，不能把这一对拆开去凑别的门子。'],
+        { type: 'look', title: '偎：自己翻出的一对', facts: ['wei', 'forced', 'afterwei'],
+          text: ['自己翻出的牌，手里正好有一对一样的，必须偎：三张亮在桌上，自动进行，不用按按钮。', '偎是强制的，不能把这一对拆开去凑别的门子。偎之后，还要打一张牌。'],
           scene: [{ flow: [{ cards: '七七', cap: '手里' }, '＋', { cards: '七', cap: '自己翻出' }, '→', { meld: { kind: 'wei', cards: '七七七' } }] }] },
-        { type: 'look', title: '提：四张一样', facts: ['ti', 'forced'],
-          text: ['四张一样的牌是提：手里有三张，自己再翻出第四张；或者桌上已经偎着的，自己又翻出第四张。', '提也是强制的，自动进行。'],
+        { type: 'look', title: '提：四张一样', facts: ['ti', 'pengself', 'forced', 'quadtwo'],
+          text: ['四张一样的牌是提：手里有三张，自己再翻出第四张；或者桌上已经偎着的，自己又翻出第四张。碰着的，自己翻出第四张是跑，不是提。', '提也是强制的，自动进行。第一个提或跑之后，还要打一张牌，第二个起不用。'],
           scene: [{ flow: [{ cards: '九九九', cap: '手里' }, '＋', { cards: '九', cap: '自己翻出' }, '→', { meld: { kind: 'ti', cards: '九九九九' } }] }] },
-        { type: 'look', title: '跑：别人翻出第四张', facts: ['pao', 'paopeng', 'forced'],
-          text: ['别人翻出的牌，是你桌上偎或碰的第四张，或是你手里三张的第四张，你就跑：四张亮在桌上，自动进行。', '别人打出的牌也能跑，只有碰过的牌不行：碰过的牌，只有从牌墩翻出的第四张才能跑。'],
+        { type: 'look', title: '跑：别人翻出第四张', facts: ['pao', 'paopeng', 'forced', 'quadtwo'],
+          text: ['别人翻出的牌，是你桌上偎或碰的第四张，或是你手里三张的第四张，你就跑：四张亮在桌上，自动进行。', '别人打出的牌也能跑，只有碰过的牌不行：碰过的牌，只有从牌墩翻出的第四张才能跑。', '跑之后也要打一张牌（第二个提或跑起不用）。'],
           scene: [{ flow: [{ meld: { kind: 'wei', cards: '三三三' } }, '＋', { cards: '三', cap: '别人翻出' }, '→', { meld: { kind: 'pao', cards: '三三三三' } }] }] },
         { type: 'look', title: '亮出来的牌，几胡', facts: ['meldhu', 'hutable', 'pair'],
           text: ['碰：小字 {mh:pengS}，大字 {mh:pengB}；偎：{mh:weiS}，{mh:weiB}；跑：{mh:paoS}，{mh:paoB}；提：{mh:tiS}，{mh:tiB}。吃按它成的门子算：一二三、二七十 3，壹贰叁、贰柒拾 6，其余 0。', '有提或跑时，胡牌还要多一对一样的牌当将。'],
           scene: [{ table: [{ kind: 'peng', cards: '三三三' }, { kind: 'wei', cards: '四四四' }, { kind: 'pao', cards: '五五五五' }, { kind: 'ti', cards: '六六六六' }] }, { table: [{ kind: 'peng', cards: '叁叁叁' }, { kind: 'wei', cards: '肆肆肆' }, { kind: 'pao', cards: '伍伍伍伍' }, { kind: 'ti', cards: '陆陆陆陆' }] }] },
         { type: 'recap', title: '这一课学了什么', facts: ['melds5', 'meldsum', 'forced', 'peng', 'chi', 'wei', 'ti', 'pao', 'meldhu'],
           text: ['亮出来的牌有五种：吃、碰、偎、提、跑，胡息和手里的牌加在一起算。', '偎、提、跑是强制的，自动进行；吃、碰、胡可选，不想要就按“过”。', '碰：一对加别人的一张。吃：两张加一张凑门子。偎：自己翻出，手里有一对。提、跑：四张一样。', DISCLAIMER] }
+      ]
+    },
+    {
+      id: 'priority', title: '优先级和强制动作', blurb: '几家抢一张牌谁先，哪些动作是自动的',
+      steps: [
+        { type: 'say', title: '哪些自动，哪些要你按', facts: ['forced'],
+          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。'] },
+        { type: 'press', title: '能胡就先问你胡不胡', facts: ['ownhu', 'forced'],
+          text: ['你自己翻出了 七，手里有一对 七，本来要偎。可是这张牌能让你胡。', '能胡就先问你胡不胡。点对的按钮。'],
+          scene: [{ center: '七' }, { acts: true }, { fan: '七七|一二三|壹贰叁|四五六|肆伍陆', still: true }],
+          answer: 'hu',
+          wrong: {
+            chi: '手里是一对 七，不是用来吃的。这张牌能让你胡，先看胡。',
+            peng: '自己翻出的牌不用碰，一对加上它会自动偎。这张牌能让你胡，先看胡。',
+            pass: '按“过”就是不胡，这张牌会自动偎。可是这手牌能胡，想赢就别放过。'
+          },
+          ok: '对！偎、提、跑也要让路：能胡，牌桌先问你胡不胡，不胡才自动进行。' },
+        { type: 'say', title: '几家都想要同一张牌', facts: ['priority'],
+          text: ['一张牌几家都想要，按这个先后来：先问谁能胡；没人胡，能跑的人自动跑；再问谁能碰；最后才问谁能吃。', '胡最大，其次是碰，吃排在最后。'] },
+        { type: 'press', title: '这张牌归谁', facts: ['priority'],
+          text: ['上家翻出了 三。你手里有 四五，能吃；下家手里有两张 三，能碰；对家的牌正好能胡。', '三家都想要，这张牌归谁？'],
+          scene: [{ center: '三' }, { pick: [['s0', '你'], ['s1', '下家'], ['s2', '对家']] }, { fan: '四五|九十|壹贰|肆陆|柒拾|捌玖|六八', still: true }],
+          answer: 's2',
+          wrong: {
+            s0: '吃排在最后：有人能碰，有人能胡，先轮不到你。',
+            s1: '碰比吃先，可是对家能胡，胡比碰还先。'
+          },
+          ok: '对！先问能胡的，对家胡了，牌就是他的。他要是不胡，才轮到下家碰，最后才是你吃。' },
+        { type: 'say', title: '几家都能胡，先问谁', facts: ['multihu'],
+          text: ['几家都能胡同一张牌，这个游戏里按座次一家一家问：翻出的牌，先问翻牌的人，再问他的下家、下下家；打出的牌，从打牌人的下家问起。', '先说“胡”的人胡牌，后面的人不再问。'] },
+        { type: 'say', title: '开局：起手有提', facts: ['dealti', 'dealer2ti', 'fan2ti', 'deal'],
+          text: ['发完牌，手里有四张一样的，自动亮成提，不用翻牌。', '平时庄家先打一张牌；起手有两个提就不一样：庄家不补牌也不打牌，直接轮到下家翻牌；闲家补一张牌。'],
+          scene: [{ table: [{ kind: 'ti', cards: '五五五五' }, { kind: 'ti', cards: '伍伍伍伍' }] }] },
+        { type: 'say', title: '第一局谁坐庄', facts: ['firstdealer', 'dealer'],
+          text: ['第一局的庄家是随机的。之后谁胡了，下一局谁坐庄；黄牌（没人胡）不换庄。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['forced', 'ownhu', 'priority', 'multihu', 'dealer2ti', 'fan2ti', 'firstdealer'],
+          text: ['偎、提、跑自动进行，吃、碰、胡要你按；能胡的牌，先问你胡不胡。', '几家想要同一张牌：先胡，再自动跑，再碰，最后吃；几家都能胡，按座次问。', '起手有两个提：庄家不补不打，闲家补一张；第一局的庄家是随机的。', DISCLAIMER] }
+      ]
+    },
+    {
+      id: 'pitfalls', title: '容易踩的坑', blurb: '臭牌、比牌、过胡、死手',
+      steps: [
+        { type: 'say', title: '四个容易踩的坑', facts: [],
+          text: ['有四件事，新手在牌桌上最容易踩：放过的牌、吃牌时手里有同一张、放过的胡、没牌可打。', '每件事先讲一句规矩，再给你一个牌桌上的场景，问你会发生什么。'] },
+        { type: 'press', title: '臭牌：自己打出的牌', facts: ['chou'],
+          text: ['自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌。', '你前面打出过一张 三，没人要。现在上家又翻出一张 三，你手里有 四五。牌桌会问你吃不吃吗？'],
+          scene: [{ center: '三' }, { pick: [['ask', '会问'], ['no', '不会问']] }, { fan: '四五|九十|壹贰|肆陆|柒拾|捌玖|六八', still: true }],
+          answer: 'no',
+          wrong: { ask: '你自己打出过 三，同样的牌这一局不能再吃，牌桌不会问你。' },
+          ok: '对！自己打出或翻出的牌，这一局里你不能再吃同样的牌，牌桌也就不问了。' },
+        { type: 'press', title: '臭牌：你放过的牌', facts: ['chou2'],
+          text: ['你按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰。', '你放过了小字 三。后来翻出一张大字 叁，你手里有 肆伍。牌桌会问你吃不吃吗？'],
+          scene: [{ center: '叁' }, { pick: [['ask', '会问'], ['no', '不会问']] }, { fan: '肆伍|一二|六七|八九|壹陆|柒捌|玖拾', still: true }],
+          answer: 'ask',
+          wrong: { no: '放过的是小字 三，大字 叁 是另一种牌，不受影响，牌桌会问你。' },
+          ok: '对！只有同样的那种牌才不能再吃：小字 三 不能吃了，大字 叁 还能吃。' },
+        { type: 'press', title: '比牌：手里还有同一张', facts: ['bipai'],
+          text: ['吃牌的时候，手里如果还有同样的牌，也要一起吃进去，这叫比牌；凑不成句子，就不能吃。', '上家翻出了 三。你手里有 四五 和 一二，还有一张 三。怎么吃？'],
+          scene: [{ center: '三' }, { pick: [['a', '吃 三四五'], ['b', '三四五 和 一二三'], ['c', '不能吃']] }, { fan: '四五|一二|三|九十|壹贰|肆陆|柒拾|捌', still: true }],
+          answer: 'b',
+          wrong: { a: '手里那张 三 也要一起吃进去，不能留着。', c: '手里还有 一二，那张 三 凑得成句子，所以能吃。' },
+          ok: '对！手里的 三 和 一二 凑成一二三，和 三四五 一起吃。' },
+        { type: 'press', title: '过胡：放过的胡', facts: ['guohu'],
+          text: ['放过一次胡之后，这一局里胡息没有比放过的那次高，就不会再问你胡不胡。', '上家翻出 三，你能胡，你按了“过”。后来又翻出一张 三，胡息还是一样。会再问你吗？'],
+          scene: [{ center: '三' }, { pick: [['ask', '会问'], ['no', '不会问']] }, { fan: '一二|二七十|三四五|六七八|九九玖', still: true }],
+          answer: 'no',
+          wrong: { ask: '你放过一次了，胡息一样，就不能再胡，牌桌不会问你。' },
+          ok: '对！放过之后，胡息要比放过的那次高，才会再问你；一样或更少，就不能再胡了。' },
+        { type: 'press', title: '死手：没牌可打', facts: ['sishou'],
+          text: ['轮到你打牌，手里却没有牌可打（比如偎完手里没牌了），这叫死手：这一局不能胡、不能吃碰，但照常翻牌。', '你桌上偎着 五，这时第四张 五 翻出来了。会怎样？'],
+          scene: [{ table: [{ kind: 'wei', cards: '五五五' }] }, { center: '五' }, { pick: [['hu', '问我胡不胡'], ['pao', '自动跑'], ['no', '什么也不发生']] }],
+          answer: 'pao',
+          wrong: { hu: '死手不能胡，牌桌不会问你。', no: '死手也照样被强制跑、提：这张牌自动跑。' },
+          ok: '对！死手不能胡、不能吃碰，可桌上的偎、提、跑照样自动进行：偎着的 五 自动变成跑。' },
+        { type: 'recap', title: '这一课学了什么', facts: ['chou', 'chou2', 'bipai', 'guohu', 'sishou', 'mingpaoptr'],
+          text: ['臭牌：自己打出、翻出、放过的牌，这一局不能再吃（放过不碰的牌也不能再碰）。', '比牌：吃的时候手里还有同样的牌，要一起吃进去。过胡：胡息没有更高，不能再胡。死手：没牌可打，不能胡、吃、碰。', '有的玩法还有“打明跑”，第二层讲。', DISCLAIMER] }
       ]
     }
   ];
@@ -393,7 +485,7 @@
   }
 
   // 课程列表里还没做的条目（只是占位，不能点）
-  const COMING = ['优先级和强制动作', '容易踩的坑：臭牌、比牌、过胡'];
+  const COMING = [];          // 第一层课程列表后面“敬请期待”的占位（课名）；六课都做完了，现在是空的，常量留着给列表代码用
 
   // 文字里的 {…}：换成引擎里的值
   function fmt(s) {
@@ -460,6 +552,8 @@
       : '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>') + '</div>' : '';
     return '<div class="tcenter">' + pile + S(c ? tiles(c)[0] : -1, { two: true, cls: 'hl', style: 'position:relative;' + big + 'transform:rotate(-4deg)' }) + '</div>';
   };
+  // 几个写着字的选项按钮（第 5、6 课）：按下去和 acts 里的四个印章一样，走 press 的判断（data-v 是选项的值）
+  const pickHtml = (opts) => '<div class="tacts tpick">' + opts.map((o) => '<button class="tpk" data-tact="press" data-v="' + o[0] + '">' + o[1] + '</button>').join('') + '</div>';
   const actsHtml = () => '<div class="tacts">' + [['chi', '吃'], ['peng', '碰'], ['pass', '过']].map((a) => '<button class="seal" data-tact="press" data-v="' + a[0] + '">' + a[1] + '</button>').join('') +
     '<button class="seal hu" data-tact="press" data-v="hu" aria-label="胡">胡</button></div>';
   // 桌上亮着的牌：直接用 ui.js 画牌桌的函数（meldHtml 电脑、meldT 手机），和牌桌上一模一样（偎、提只翻开一张）
@@ -498,6 +592,7 @@
       else if (s.win) top += winHtml(s.win);
       else if (s.center) top += centerHtml(s.center, s.deck);
       else if (s.acts) top += actsHtml();
+      else if (s.pick) top += pickHtml(s.pick);
       else if (s.compare) top += cmpHtml(s.compare);
       else if (s.fan) {
         const stacks = stacksOf(s.fan), tg = s.target ? t1(s.target) : null;
