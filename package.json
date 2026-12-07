@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "test": "node test/sim.js && node test/hucheck.js && node test/mingtang.js && node test/flow.js && node test/ting.js && node test/stacks.js && node test/tutorial.js",
-    "test:ui": "node test/diag.js"
+    "test:ui": "START_ONLY=1 node test/ui.js"
   },
   "devDependencies": {
     "playwright": "1.63.0"
