@@ -12,8 +12,11 @@
 //  6. 放炮必胡 (the engine's mustHuDiscard, off in both rule sets as they are played, switched on per game below): a win on another
 //     seat's discard is then made without asking, and the hint must still name exactly those seats; without it the engine asks
 //     before every win on a discard. Checked on every win, so a hint that promised a win the engine does not make (or the other way round) is a violation.
+//  7. 打明跑 (the engine's mingPao, on in 祁东 and off in 冷江 as they are played, the other setting played per game below): a discard that turns
+//     someone's 偎 into a 跑 bars the discarder from 吃/碰 for the rest of the round when the switch is on and bars nobody when it is off, and a
+//     barred seat is never asked. The bar changes who holds what, never who may win on a card, so every check above has to hold in both settings.
 // Usage: node test/ting.js [rounds=600] [passProbability=0.5] [specSample=0.05]. Runs every rule set the engine has,
-// with and without 放炮 where the engine has that switch, and 冷江 (放炮罚 scoring) with 放炮必胡 switched on. Exits 1 on any violation.
+// with and without 放炮 where the engine has that switch, each rule set with 打明跑 on and off, and 放炮必胡 switched on in both. Exits 1 on any violation.
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const ROUNDS = +process.argv[2] || 600, PASS = process.argv[3] != null ? +process.argv[3] : 0.5, SAMPLE = process.argv[4] != null ? +process.argv[4] : 0.05;
@@ -118,8 +121,8 @@ async function run(label, opts) {
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
       const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; return yes;
     },
-    askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); return Math.random() > PASS; },
-    askChi: async (p, c, plans) => { if (T.flip) T.flip.asked.push({ q: 'chi', p }); return Math.random() > PASS ? E.AI.chi(g.players[p], c, plans) : null; },
+    askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'peng' }); return Math.random() > PASS; },
+    askChi: async (p, c, plans) => { if (T.flip) T.flip.asked.push({ q: 'chi', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'chi' }); return Math.random() > PASS ? E.AI.chi(g.players[p], c, plans) : null; },
     askDiscard: async (p, opts) => {
       const pl = g.players[p], before = pl.hand.join('');
       const t = Math.random() < 0.5 ? opts[Math.floor(Math.random() * opts.length)] : E.AI.discard(pl, opts);
@@ -155,6 +158,7 @@ async function run(label, opts) {
       if (type === 'flip' || type === 'discard') {
         leftover(type);
         const P = d.p, c = d.c, n = N(), plP = g.players[P];
+        T.by = P; T.cardSrc = type; T.wei = new Set(type === 'discard' ? g.players.map((q, i) => i).filter((i) => i !== P && g.players[i].melds.some((m) => m.kind === 'wei' && m.t === c)) : []);
         if (type === 'flip') flipStart(P, c);
         const hints = g.players.map((_, p) => g.ting(p));
         if (type === 'discard') {
@@ -172,11 +176,17 @@ async function run(label, opts) {
         expectOffers(order, c, (p) => (p === P ? 'self' : type), hints);
         return;
       }
+      if (type === 'meld' && d.kind === 'pao' && T.cardSrc === 'discard' && T.wei.has(d.p)) { // the discard turned a 偎 into a 跑
+        const barred = !!g.players[T.by].mingpao;
+        if (g.mingPao) { inc('mingPaoBarred'); if (!barred) viol('mingPaoNotBarred', { label, by: T.by, c: d.c }); }
+        else { inc('mingPaoOffNoBar'); if (barred) viol('mingPaoBarredWhileOff', { label, by: T.by, c: d.c }); }
+      }
       if (type === 'meld' || type === 'drop' || type === 'huang') leftover(type);
     }
   };
   g = new E.Game(io, Object.assign({ xingBonus: 1 }, opts));
   if (opts.huDiscard === false && g.huDiscard !== false) return false; // this engine has no such switch
+  if (opts.mingPao != null && g.mingPao !== opts.mingPao) return false;
   for (let i = 0; i < ROUNDS; i++) { await g.playRound(); leftover('roundEnd'); inc('rounds'); }
   return true;
 }
@@ -189,11 +199,19 @@ async function run(label, opts) {
     const opts = {}; if (mode) opts.mode = mode; if (huDiscard === false) opts.huDiscard = false;
     variants.push([(mode || 'default') + (huDiscard === false ? ' / no 放炮' : ''), opts]);
   }
-  // 冷江 (放炮罚 scoring) as the pages that call it 放炮罚 describe it: a discard that can win must win. The switch is a game option; the rule set stays as played.
-  if (E.MODES && E.MODES.lengjiang) variants.push(['lengjiang / 放炮必胡', { mode: 'lengjiang', mustHuDiscard: true }]);
+  // 放炮必胡 and 打明跑 are game options (the start page switches them per game), so the rule sets are also played with them switched. 冷江 (放炮罚 scoring) as the
+  // pages that call it 放炮罚 describe it has a discard that can win must win. 打明跑 is played with the setting each rule set is not played with (祁东 on, 冷江 off),
+  // alone, with 放炮必胡 and without 放炮, so every rule set runs with it on and with it off.
+  if (E.MODES) for (const mode of Object.keys(E.MODES)) {
+    const ming = !E.MODES[mode].mingPao, name = ming ? '打明跑' : 'no 打明跑';
+    variants.push([mode + ' / 放炮必胡', { mode, mustHuDiscard: true }]);
+    variants.push([mode + ' / ' + name, { mode, mingPao: ming }]);
+    variants.push([mode + ' / 放炮必胡 / ' + name, { mode, mustHuDiscard: true, mingPao: ming }]);
+    variants.push([mode + ' / no 放炮 / ' + name, { mode, huDiscard: false, mingPao: ming }]);
+  }
   for (const [label, opts] of variants) if (await run(label, opts)) ran.push(label);
   console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
   console.log(stat); console.log('violations', V);
-  for (const k of ['discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
+  for (const k of ['discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld', 'mingPaoBarred', 'mingPaoOffNoBar']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
   if (Object.keys(V).length) process.exit(1);
 })();
