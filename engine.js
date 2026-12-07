@@ -9,7 +9,7 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰;
 // paoAuto = a 跑 happens by itself, as the 偎 and the 提 always do (true); false: io.askPao asks the seat whether to 跑, and a no leaves
 // the card as if that seat had not wanted it (RL-25: the rule pages disagree on whether a 跑 is forced; Game's option of the same name overrides it).
-// scoring 'share': 几胡几分, every other player pays one share (the discarder pays all of them).
+// scoring 'share': 囤 × 番 (RL-28, see qidongScore below), every other player pays one share (the discarder pays all of them).
 // scoring 'fangpao': 放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
 // 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
 // and the match is settled once somebody reaches `matchTarget`.
@@ -182,6 +182,41 @@ function mingtang(h, ctx, cap) {
   for (const n of names) if (n.kind === 'x2') x *= 2;
   return { names, reds, base: h.hu, x: Math.min(x, cap) };
 }
+// 祁东 (scoring 'share') 名堂 and 囤 × 番 (RL-28). h: a winning hand as checkHu returns it. ctx: src of the winning card, tian (an opening
+// win: the dealer's opening hand, or 3 提 / 5 坎 dealt to anybody), di (the winner is not the dealer and has not discarded a card yet),
+// xing (cards of the hand that match the 醒 card), xingBonus (囤 added per such card).
+// 囤 = floor((胡息 - 3) / 3); 番 add up (1 without any 名堂); one share = (囤 + 醒 囤) × 番. Red cards are counted over the whole hand, as mingtang does.
+// Returns { hu, tun, xingTun, reds, names: [{ id, name, fan }], fan, unit }.
+const QD_FAN = { tian: 5, di: 5, hei: 5, dahong: 5, yidianhong: 3, zimo: 2 };
+function qidongScore(h, ctx) {
+  ctx = ctx || {};
+  const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
+  const add = (id, name) => names.push({ id, name, fan: QD_FAN[id] });
+  if (ctx.tian) add('tian', '天胡'); else if (ctx.di) add('di', '地胡');
+  if (reds === 0) add('hei', '黑胡');
+  if (reds >= 10) add('dahong', '大红');
+  if (reds === 1) add('yidianhong', '一点红');
+  if (ctx.src === 'self' && !ctx.tian) add('zimo', '自摸');
+  const tun = Math.floor((h.hu - 3) / 3), xingTun = (ctx.xing || 0) * (ctx.xingBonus == null ? 1 : ctx.xingBonus);
+  const fan = names.reduce((a, n) => a + n.fan, 0) || 1;
+  return { hu: h.hu, tun, xingTun, reds, names, fan, unit: (tun + xingTun) * fan };
+}
+// 祁东: 3 提 or 5 坎 in the hand as dealt wins on the spot (天胡), whatever the rest of the hand looks like. 提 = four of a card in hand,
+// 坎 = three (four count as a 提, not as a 坎). Returns null, or the hand laid out the way arrange groups it, in checkHu's shape:
+// { hu, groups, card: null, opening: '3ti' | '5kan' }; hu counts the 提, the 坎 and whatever 一二三 / 二七十 arrange found among the rest.
+function openingHu(pl) {
+  let ti = 0, kan = 0;
+  for (let t = 0; t < 20; t++) { if (pl.hand[t] === 4) ti++; else if (pl.hand[t] === 3) kan++; }
+  if (ti < 3 && kan < 5) return null;
+  const groups = arrange(pl.hand).groups.map((g) => {
+    const t = g[0], same = g.every((x) => x === t);
+    if (g.length === 4) return { kind: 'ti', cards: g.slice(), hu: HU.ti[big(t)] };
+    if (g.length === 3 && same) return { kind: 'kan', cards: g.slice(), hu: HU.kan[big(t)] };
+    if (g.length === 3) return { kind: big(g[0]) !== big(g[2]) ? 'jiao' : 'seq', cards: g.slice(), hu: comboHu(g) };
+    return { kind: g.length === 2 && same ? 'pair' : 'loose', cards: g.slice(), hu: 0 };
+  });
+  return { hu: groups.reduce((a, g) => a + g.hu, 0), groups, card: null, opening: ti >= 3 ? '3ti' : '5kan' };
+}
 const discardable = (pl) => { const r = []; for (let t = 0; t < 20; t++) if (pl.hand[t] > 0 && pl.hand[t] < 3) r.push(t); return r; };
 const handSize = (pl) => pl.hand.reduce((a, b) => a + b, 0);
 const total = (pl) => handSize(pl) + pl.melds.reduce((a, m) => a + m.cards.length, 0);
@@ -304,7 +339,9 @@ class Game {
       let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
       xing = { card: xc, count: cnt, fromDeck };
     }
-    let unit = h.hu + (xing ? xing.count * this.xingBonus : 0);
+    // 'share' (祁东): 囤 × 番. 地胡: the winner is not this round's dealer and has not discarded a card yet (this.dealer is still the round's dealer here)
+    const qd = this.scoring === 'fangpao' ? null : qidongScore(h, { src, tian: !!(extra && extra.tian), di: w !== this.dealer && !this.players[w].played, xing: xing ? xing.count : 0, xingBonus: this.xingBonus });
+    let unit = qd ? qd.unit : 0;
     const pays = Array(N).fill(0);
     if (this.scoring === 'fangpao') {
       const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
@@ -315,7 +352,7 @@ class Game {
     else for (let i = 0; i < N; i++) if (i !== w) { pays[i] -= unit; pays[w] += unit; }
     for (let i = 0; i < N; i++) this.players[i].score += pays[i];
     this.dealer = w; this.cur = null;
-    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays, mingtang: mt };
+    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays, mingtang: mt, qd };
     await this.emit('win', res);
     return res;
   }
@@ -410,12 +447,16 @@ class Game {
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
     this.deck = deck; this.cur = null; this.nDiscards = 0;
     const N = this.n;
-    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
+    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; }
     for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; } }
+      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
+      // 祁东 only: 3 提 or 5 坎 as dealt wins at once as 天胡, for any seat, asked in turn from the dealer on (the dealer only when the
+      // opening hand was not a win anyway: then the question above was the one question). Paid like a win on a flipped card. Saying no costs nothing: no 过胡 mark.
+      if (this.scoring === 'share') for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
+        if (oh && oh.hu >= this.minHu && await this.io.askHu(p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
@@ -430,7 +471,7 @@ class Game {
         const opts = discardable(pl);
         // 死手: must discard but has nothing to discard; cannot win or claim for the rest of the round
         if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % N }; continue; }
-        const t = await this.io.askDiscard(p, opts); pl.hand[t]--; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
+        const t = await this.io.askDiscard(p, opts); pl.hand[t]--; pl.played++; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
         await this.emit('discard', { p, c: t }); r = await this.react(p, t, 'discard');
       }
       if (r.win) return r.win;
@@ -439,4 +480,4 @@ class Game {
     }
   }
 }
-if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mingtang, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
+if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
