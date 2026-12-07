@@ -146,7 +146,7 @@ const PHRASES = {
   fangpao: { must: [/别人打出的牌被胡，叫放炮/, /“放炮”开关关掉，就只能胡牌墩翻出的牌/], not: [/放炮[^。；]{0,8}(翻出的牌被胡|自己打出)/] },
   buttons: { must: [/胡是胡牌/, /过是不要这张牌/, /碰和吃第 4 课讲/], not: [/过是[^。；，]{0,3}(胡牌|吃牌|碰牌)/] },
   no_mt: { must: [/祁东按几胡几分算、没有名堂/, /冷江按放炮罚算、有名堂/], not: [/这个游戏现在按几胡几分算，没有名堂/] },          // 第二层最后两页说“这个游戏”的做法：两种玩法各说各的
-  startsw: { must: [/开局页上能自己改的开关/, /用开局页上的开关/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/, /这几项在开局页可以自己改/, /把“放炮”关掉/] },          // 开局页上能改的是这四个开关，翻醒不在里面（startswitches；SW_WANT 和 checkSwitchText 把课里列的和 ui.js 里画的逐个对一遍）
+  startsw: { must: [/开局页能改的开关：/, /用开局页上的开关/], not: [/开局页[^。；]{0,12}翻醒/, /翻醒[^。；]{0,12}开局页/, /这几项在开局页可以自己改/, /把“放炮”关掉/] },          // 开局页上能改的是这四个开关，翻醒不在里面（startswitches；SW_WANT 和 checkSwitchText 把课里列的和 ui.js 里画的逐个对一遍）
   ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
   duijia: { must: [/对家（坐在你对面的一位）/], not: [/对家[^。；，]{0,6}(下家|上家|旁边)/] },
   musthu: { must: [/放炮必胡（别人打出的牌能胡就必须胡）/], not: [/放炮必胡[^。；]{0,8}(翻出的牌|牌墩)/] },
@@ -1200,10 +1200,10 @@ function checkSwitchText() {
   const names = SW_WANT.map((x) => x[1]);
   eq('start page: the switches drawn in ui.js (data-act, short name), in the order they are drawn: exactly these four, not more and not fewer', START_SW, SW_WANT);
   eq('start page: 翻醒 is not one of the switches', names.indexOf('翻醒'), -1);
-  const modes = TU.LESSONS2.find((x) => x.id === 'modes'), body = TU.fmt(modes.steps[2].text.join('')), m = body.match(new RegExp('开局页上能自己改的开关有(' + NUM_RE + ')个：([^；。]*)；翻醒不能改'));
-  if (!m) fail('modes#3', 'it must say what the start page lets you change: "开局页上能自己改的开关有 N 个：…；翻醒不能改"');
+  const modes = TU.LESSONS2.find((x) => x.id === 'modes'), body = TU.fmt(modes.steps[2].text.join('')), m = body.match(new RegExp('开局页能改的开关(?:有(' + NUM_RE + ')个)?：([^；。]*)；翻醒不能改'));
+  if (!m) fail('modes#3', 'it must say what the start page lets you change: "开局页能改的开关：…；翻醒不能改"');
   else {
-    eq('modes#3: N is the number of switches on the start page', numVal(m[1]), SW_WANT.length);
+    if (m[1] != null) eq('modes#3: if it counts the switches, N is the number of switches on the start page', numVal(m[1]), SW_WANT.length);
     eq('modes#3: the switches it lists (a bracket after one is its explanation, not one more), in the order of the page', m[2].replace(/（[^）]*）/g, '').split('、'), names);
     if (!/放炮必胡（别人打出的牌能胡就必须胡）/.test(m[2])) fail('modes#3', '放炮必胡 is not explained where it is first listed: ' + m[2]);
   }
@@ -1490,12 +1490,13 @@ function checkFactText() {
     setTo('SCENE: round#4 says 壹贰 在等 肆 (X2)', ST('round#4'), 0, '你刚碰了一组，要从手里打出一张牌。三四五、六七八、九九玖 已经成了门子，壹贰 在等 肆，只有 拾 是落单的。点 拾，选中它，{op}。', checkSceneWords);
     setTo('SCENE: round#1 gives 冷江 the 祁东 number (X8)', ST('round#1'), 0, '祁东六胡抢每人发 {deal:qidong} 张牌，庄家多一张，共 {deal1:qidong} 张（冷江字牌每人 {deal:qidong} 张，庄家 {deal1:lengjiang} 张）。', checkSceneWords);
     setTo('SCENE: goal#5 gives 冷江 the 祁东 起胡线', ST('goal#5'), 0, '起胡线因玩法而不同：祁东六胡抢 {minHu:qidong} 胡息，冷江字牌 {minHu:qidong} 胡息（每人 {deal:lengjiang} 张）。开局页选玩法时能看到；教程里的例子都按祁东。', checkSceneWords);
-    const sw = (n, list, tail) => '开局页上能自己改的开关有' + n + '个：' + list + (tail || '；翻醒不能改。');
+    const sw = (list, tail, n) => '开局页能改的开关' + (n ? '有' + n + '个' : '') + '：' + list + (tail === undefined ? '；翻醒不能改。' : tail);
     const four = '放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行';
-    setTo('SWITCHES: modes#3 says 三个', ST('modes#3'), 4, sw('三', four), checkSwitchText);
-    setTo('SWITCHES: modes#3 leaves out 跑牌自动进行', ST('modes#3'), 4, sw('四', '放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑'), checkSwitchText);
-    setTo('SWITCHES: modes#3 lists 翻醒 as one of them', ST('modes#3'), 4, sw('四', '翻醒、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行'), checkSwitchText);
-    setTo('SWITCHES: modes#3 does not explain 放炮必胡', ST('modes#3'), 4, sw('四', '放炮、放炮必胡、打明跑、跑牌自动进行'), checkSwitchText);
+    setTo('SWITCHES: modes#3 says 三个', ST('modes#3'), 4, sw(four, undefined, '三'), checkSwitchText);
+    setTo('SWITCHES: modes#3 does not say that 翻醒 cannot be changed', ST('modes#3'), 4, sw(four, '。'), checkSwitchText);
+    setTo('SWITCHES: modes#3 leaves out 跑牌自动进行', ST('modes#3'), 4, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡）、打明跑'), checkSwitchText);
+    setTo('SWITCHES: modes#3 lists 翻醒 as one of them', ST('modes#3'), 4, sw('翻醒、放炮必胡（别人打出的牌能胡就必须胡）、打明跑、跑牌自动进行'), checkSwitchText);
+    setTo('SWITCHES: modes#3 does not explain 放炮必胡', ST('modes#3'), 4, sw('放炮、放炮必胡、打明跑、跑牌自动进行'), checkSwitchText);
     setTo('SWITCHES: modes#3 is the old sentence (这几项在开局页可以自己改)', ST('modes#3'), 4, '这几项在开局页可以自己改：放炮、放炮必胡、打明跑。', checkSwitchText);
     setTo('SWITCHES: lengjiang#2 points at 放炮 only', ST('lengjiang#2'), 1, '这几项他也没说到，是暂定的。和你们家的打法不同，就在开局页把“放炮”关掉。', checkSwitchText);
     setTo('SWITCHES: the FACT startsw says 翻醒 instead of 放炮必胡 (i17)', TU.FACTS.startsw, 'text', '放炮、翻醒、打明跑、跑牌自动进行四项，开局页上可以自己开关（放炮必胡只在放炮开着时才有，跑牌自动进行和放炮无关）；选玩法时四项回到该玩法的默认值', checkSwitchText);
