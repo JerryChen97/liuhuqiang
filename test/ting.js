@@ -9,8 +9,11 @@
 //     cases with literal answers, and on every flip the answer given before the engine reacts must match what the engine then
 //     does with the card: forced means the flipper wins on it or 偎/提s it itself and nobody else is asked, not forced means
 //     the flipper does not 偎/提 it.
+//  6. 放炮必胡 (the engine's mustHuDiscard, off in both rule sets as they are played, switched on per game below): a win on another
+//     seat's discard is then made without asking, and the hint must still name exactly those seats; without it the engine asks
+//     before every win on a discard. Checked on every win, so a hint that promised a win the engine does not make (or the other way round) is a violation.
 // Usage: node test/ting.js [rounds=600] [passProbability=0.5] [specSample=0.05]. Runs every rule set the engine has,
-// with and without 放炮 where the engine has that switch. Exits 1 on any violation.
+// with and without 放炮 where the engine has that switch, and 冷江 (放炮罚 scoring) with 放炮必胡 switched on. Exits 1 on any violation.
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const ROUNDS = +process.argv[2] || 600, PASS = process.argv[3] != null ? +process.argv[3] : 0.5, SAMPLE = process.argv[4] != null ? +process.argv[4] : 0.05;
@@ -144,7 +147,9 @@ async function run(label, opts) {
       }
       if (type === 'win') {
         // a win without a question (a rule set that forces the win) must still be the first one the hint predicted
-        if (!(T.asked && T.asked.yes && T.asked.p === d.winner)) { const e = T.exp && T.exp.length ? T.exp.shift() : null; if (!e || e.p !== d.winner || e.hu !== d.h.hu) viol('winNotInHint', { label, winner: d.winner, e }); inc('winWithoutAsk'); }
+        const asked = !!(T.asked && T.asked.yes && T.asked.p === d.winner);
+        if (d.src === 'discard') { inc(g.mustHuDiscard ? 'discardWinForced' : 'discardWinAsked'); if (asked === !!g.mustHuDiscard) viol('discardWinAskedWrong', { label, mustHuDiscard: !!g.mustHuDiscard, asked }); }
+        if (!asked) { const e = T.exp && T.exp.length ? T.exp.shift() : null; if (!e || e.p !== d.winner || e.hu !== d.h.hu) viol('winNotInHint', { label, winner: d.winner, e }); inc('winWithoutAsk'); }
         T.exp = null; return;
       }
       if (type === 'flip' || type === 'discard') {
@@ -179,13 +184,16 @@ async function run(label, opts) {
 (async () => {
   const t0 = Date.now(), ran = [];
   flipForcedExamples();
+  const variants = [];
   for (const mode of (E.MODES ? Object.keys(E.MODES) : [null])) for (const huDiscard of [null, false]) {
     const opts = {}; if (mode) opts.mode = mode; if (huDiscard === false) opts.huDiscard = false;
-    const label = (mode || 'default') + (huDiscard === false ? ' / no 放炮' : '');
-    if (await run(label, opts)) ran.push(label);
+    variants.push([(mode || 'default') + (huDiscard === false ? ' / no 放炮' : ''), opts]);
   }
+  // 冷江 (放炮罚 scoring) as the pages that call it 放炮罚 describe it: a discard that can win must win. The switch is a game option; the rule set stays as played.
+  if (E.MODES && E.MODES.lengjiang) variants.push(['lengjiang / 放炮必胡', { mode: 'lengjiang', mustHuDiscard: true }]);
+  for (const [label, opts] of variants) if (await run(label, opts)) ran.push(label);
   console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
   console.log(stat); console.log('violations', V);
-  for (const k of ['predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
+  for (const k of ['discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
   if (Object.keys(V).length) process.exit(1);
 })();
