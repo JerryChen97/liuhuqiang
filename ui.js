@@ -5,9 +5,9 @@ function setSeats(n) {
   else { NAMES = ['你', '老周', '满姐', '阿祁']; ROLE = ['', '下家', '对家', '上家']; AVA = ['我', '周', '满', '祁']; }
 }
 const KIND = { ti: '提', pao: '跑', wei: '偎', peng: '碰', chi: '吃', kan: '坎', seq: '一句话', jiao: '绞牌', pair: '将' };
-// pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮)
+// pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮); pao: whether a 跑 happens by itself (跑牌自动进行, RL-25)
 // match: the settlement of a finished 放炮罚 match, shown with the result of the hand that ended it
-const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0 };
+const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, pao: true, menuArm: 0 };
 let G;
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms));
 function S(t, o) {
@@ -121,8 +121,10 @@ function startHtml() {
   const modes = Object.keys(MODES).map((id) => { const x = MODES[id]; return '<button class="mode' + (id === U.pick ? ' on' : '') + '" data-mode="' + id + '" aria-pressed="' + (id === U.pick) + '"><b>' + x.name + '</b><small>' + x.n + ' 人 · 每人 ' + x.deal + ' 张 · ' + x.minHu + ' 胡起胡</small></button>'; }).join('');
   return '<div class="ov"><div class="panel" style="max-width:640px"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' +
     '<div class="modes">' + modes + '</div>' +
-    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (m.mustHuDiscard ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>偎、提、跑自动进行；吃、碰、胡由你决定。</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
+    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (m.mustHuDiscard ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰、胡由你决定。' : '偎、提自动进行；跑、吃、碰、胡由你决定。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:8px">' + // the switches share a row where they fit (the 冷江 page has no room for a second row on the smallest phones)
     '<button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
+    '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') +
     '<div style="margin-top:20px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
@@ -216,6 +218,8 @@ function packMelds(melds, W) {
   if (cur.length) rows.push(cur);
   return rows;
 }
+// The question 要跑 X 吗？ (paoAuto false) is asked on the bar of the 碰 question, in the same places and sizes: 跑 where 碰 is, 过 on, 吃 and 胡 off.
+const PAO_SEALS = '<button class="seal" data-act="chi" disabled>吃</button><button class="seal" data-act="pao">跑</button><button class="seal" data-act="pass">过</button><button class="seal hu" data-act="hu" aria-label="胡" disabled>胡</button>';
 // The opponents sit side by side across the top: 上家 · 对家 · 下家 with four players, 上家 · 下家 with three
 // (wider columns, so two melds fit on a row). The lower half is the player's own hand.
 function phoneHtml(P, me, t, hu, pct, hint) {
@@ -229,6 +233,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
   const acts = t === 'discard'
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
+    : t === 'pao' ? PAO_SEALS
     : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" style="border:0;cursor:pointer;height:34px">' + (U.fast ? '快' : '正常') + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
@@ -292,6 +297,7 @@ function draw() {
   let hint = '';
   if (t === 'hu') hint = '可以胡，<b class="gold">' + p.h.hu + ' 胡息</b>';
   else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
+  else if (t === 'pao') hint = '要跑 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
@@ -310,13 +316,14 @@ function draw() {
     '<div class="fan">' + fanHtml() + '</div>' +
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
-    '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button></div>' +
+    (t === 'pao' ? PAO_SEALS : '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
     chooserHtml() + resultHtml();
 }
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
 const io = {
   askHu: (p, h, c) => p ? Promise.resolve(true) : ask({ type: 'hu', h, c }),
   askPeng: (p, c) => p ? Promise.resolve(true) : ask({ type: 'peng', c }),
+  askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : ask({ type: 'chi', c, plans }),
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
   event: async (type, d) => {
@@ -349,9 +356,10 @@ document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
   const act = b.dataset.act, p = U.pending;
-  if (b.dataset.mode) { U.pick = b.dataset.mode; U.fang = MODES[U.pick].huDiscard; render(); return; }
+  if (b.dataset.mode) { U.pick = b.dataset.mode; U.fang = MODES[U.pick].huDiscard; U.pao = MODES[U.pick].paoAuto; render(); return; }
   if (act === 'fang') { U.fang = !U.fang; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, xingBonus: 1 }); loop(); return; }
+  if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
+  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, paoAuto: U.pao, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
@@ -365,6 +373,7 @@ document.addEventListener('click', (e) => {
   if (!p) return;
   if (act === 'hu' && p.type === 'hu') p.resolve(true);
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
+  else if (act === 'pao' && p.type === 'pao') p.resolve(true);
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
   else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
