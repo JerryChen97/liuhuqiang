@@ -229,7 +229,10 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   //   A  15 胡 一点珠: 一二三 (3) 壹壹壹 (6) 叁叁叁 (6) 四五+六 肆伍陆 八八捌 九九玖: the only red card is the 二
   //   B  20 胡 卡胡: 壹壹壹 叁叁叁 肆肆肆 (6 + 6 + 6), 碰 四四四 and 碰 五五五 (1 + 1), 六七八, 陆柒+捌: two red cards in two mixed 门子
   //   C  30 胡 大卡胡: 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 四四四 (3) 一二三 (3) 六七+八: two red cards in two mixed 门子
-  //   D  28 胡 一块匾: 二二二 (3) 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 碰 四四四 (1) 三四+五: the 二二二 is the only red 门子
+  //   D  28 胡 一块匾: 二二二 (3) 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 碰 八八八 (1) 三四+五: the 二二二 is the only red 门子. (Until B-66 the 碰 was 四四四 with a
+  //      fourth 四 in the hand, which no game gets to: three 四 in hand are a 坎, which cannot 碰, and a card never joins the hand after the deal.)
+  //   D0 27 胡 一块匾 with nothing on the table: 二二二 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (27) 三四+五 四五六. Only for the win on the dealer's first discard below, where
+  //      nobody can have a 碰 yet. It is none of the friend's examples.
   const cnt = (cards) => { const h = Array(20).fill(0); cards.forEach((t) => { h[t]++; }); return h; };
   const three = (...ts) => [].concat(...ts.map((t) => [t, t, t]));
   const peng = (t) => ({ kind: 'peng', t, cards: [t, t, t], hu: E.HU.peng[E.big(t)] });
@@ -237,8 +240,14 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     A: { hu: 15, card: 5, hand: [0, 1, 2].concat(three(10, 12), [3, 4, 13, 14, 15, 7, 7, 17, 8, 8, 18]), melds: [] },
     B: { hu: 20, card: 17, hand: three(10, 12, 13).concat([5, 6, 7, 15, 16]), melds: [3, 4] },
     C: { hu: 30, card: 7, hand: three(10, 12, 13, 14, 3).concat([0, 1, 2, 5, 6]), melds: [] },
-    D: { hu: 28, card: 4, hand: three(1, 10, 12, 13, 14).concat([2, 3]), melds: [3] }
+    D: { hu: 28, card: 4, hand: three(1, 10, 12, 13, 14).concat([2, 3]), melds: [7] }
   };
+  const D0 = { hu: 27, card: 4, hand: three(1, 10, 12, 13, 14).concat([2, 3, 3, 4, 5]), melds: [] };
+  // every hand is one a game can get to: 20 cards with the 碰, at most four of a card counting the one that arrives, and no card of a 碰 left in the hand
+  for (const [k, x] of Object.entries(LJ).concat([['D0', D0]])) {
+    const all = cnt(x.hand.concat([x.card], ...x.melds.map((t) => [t, t, t])));
+    eq('冷江 hand ' + k + ' can be reached: 20 cards, no card five times, no card of a 碰 still in the hand or arriving', [x.hand.length + 3 * x.melds.length, all.some((n) => n > 4), x.melds.some((t) => x.hand.indexOf(t) >= 0 || x.card === t)], [20, false, false]);
+  }
   // how: 'discard' = seat 2 discards the card (放炮), 'flip' = seat 2 flips it from the deck, 'self' = seat 1 flips it; last = it was the last card of the deck
   const play = async (k, how, last, start) => {
     const asked = [], g = new E.Game({ askHu: async (p, h) => { asked.push([p, h.hu]); return true; }, askPeng: async () => false, askChi: async () => null, askPao: async () => true, event: async () => {} }, { mode: 'lengjiang' });
@@ -267,6 +276,22 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq('冷江 2026-12-07 ' + what, t.row, [20, 1, LJ[k].hu, names, unit, pays]);
     eq('冷江 2026-12-07 ' + what + ': the scores after the round', t.g.players.map((p) => p.score), pays);
   }
+  // 胡最后一张底牌 when another seat flips it (SPEC_lengjiang_20261207, the SPM's rulings: 牌墩最后一张被翻出来胡，不论谁翻，都算海底 ×2; 别人打出的最后一张不算), through Game.react and
+  // Game.win like the ten above. These are the SPM's reading, not the friend's numbers (his examples have 海底 only with 自摸): no 自摸 on top, and nobody pays.
+  const HAIDI = [
+    ['15 胡的一点珠，别人翻出最后一张：15 × 2 × 2 = 60 胡', 'A', 'flip', true, ['一点珠', '海底胡'], 60, [0, 60, 0]],
+    ['20 胡卡胡，别人翻出最后一张：20 × 2 × 2 = 80 胡', 'B', 'flip', true, ['卡胡', '海底胡'], 80, [0, 80, 0]],
+    ['30 胡大卡胡，别人翻出最后一张：100 × 2 = 200 胡', 'C', 'flip', true, ['大卡胡', '海底胡'], 200, [0, 200, 0]],
+    ['28 胡的一块匾，别人翻出最后一张：28 × 2 × 2 = 112 胡', 'D', 'flip', true, ['一块匾', '海底胡'], 112, [0, 112, 0]],
+    ['15 胡的一点珠，别人翻出的不是最后一张：30 胡（没有海底）', 'A', 'flip', false, ['一点珠'], 30, [0, 30, 0]],
+    ['15 胡的一点珠，牌墩空了以后别人打出的牌：30 胡（打出的牌不算海底）', 'A', 'discard', true, ['一点珠'], 30, [0, 30, -30]],
+    ['28 胡的一块匾，牌墩空了以后别人打出的牌：56 胡（打出的牌不算海底）', 'D', 'discard', true, ['一块匾'], 56, [0, 56, -56]]
+  ];
+  for (const [what, k, how, last, names, unit, pays] of HAIDI) {
+    const t = await play(k, how, last);
+    eq('冷江 海底 ' + what, [t.row[0], t.row[1], t.row[2], t.row[3].slice().sort(), t.row[4], t.row[5]], [20, 1, LJ[k].hu, names.slice().sort(), unit, pays]);
+    eq('冷江 海底 ' + what + ': the scores after the round', t.g.players.map((p) => p.score), pays);
+  }
   // 只有放炮的人记负数: on a discard the third seat (neither winner nor discarder) gets exactly 0; on a flip or an own flip no seat is below 0
   for (const k of Object.keys(LJ)) {
     let t = await play(k, 'discard', false);
@@ -279,13 +304,13 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   // 放炮的人扣的是胡牌的人这一手所得，最多 100 (RL-24, kept by the SPM): 30 -> -30, 40 -> -40, 100 -> -100, and 200 -> -100
   { const got = []; for (const k of ['A', 'B', 'C']) { const t = await play(k, 'discard', false); got.push([t.res.unit, t.res.pays[2]]); }
     eq('冷江 放炮: the discarder loses what the winner gets (30, 40, 100)', got, [[30, -30], [40, -40], [100, -100]]);
-    // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D on the dealer's first discard does
+    // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D0 (一块匾 with nothing on the table) on the dealer's first discard does
     // (地胡 100 × 一块匾 2 = 200; 地胡 is the rule pages' 名堂, RL-23)
     const g = new E.Game({ askHu: async () => true, askPeng: async () => false, askChi: async () => null, event: async () => {} }, { mode: 'lengjiang' });
     g.dealer = 2; g.nDiscards = 1; g.deck = [0, 0, 0, 0, 0]; g.players.forEach((p) => { p.passedHu = 0; p.noChi = new Set(); p.noPeng = new Set(); p.score = 0; });
-    g.players[1].hand = cnt(LJ.D.hand); g.players[1].melds = LJ.D.melds.map(peng);
-    const res = (await g.react(2, LJ.D.card, 'discard')).win;
-    eq('冷江 放炮 above 100 (D on the dealer\'s first discard: 地胡 100 × 一块匾 2 = 200): the discarder loses 100, not 200', [res.unit, res.pays], [200, [0, 200, -100]]); }
+    g.players[1].hand = cnt(D0.hand); g.players[1].melds = [];
+    const res = (await g.react(2, D0.card, 'discard')).win;
+    eq('冷江 放炮 above 100 (D0 on the dealer\'s first discard: 地胡 100 × 一块匾 2 = 200): the discarder loses 100, not 200', [res.h.hu, res.mingtang.names.map((n) => n.name).sort(), res.unit, res.pays], [27, ['一块匾', '地胡'].sort(), 200, [0, 200, -100]]); }
   // 谁的累计满或超过 100，这一局结算: the 胡息 add up over real rounds; 99 is not enough, 100 is, above 100 is
   { let t = await play('A', 'self', false, [0, 39, 0]);
     eq('冷江 累计: 39 + 60 = 99 does not end the match', [t.g.players.map((p) => p.score), t.g.matchOver()], [[0, 99, 0], false]);
