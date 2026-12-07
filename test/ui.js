@@ -3,6 +3,7 @@
 //        BROWSERS=chromium,webkit node test/ui.js
 //        DEEP_ONLY=1 DEEP_HANDS=300 node test/ui.js     (only the deep stack gates, with more random hands than the default 60)
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
+//        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -241,8 +242,8 @@ async function dealer(browser, mode, w, h, isPhone) {
   await ctx.close();
 }
 
-async function phone(browser, name, w, h, mode) {
-  const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' ' + w + 'x' + h + (mode === 'qidong' ? '' : ' ' + mode);
+async function phone(browser, name, w, h, mode, pao) {         // pao === false: the whole game with 跑牌自动进行 switched off on the start page
+  const sfx = (mode === 'qidong' ? '' : '-' + mode) + (pao === false ? '-paooff' : ''), tag = name + ' ' + w + 'x' + h + (mode === 'qidong' ? '' : ' ' + mode) + (pao === false ? ' 跑牌自己决定' : '');
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
@@ -250,9 +251,11 @@ async function phone(browser, name, w, h, mode) {
   if (!(await pg.evaluate('U.phone'))) fail(tag, 'portrait layout not active');
   if (mode !== 'qidong') await pg.tap('[data-mode=' + mode + ']');
   await checkPanel(pg, tag, 'start page');
+  if (pao === false) await pg.tap('[data-act=paoauto]');
   await pg.tap('[data-act=start]'); await pg.evaluate('U.fast=true');
   if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
-  let plays = 0, swipes = 0, rounds = 0, minArea = 1e9, shot = false;
+  if ((await pg.evaluate('G.paoAuto')) !== (pao !== false)) fail(tag, 'the game has paoAuto ' + (await pg.evaluate('G.paoAuto')) + ' after starting with the switch ' + (pao === false ? 'off' : 'on'));
+  let plays = 0, swipes = 0, rounds = 0, minArea = 1e9, shot = false, paos = 0;
   for (let i = 0; i < 700 && rounds < ROUNDS; i++) {
     const st = await state(pg);
     if (st === 'result') { rounds++; if (rounds === 1) { await checkPanel(pg, tag, 'result page'); await pg.screenshot({ path: path.join(OUT, name + '-' + w + 'x' + h + sfx + '-result.png') }); } if (rounds < ROUNDS) await pg.tap('[data-act=next]'); }
@@ -274,6 +277,7 @@ async function phone(browser, name, w, h, mode) {
       plays++;
     }
     else if (st === 'hu' || st === 'peng') await pg.tap('[data-act=' + st + ']');
+    else if (st === 'pao') { if (pao !== false) fail(tag, 'asked 要跑 吗？ with 跑牌自动进行 on'); await pg.tap(paos++ % 2 ? '[data-act=pass]' : '[data-act=pao]'); }          // 跑 and 过 by turns
     else if (st === 'chi') { await pg.tap('[data-act=chi]'); if (await pg.evaluate('U.chooser')) await pg.tap('[data-plan="0"]'); }
     await pg.waitForTimeout(100);
   }
@@ -287,7 +291,7 @@ async function phone(browser, name, w, h, mode) {
   if (m.off.length) fail(tag, 'outside the stage: ' + m.off.join(', '));
   if (m.minSealPx < 44) fail(tag, 'action button only ' + m.minSealPx + ' px');
   if (m.handGlyphPx < 20 || m.tileGlyphPx < 12) fail(tag, 'text too small: hand ' + m.handGlyphPx + ' px, tiles ' + m.tileGlyphPx + ' px');
-  console.log(tag, JSON.stringify({ rounds, plays, swipes, minTapArea: minArea, handGlyphPx: m.handGlyphPx, tileGlyphPx: m.tileGlyphPx, buttonPx: m.minSealPx }));
+  console.log(tag, JSON.stringify({ rounds, plays, swipes, minTapArea: minArea, handGlyphPx: m.handGlyphPx, tileGlyphPx: m.tileGlyphPx, buttonPx: m.minSealPx }) + (pao === false ? ' 问跑 ' + paos + ' 次' : ''));
   await ctx.close();
 }
 
@@ -405,8 +409,8 @@ async function zimo(browser, w, h, isPhone) {
 }
 
 // Desktop table, keyboard only: focus must never be lost between prompts.
-async function desktop(browser, name, mode) {
-  const sfx = mode === 'qidong' ? '' : '-' + mode, tag = name + ' desktop' + (mode === 'qidong' ? '' : ' ' + mode);
+async function desktop(browser, name, mode, pao) {          // pao === false: 跑牌自动进行 switched off on the start page (with the keyboard)
+  const sfx = (mode === 'qidong' ? '' : '-' + mode) + (pao === false ? '-paooff' : ''), tag = name + ' desktop' + (mode === 'qidong' ? '' : ' ' + mode) + (pao === false ? ' 跑牌自己决定' : '');
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const pg = await ctx.newPage();
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
@@ -417,10 +421,15 @@ async function desktop(browser, name, mode) {
     if (await pg.evaluate('document.activeElement.dataset.mode') !== mode) fail(tag, 'keyboard focus lost after choosing the rule set');
   }
   await checkPanel(pg, tag, 'start page');
+  if (pao === false) {
+    await pg.focus('[data-act=paoauto]'); await pg.keyboard.press('Enter');
+    if (await pg.evaluate('document.activeElement.dataset.act') !== 'paoauto') fail(tag, 'keyboard focus lost after switching 跑牌自动进行');
+  }
   await pg.focus('[data-act=start]'); await pg.keyboard.press('Enter'); await pg.evaluate('U.fast=true');
   if (await pg.evaluate('G.mode.id') !== mode) fail(tag, 'started the wrong rule set');
+  if ((await pg.evaluate('G.paoAuto')) !== (pao !== false)) fail(tag, 'the game has paoAuto ' + (await pg.evaluate('G.paoAuto')) + ' after starting with the switch ' + (pao === false ? 'off' : 'on'));
   const focused = "(()=>{const a=document.activeElement;return !!(a&&a!==document.body&&document.getElementById('stage').contains(a))})()";
-  let acted = 0, rounds = 0;
+  let acted = 0, rounds = 0, paos = 0;
   for (let i = 0; i < 900 && rounds < ROUNDS; i++) {
     const st = await state(pg);
     if (st) {
@@ -428,6 +437,7 @@ async function desktop(browser, name, mode) {
       if (st === 'result') { rounds++; if (rounds === 1) await checkPanel(pg, tag, 'result page'); if (rounds < ROUNDS) { await pg.focus('[data-act=next]'); await pg.keyboard.press('Enter'); } }
       else if (st === 'discard') { await pg.focus('.fan button:not([disabled])'); await pg.keyboard.press('Enter'); await pg.keyboard.press('Enter'); if ((await state(pg)) === 'discard') fail(tag, 'keyboard discard did not go through'); }
       else if (st === 'hu' || st === 'peng') { await pg.focus('[data-act=' + st + ']'); await pg.keyboard.press('Enter'); }
+      else if (st === 'pao') { if (pao !== false) fail(tag, 'asked 要跑 吗？ with 跑牌自动进行 on'); await pg.focus('[data-act=' + (paos++ % 2 ? 'pass' : 'pao') + ']'); await pg.keyboard.press('Enter'); }          // 跑 and 过 by turns
       else if (st === 'chi') { await pg.focus('[data-act=chi]'); await pg.keyboard.press('Enter'); if (await pg.evaluate('U.chooser')) { await pg.focus('[data-plan="0"]'); await pg.keyboard.press('Enter'); } }
       acted++;
     }
@@ -442,7 +452,7 @@ async function desktop(browser, name, mode) {
   const ov = m.overlaps.filter((x) => x.indexOf('below fan top') < 0);
   if (ov.length) fail(tag, 'overlaps: ' + ov.join(', '));
   if (m.off.length) fail(tag, 'outside the stage: ' + m.off.join(', '));
-  console.log(tag, JSON.stringify({ rounds, actions: acted }));
+  console.log(tag, JSON.stringify({ rounds, actions: acted }) + (pao === false ? ' 问跑 ' + paos + ' 次' : ''));
   await ctx.close();
 }
 
@@ -473,6 +483,174 @@ async function melds(browser, w, h, isPhone) {
   await ctx.close();
 }
 
+// ---- 跑牌自己决定 (RL-25) ------------------------------------------------------------------------------------------------
+// The start page has a second switch, 跑牌自动进行. It is on by default and back on whenever a rule set is picked. With it off the table asks
+// 要跑 X 吗？ when the player's 跑 comes up, instead of 跑ing by itself; the bar of that question is the bar of the 碰 question (吃 and 胡 grey,
+// 跑 where 碰 is, 过 on). 偎 and 提 stay automatic.
+const START_SENTENCE = { on: '偎、提、跑自动进行；吃、碰、胡由你决定。', off: '偎、提自动进行；跑、吃、碰、胡由你决定。' };
+const PAO_SWITCH = `(()=>{const st=document.getElementById('stage'),b=st.querySelector('[data-act=paoauto]'),f=st.querySelector('[data-act=fang]'),p=st.querySelector('.panel');if(!b||!f||!p)return null;
+const R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}},rb=R(b),rf=R(f),rp=R(p);
+const ov=Math.max(0,Math.min(rb.r,rf.r)-Math.max(rb.l,rf.l))*Math.max(0,Math.min(rb.b,rf.b)-Math.max(rb.t,rf.t));
+const li=[...p.querySelectorAll('li')].map((e)=>e.textContent).find((t)=>t.indexOf('自动进行')>=0);
+return {role:b.getAttribute('role'),checked:b.getAttribute('aria-checked'),text:b.textContent,pao:U.pao,fang:U.fang,fangChecked:f.getAttribute('aria-checked'),sentence:li||null,
+ inside:rb.l>=rp.l-1&&rb.r<=rp.r+1&&rb.t>=rp.t-1&&rb.b<=rp.b+1,overlap:Math.round(ov),sameHeight:Math.abs(rb.h-rf.h)<=1,sameFont:getComputedStyle(b).fontSize===getComputedStyle(f).fontSize,
+ hidden:[[.5,.5],[.15,.3],[.85,.3],[.15,.7],[.85,.7]].filter(([a,c])=>{const e=document.elementFromPoint(rb.l+rb.w*a,rb.t+rb.h*c);return !(e&&(e===b||b.contains(e)))}).length}})()`;
+async function startSwitch(browser, w, h, isPhone) {
+  const tag = browser.browserType().name() + ' start switch ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop');
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  const load = async () => { await pg.goto(URL); await pg.waitForTimeout(300); };
+  // the switch, its words, the sentence under the rule set, and where it sits: inside the panel, beside the 放炮 switch and not on it, as high and as big as it
+  const want = async (what, on, fang) => {
+    const x = await pg.evaluate(PAO_SWITCH);
+    if (!x) return fail(tag, what + ': there is no 跑牌自动进行 switch (or no panel) on the start page');
+    if (x.role !== 'switch' || x.checked !== String(on) || x.text !== '跑牌自动进行：' + (on ? '开' : '关') || x.pao !== on) fail(tag, what + ': the switch should read ' + (on ? '开' : '关') + ' (role switch, aria-checked ' + on + '): ' + JSON.stringify(x));
+    if (x.sentence !== START_SENTENCE[on ? 'on' : 'off']) fail(tag, what + ': the start page says ' + JSON.stringify(x.sentence) + ', want ' + JSON.stringify(START_SENTENCE[on ? 'on' : 'off']));
+    if (x.fang !== fang || x.fangChecked !== String(fang)) fail(tag, what + ': the 放炮 switch should be ' + (fang ? 'on' : 'off') + ' but is ' + x.fangChecked + ' (U.fang ' + x.fang + ')');
+    if (!x.inside || x.overlap || x.hidden || !x.sameHeight || !x.sameFont) fail(tag, what + ': the switch sits wrong (inside the panel ' + x.inside + ', overlap with the 放炮 switch ' + x.overlap + ' px², covered at ' + x.hidden + ' of 5 points, same height as the 放炮 switch ' + x.sameHeight + ', same font ' + x.sameFont + ')');
+    await checkPanel(pg, tag, what);
+  };
+  await load();
+  for (const mode of ['qidong', 'lengjiang']) {
+    const name = mode === 'qidong' ? '祁东' : '冷江';
+    if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+    await want(name + ', opened or the rule set just picked (the switch is back on)', true, true);
+    await press('[data-act=paoauto]');
+    await want(name + ', switched off', false, true);
+    await press('[data-act=fang]');
+    await want(name + ', 放炮 switched off too (the two do not move each other)', false, false);
+    await press('[data-act=fang]'); await press('[data-act=paoauto]');
+    await want(name + ', both back on', true, true);
+    await press('[data-act=paoauto]');       // left off: the next rule set picked must turn it on again
+    await want(name + ', switched off again', false, true);
+  }
+  await press('[data-mode=qidong]');
+  await want('after picking a rule set with the switch off (it is on again)', true, true);
+  if (!isPhone) {          // keyboard: Enter on the switch toggles it and the focus stays on it
+    await pg.focus('[data-act=paoauto]'); await pg.keyboard.press('Enter');
+    const f = await pg.evaluate("({on:U.pao,focus:document.activeElement&&document.activeElement.dataset.act})");
+    if (f.on !== false || f.focus !== 'paoauto') fail(tag, 'Enter on the switch: ' + JSON.stringify(f) + ', want the switch off and the focus still on it');
+    await pg.keyboard.press('Enter');
+    if ((await pg.evaluate('U.pao')) !== true) fail(tag, 'Enter on the switch a second time did not turn it back on');
+  }
+  // the game that starts gets the setting (every combination of rule set and switch); the game is stopped at its first event, nothing is played
+  for (const mode of ['qidong', 'lengjiang']) for (const on of [true, false]) {
+    await load();
+    await pg.evaluate('io.event = () => new Promise(() => {})');
+    if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+    if (!on) await press('[data-act=paoauto]');
+    await press('[data-act=start]');
+    const g = await pg.evaluate('({auto:G.paoAuto,inMode:G.mode.paoAuto,mode:G.mode.id,started:U.started})');
+    if (!g.started || g.mode !== mode || g.auto !== on || g.inMode !== on) fail(tag, mode + ' started with the switch ' + (on ? 'on' : 'off') + ': the game has ' + JSON.stringify(g));
+  }
+  console.log(tag, 'checked');
+  await ctx.close();
+}
+
+// The position of each case is built by hand around 五 (card 4); no other hand holds a card that makes a 吃, a 碰 or a win with it, so the
+// player's 跑 is the only thing that can happen. The real engine and the real page do the rest: the question, the buttons, the answer.
+const PAO_CASES = [
+  { name: '碰 on the table, the fourth flipped by seat 1: 跑', own: 'peng', src: 'flip', by: 1, kind: 'peng', yes: true },
+  { name: '偎 on the table, the fourth discarded by seat 2: 过', own: 'wei', src: 'discard', by: 2, kind: 'wei', yes: false },
+  { name: 'three in hand, the fourth flipped by the seat before: 跑', own: 'kan', src: 'flip', by: -1, kind: 'kan', yes: true },
+  { name: 'three in hand, the fourth discarded by seat 1: 过', own: 'kan', src: 'discard', by: 1, kind: 'kan', yes: false },
+  { name: 'a computer (seat 2) holds the 偎 and seat 1 flips the fourth: it 跑es by itself, nobody is asked', own: 'wei', holder: 2, src: 'flip', by: 1, computer: true }
+];
+function paoSetup({ own, holder, src, by }) {
+  const N = G.n, ALLOWED = [0, 1, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 18, 19];
+  let k = 0; const junk = (n) => Array.from({ length: n }, () => ALLOWED[k++ % ALLOWED.length]);
+  G.io = Object.assign({}, io, { event: window.__ev });          // the real events again (the start froze the global ones)
+  G.deck = Array.from({ length: 40 }, (_, i) => i % 20); G.cur = null;
+  for (const pl of G.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
+  const H = holder || 0;          // the seat that has the 偎、碰 or the three: the player, or a computer
+  if (own === 'kan') G.players[H].hand[4] = 3; else G.players[H].melds = [{ kind: own, t: 4, cards: [4, 4, 4], hu: own === 'wei' ? 3 : 1 }];
+  junk(G.deal - 3).forEach((t) => G.players[H].hand[t]++);
+  for (let i = 0; i < N; i++) if (i !== H) junk(G.deal).forEach((t) => G.players[i].hand[t]++);
+  U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.msg = '';
+  window.__r = G.react(by < 0 ? N + by : by, 4, src);
+}
+// What the question looks like: the four buttons (label, disabled, where, how big), whether there is a 碰 button, the words, who has the focus.
+const SEALS = `[...document.querySelectorAll('#stage .seal')].map((b)=>{const r=b.getBoundingClientRect();return [b.dataset.act,b.textContent,b.disabled,Math.round(r.left*10)/10,Math.round(r.top*10)/10,Math.round(r.width*10)/10,Math.round(r.height*10)/10]})`;
+const PAO_ASKED = `(()=>({type:U.pending&&U.pending.type,c:U.pending&&U.pending.c,kind:U.pending&&U.pending.kind,seals:${SEALS},hint:[...document.querySelectorAll('#stage [aria-live]')].map((e)=>e.textContent).join(' | '),focus:document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.act}))()`;
+// the bar of the 碰 question for the same card, to compare with (the question is swapped for a moment and put back)
+const PENG_BAR = `(()=>{const keep=U.pending;U.pending={type:'peng',c:keep.c,resolve(){}};render();const r=${SEALS};U.pending=keep;render();return r})()`;
+const PAO_RESULT = `(async()=>{const r=await window.__r,me=G.players[0];return {res:[r.type,r.p],melds:me.melds.map((m)=>[m.kind,m.cards.length,m.hu]),five:me.hand[4],discards:G.players.map((p)=>p.discards.slice()),mingpao:G.players.map((p)=>p.mingpao),noChi:[...me.noChi],noPeng:[...me.noPeng],passedHu:me.passedHu,pending:U.pending&&U.pending.type,msg:U.msg}})()`;
+async function paoStep(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 问跑 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  // started through the real page with the switch off (on the desktop with the keyboard); the game stops at its first event and the position is set up by hand
+  await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {}); U.fast = true");
+  if (isPhone) { await pg.tap('[data-act=paoauto]'); await pg.tap('[data-act=start]'); }
+  else { await pg.focus('[data-act=paoauto]'); await pg.keyboard.press('Enter'); await pg.focus('[data-act=start]'); await pg.keyboard.press('Enter'); }
+  const g = await pg.evaluate('({auto:G.paoAuto,mode:G.mode.id})');
+  if (g.auto !== false || g.mode !== mode) { fail(tag, 'the game did not start with 跑牌自动进行 off: ' + JSON.stringify(g)); await ctx.close(); return; }
+  const shape = [['chi', '吃', true], ['pao', '跑', false], ['pass', '过', false], ['hu', '胡', true]];
+  let asked = 0;
+  for (const cs of PAO_CASES) {
+    const what = cs.name;
+    await pg.evaluate(paoSetup, cs);
+    if (cs.computer) {          // a computer always 跑es: the engine asks io.askPao, the page answers yes for it, and the player is not asked anything
+      const c = await pg.evaluate("Promise.race([window.__r.then((r)=>({res:[r.type,r.p],melds:G.players[" + cs.holder + "].melds.map((m)=>[m.kind,m.cards.length,m.hu]),pending:U.pending&&U.pending.type})),new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending&&U.pending.type||'nothing'}),4000))])");
+      if (c.stuck) fail(tag, what + ': the game waits for ' + c.stuck + ' instead of letting the computer 跑');
+      else if (JSON.stringify([c.res, c.melds, c.pending]) !== JSON.stringify([['discard', cs.holder], [['pao', 4, 6]], null])) fail(tag, what + ': got ' + JSON.stringify(c) + ', want the computer\'s 跑 (a 跑 with four cards, 6 胡息) and then its discard');
+      continue;
+    }
+    try { await pg.waitForFunction("U.pending && U.pending.type === 'pao'", null, { timeout: 5000 }); } catch (e) { fail(tag, what + ': the table never asked 要跑 吗？'); continue; }
+    const q = await pg.evaluate(PAO_ASKED), peng = await pg.evaluate(PENG_BAR);
+    asked++;
+    if (q.c !== 4 || q.kind !== cs.kind) fail(tag, what + ': the question is about card ' + q.c + ' of kind ' + q.kind + ', want card 4 (五) of kind ' + cs.kind);
+    if (JSON.stringify(q.seals.map((s) => [s[0], s[1], s[2]])) !== JSON.stringify(shape)) fail(tag, what + ': the buttons are ' + JSON.stringify(q.seals.map((s) => [s[0], s[1], s[2]])) + ', want 吃 (grey), 跑, 过, 胡 (grey)');
+    if (q.hint.indexOf('要跑 五 吗？') < 0) fail(tag, what + ': the words 要跑 五 吗？ are not on the table: ' + JSON.stringify(q.hint));
+    if (JSON.stringify(peng.map((s) => s.slice(0, 3))) !== JSON.stringify([['chi', '吃', true], ['peng', '碰', false], ['pass', '过', false], ['hu', '胡', true]])) fail(tag, what + ': the 碰 question (to compare with) has the buttons ' + JSON.stringify(peng));
+    if (JSON.stringify(peng.map((s) => s.slice(3))) !== JSON.stringify(q.seals.map((s) => s.slice(3)))) fail(tag, what + ': the buttons of the question are not where, or as big as, the buttons of the 碰 question: ' + JSON.stringify(q.seals.map((s) => s.slice(3))) + ' vs ' + JSON.stringify(peng.map((s) => s.slice(3))));
+    if (!isPhone && q.focus !== 'pao') fail(tag, what + ': keyboard focus is on ' + q.focus + ', want it on 跑');
+    const m = await pg.evaluate(isPhone ? MEASURE : MEASURE.replace("q('.mt')", "q('.row')")), ov = m.overlaps.filter((x) => x.indexOf('below fan top') < 0 || isPhone);
+    if (ov.length) fail(tag, what + ': overlaps ' + ov.join(', '));
+    if (m.off.length) fail(tag, what + ': outside the stage ' + m.off.join(', '));
+    if (asked === 1) await pg.screenshot({ path: path.join(OUT, 'pao-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-ask.png') });
+    // the answer, on the real button (the keyboard on the desktop)
+    if (isPhone) await pg.tap(cs.yes ? '[data-act=pao]' : '[data-act=pass]');
+    else { if (!cs.yes) await pg.focus('[data-act=pass]'); await pg.keyboard.press('Enter'); }
+    const r = await pg.evaluate(PAO_RESULT), N = MODE_N[mode], by = cs.by < 0 ? N + cs.by : cs.by;
+    const want = cs.yes
+      ? { res: ['discard', 0], melds: [['pao', 4, 6]], five: 0, discards: Array(N).fill([]) }
+      : { res: ['draw', (by + 1) % N], melds: cs.own === 'kan' ? [] : [[cs.own, 3, cs.own === 'wei' ? 3 : 1]], five: cs.own === 'kan' ? 3 : 0, discards: Array.from({ length: N }, (_, i) => (i === by ? [4] : [])) };
+    for (const k of Object.keys(want)) if (JSON.stringify(r[k]) !== JSON.stringify(want[k])) fail(tag, what + ': after the answer ' + k + ' is ' + JSON.stringify(r[k]) + ', want ' + JSON.stringify(want[k]));
+    if (r.pending) fail(tag, what + ': a ' + r.pending + ' question is still open after the answer');
+    if (r.mingpao.some(Boolean) || r.noChi.length || r.noPeng.length || r.passedHu) fail(tag, what + ': the answer left marks behind (打明跑 ' + JSON.stringify(r.mingpao) + ', 臭牌 ' + JSON.stringify(r.noChi) + ' ' + JSON.stringify(r.noPeng) + ', 过胡 ' + r.passedHu + ')');
+    if (r.msg.indexOf(cs.yes ? '跑' : '没人要') < 0) fail(tag, what + ': the table says ' + JSON.stringify(r.msg));
+  }
+  // the worst board (every meld row full, 20 discards each, a full hand) with the question on it
+  await pg.evaluate(STRESS.replace("U.pending={type:'discard',opts:[1],resolve(){}}", "U.pending={type:'pao',c:12,kind:'wei',resolve(){}}"));
+  const m = await pg.evaluate(isPhone ? MEASURE : MEASURE.replace("q('.mt')", "q('.row')")), q = await pg.evaluate(PAO_ASKED);
+  const ov = m.overlaps.filter((x) => x.indexOf('below fan top') < 0 || isPhone);
+  if (ov.length) fail(tag, 'the fullest board with the question: overlaps ' + ov.join(', '));
+  if (m.off.length) fail(tag, 'the fullest board with the question: outside the stage ' + m.off.join(', '));
+  if (q.hint.indexOf('要跑 叁 吗？') < 0) fail(tag, 'the fullest board with the question: the words are missing: ' + JSON.stringify(q.hint));
+  await pg.screenshot({ path: path.join(OUT, 'pao-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-stress.png') });
+  console.log(tag, JSON.stringify({ asked, cases: PAO_CASES.length }));
+  if (asked !== PAO_CASES.filter((c) => !c.computer).length) fail(tag, 'the table asked ' + asked + ' time(s), want once for each case in which the player holds the 跑');
+  await ctx.close();
+}
+const MODE_N = { qidong: 4, lengjiang: 3 };
+// the start page's switch (five phones and the desktop); the question 要跑 X 吗？ on the five phones and the desktop table (祁东) and the three-player table (冷江);
+// whole games with the switch off (a phone and the desktop table with 祁东, a phone with 冷江), where the player answers 跑 and 过 by turns if the question comes up
+async function paoChecks(browser, name) {
+  for (const [w, h] of PHONES) await startSwitch(browser, w, h, true);
+  await startSwitch(browser, 1280, 800, false);
+  for (const [w, h] of PHONES) await paoStep(browser, w, h, true, 'qidong');
+  await paoStep(browser, 1280, 800, false, 'qidong');
+  for (const [w, h] of PHONES_3P) await paoStep(browser, w, h, true, 'lengjiang');
+  await paoStep(browser, 1280, 800, false, 'lengjiang');
+  await phone(browser, name, 390, 700, 'qidong', false); await phone(browser, name, 375, 620, 'lengjiang', false);
+  await desktop(browser, name, 'qidong', false);
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
@@ -482,6 +660,10 @@ async function melds(browser, w, h, isPhone) {
   if (process.env.HUANG_ONLY) {            // HUANG_ONLY=1 node test/ui.js: only the 黄牌 sentence check
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await huangSentence(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\nhuang sentence check passed'); process.exit(fails.length ? 1 : 0);
+  }
+  if (process.env.PAO_ONLY) {            // PAO_ONLY=1 node test/ui.js: only the 跑牌自己决定 checks
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await paoChecks(browser, name); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\n跑牌自己决定 checks passed'); process.exit(fails.length ? 1 : 0);
   }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
@@ -499,6 +681,7 @@ async function melds(browser, w, h, isPhone) {
       if (mode === 'lengjiang') { await settleFlow(browser, name, 390, 700); await huangSentence(browser, name); }
     }
     await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false);
+    await paoChecks(browser, name);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }

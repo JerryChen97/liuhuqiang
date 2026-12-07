@@ -75,7 +75,7 @@ const FORCED = [ // what, what seat 1 has, the box with the card on the table, i
   { what: 'seat 1 has a 偎 of 八 on its table', set: "P[1].melds=[{kind:'wei',t:7,cards:[7,7,7],hu:3}];", cells: '2:1 7:0:off 14:1:仅翻出 17:0:off', asked: false },
   { what: 'seat 1 has no 八 (control)', set: '', cells: '2:1 7:3:now 14:1:仅翻出 17:0:off', asked: true }
 ];
-const REACT = `(async()=>{const asked=[],keep=G.io;G.io={askHu:async(p)=>{asked.push(p);return false},askPeng:async()=>false,askChi:async()=>null,askDiscard:async(p,o)=>o[0],event:async()=>{}};
+const REACT = `(async()=>{const asked=[],keep=G.io;G.io={askHu:async(p)=>{asked.push(p);return false},askPeng:async()=>false,askPao:async()=>false,askChi:async()=>null,askDiscard:async(p,o)=>o[0],event:async()=>{}};
 try{await G.react(1,7,'flip')}finally{G.io=keep}return asked})()`;
 // Hooks for the real games: when a card appears (a flip, or a discard) note whether its wait is ringed in that very frame, and note every
 // "win?" asked of seat 0 and every win. Checked when the games are over.
@@ -84,17 +84,19 @@ io.event=(type,d)=>{const r=ev(type,d);if(type==='flip'||type==='discard')__tr.p
 io.askHu=(p,h,c)=>{if(!p)__tr.push({k:'ask',c});return hu(p,h,c)}})()`;
 const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
 
-async function open(browser, name, w, h, phone, freeze, mode) {
+async function open(browser, name, w, h, phone, freeze, mode, pao) {          // pao === false: 跑牌自动进行 switched off on the start page
   const ctx = await browser.newContext(phone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
-  const pg = await ctx.newPage(), tag = name + ' ' + (phone ? w + 'x' + h : 'desktop') + (mode ? ' ' + mode : '');
+  const pg = await ctx.newPage(), tag = name + ' ' + (phone ? w + 'x' + h : 'desktop') + (mode ? ' ' + mode : '') + (pao === false ? ' 跑牌自己决定' : '');
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(400);
   if ((await pg.evaluate('U.phone')) !== phone) fail(tag, 'wrong layout for this window');
   if (mode) { if (phone) await pg.tap('[data-mode=' + mode + ']'); else await pg.click('[data-mode=' + mode + ']'); }
   // freeze: the game is started through the real button but stops at its first event, so positions can be set up by hand
   if (freeze) await pg.evaluate('io.event = () => new Promise(() => {})');
+  if (pao === false) { if (phone) await pg.tap('[data-act=paoauto]'); else await pg.click('[data-act=paoauto]'); }
   if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
   await pg.evaluate('U.fast = true');
+  if ((await pg.evaluate('G.paoAuto')) !== (pao !== false)) fail(tag, 'the game has paoAuto ' + (await pg.evaluate('G.paoAuto')) + ' after starting with the switch ' + (pao === false ? 'off' : 'on'));
   if ((await pg.evaluate('typeof G.ting')) !== 'function') fail(tag, 'Game.ting is missing');
   if (mode && (await pg.evaluate('G.mode.id')) !== mode) fail(tag, 'started the wrong rule set');
   return { ctx, pg, tag };
@@ -144,8 +146,8 @@ async function position(browser, name, w, h, phone) {
 }
 
 // 1b. a flip the flipper must 偎/提 itself
-async function forced(browser, name, w, h, phone) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true);
+async function forced(browser, name, w, h, phone, pao) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, undefined, pao);
   const cells = (b) => (b ? b.cells.map((c) => c.c + ':' + c.left + (c.tag ? ':' + c.tag : '') + (c.off ? ':off' : '') + (c.now ? ':now' : '')).join(' ') : 'no box');
   for (const s of FORCED) {
     await pg.evaluate(RESET); await pg.evaluate(POSITION);
@@ -196,10 +198,11 @@ function checkRings(tag, tr, n) {
 }
 
 // 3. real games
-async function play(browser, name, w, h, phone, mode) {
-  const { ctx, pg, tag } = await open(browser, name, w, h, phone, false, mode);
+async function play(browser, name, w, h, phone, mode, pao) {
+  const { ctx, pg, tag } = await open(browser, name, w, h, phone, false, mode, pao);
   await pg.evaluate(TRACE); // the first event after the start is slow (800 ms), so this is in place before any card appears
   const n = { discards: 0, marked: 0, previews: 0, waitingBoxes: 0, winsOffered: 0, ringed: 0, rings: 0, ringsAsked: 0, ringsBeaten: 0 };
+  if (pao === false) n.paos = 0;          // 问跑: with the switch off the table asks 要跑 吗？; the player answers 跑 and 过 by turns
   const rowsOf = (b, max) => (b ? b.cells.map((c) => [c.c, c.left, c.off, c.now, !!c.tag]) : []).slice(0, max);
   const want = (e, max) => { const cut = e.rows.length > max ? max - 1 : e.rows.length; return e.rows.slice(0, cut).map((r) => [r.c, r.left, r.off, r.now, r.tagged]); };
   const max = phone ? 8 : 6;
@@ -237,6 +240,7 @@ async function play(browser, name, w, h, phone, mode) {
       if (phone) await pg.tap('[data-act=hu]'); else await pg.click('[data-act=hu]');
     }
     else if (st === 'peng') { if (phone) await pg.tap('[data-act=peng]'); else await pg.click('[data-act=peng]'); }
+    else if (st === 'pao') { const b = '[data-act=' + (n.paos++ % 2 ? 'pass' : 'pao') + ']'; if (pao !== false) fail(tag, 'asked 要跑 吗？ with 跑牌自动进行 on'); if (phone) await pg.tap(b); else await pg.click(b); }
     else if (st === 'chi') { if (phone) await pg.tap('[data-act=chi]'); else await pg.click('[data-act=chi]'); if (await pg.evaluate('U.chooser')) { if (phone) await pg.tap('[data-plan="0"]'); else await pg.click('[data-plan="0"]'); } }
     await pg.waitForTimeout(100);
   }
@@ -263,6 +267,12 @@ async function play(browser, name, w, h, phone, mode) {
     await layout(browser, name, 1280, 800, false, 'lengjiang');
     await play(browser, name, 390, 700, true, 'lengjiang');
     await play(browser, name, 1280, 800, false, 'lengjiang');
+    // 跑牌自己决定 (the start page's switch off): the hint is about 胡 and 胡 is always asked before a 跑, so nothing changes; the games must still match the engine's
+    await forced(browser, name, 390, 700, true, false);
+    await forced(browser, name, 1280, 800, false, false);
+    await play(browser, name, 390, 700, true, undefined, false);
+    await play(browser, name, 1280, 800, false, undefined, false);
+    await play(browser, name, 390, 700, true, 'lengjiang', false);
     await browser.close();
   }
   if (fails.length) { console.log('\n' + fails.length + ' failure(s):\n' + fails.join('\n')); process.exit(1); }
