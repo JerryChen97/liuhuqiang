@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -1777,6 +1777,166 @@ async function chiChecks(browser) {
   await chiStep(browser, 1280, 800, false, 'lengjiang');
 }
 
+// ---- the card on the table lies toward the seat that flipped or played it (ONLY=curside, B-71) ----
+// The card that was just flipped or played (G.cur) used to lie in the middle whoever it came from. Now its place follows G.cur.p (curSide / curHtml in ui.js). On a game started
+// through the real page, with the events frozen, three tables are set by hand and the card is put on each of them for every seat in turn:
+//  - bare: no melds, no discards, nothing asked;
+//  - ask: the fullest table (20 discards and 5 melds a seat, 7 with three players, a four-card 跑 with a 胡息 label first), with the question a card of that seat can bring:
+//    吃 with a three-group plan and its reason line for 上家's card and the player's own flip, 碰 with its reason line for the others;
+//  - ting: the fullest table for the others, the player waits (the 听牌 box is drawn), 立直中 is on (its button on the bar, its mark, the 自动过 line and the 立直已取消 line).
+// For every table and seat: one card, of the size it always had, ringed, tilted 4 degrees; whole inside the stage; seen (five points of it hit it, or the box of the fan, which
+// is drawn after it, has nothing in it but the hand cards and reaches 44 px above them); its box (the bounding box of the
+// tilted card, which is larger than the card) overlaps nothing: 牌墩, message, 听牌 box, hand, buttons, name pills, melds and their labels, discards, the opponents' card backs,
+// the chips of the top bar, the 胡息 bar. The 牌墩, the message and the 听牌 box, which step aside for the card, keep their size (the desktop message is 10 px narrower for 对家's
+// card, as written in ui.js), nothing in them is cut, and they overlap nothing either.
+// For every table, across the seats: 上家's card is left of everyone's and 下家's right of everyone's by at least CS_SIDE stage px, the player's own is the lowest, on the desktop
+// 对家's is the highest, on the phone each opponent's card lies under that opponent's column, and any two places are at least CS_APART apart.
+// The slide: the redraw of a real flip or discard event gives the card one animation of 180 ms (90 ms on 最快) that starts on the owner's side of the place the card rests at
+// (the phone: above it for an opponent, below it for the player) and ends exactly there; the next redraw has none; a table drawn without the event has none; and with
+// prefers-reduced-motion the event's redraw has none and the card is at rest at once.
+const CS_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], CS_SIDE = 120, CS_APART = { phone: 40, desktop: 100 }, CS_DROP = 40;
+function csSetup({ table, p, names, ting }) {
+  const N = G.n, M = N === 3 ? 7 : 5, full = table !== 'bare', me = G.players[0];
+  G.deck = Array.from({ length: 40 }, (_, i) => i % 20);
+  U.result = null; U.match = null; U.chooser = false; U.sel = null; U.lizhi = null; U.lzNote = 0; U.pending = null; U.lastDrop = null;
+  for (let i = 0; i < N; i++) {
+    const pl = G.players[i]; pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false;
+    if (i) for (let k = 0; k < (N === 3 ? 20 : 14); k++) pl.hand[k % 20]++;
+    if (!full && table !== 'mid') continue;
+    const nd = full ? 20 : 9, nm = full ? M : 3;
+    for (let k = 0; k < nd; k++) if (table !== 'ting' || (k * 7 + i) % 20 !== 12) pl.discards.push((k * 7 + i) % 20);
+    for (let m = 0; m < nm; m++) pl.melds.push(m ? { kind: m === 1 ? 'peng' : 'chi', t: m, cards: m === 1 ? [m, m, m] : [m, m + 1, m + 2], hu: m === 1 ? 3 : 0 } : { kind: 'pao', t: 0, cards: [0, 0, 0, 0], hu: 9 });
+  }
+  if (table === 'ting') { for (const ch of ting) me.hand[names.indexOf(ch)]++; me.melds = [me.melds[0]]; me.melds[0].hu = G.minHu; }
+  else [1, 1, 2, 3, 5, 5, 6, 8, 11, 12, 14, 15, 17, 18].concat(N === 3 ? [0, 4, 7, 9, 10, 13, 16] : []).forEach((t) => me.hand[t]++);
+  G.cur = p == null ? null : { p, c: 12, src: 'flip' };
+  U.msg = p == null ? '' : NAMES[p] + '从牌墩翻出 <b>叁</b>';
+  if (table === 'ask' && p != null) U.pending = p === 0 || p === N - 1 ? { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve() {} } : { type: 'peng', c: 12, resolve() {} };
+  if (table === 'ting') { U.lizhi = { sig: '12' }; U.msg = '立直中，不碰 <b>叁</b>，自动过'; U.lzNote = 3; U.lzWhy = '听的牌变了，立直已取消'; }
+  render();
+}
+// everything in stage px. box: the bounding box of the tilted card
+const CS_READ = `(()=>{const st=document.getElementById('stage'),s0=st.getBoundingClientRect(),k=U.k,R=(e)=>{const r=e.getBoundingClientRect();return {l:(r.left-s0.left)/k,t:(r.top-s0.top)/k,r:(r.right-s0.left)/k,b:(r.bottom-s0.top)/k}};
+const q=(s)=>[...st.querySelectorAll(s)],cards=q('.s.hl:not(button)'),c=cards[0];
+const deckEl=q('.s.bk').filter((e)=>!e.closest('.of,.md,.fan,.plan,.ov')).map((e)=>U.phone?e.parentElement:e.parentElement.parentElement).filter((e,i,a)=>a.indexOf(e)===i);
+const msgEl=q('[aria-live]').filter((e)=>!e.classList.contains('tgp')),tingEl=q('.tgp');
+const sets={deck:deckEl,msg:msgEl,ting:tingEl,hand:q('.fan .s'),button:q('.seal, .big'),pill:q('.pill'),meld:q('.md, .mt'),label:q('.lab, .lab2').filter((e)=>!e.closest('[aria-live]')),discards:q('[role=group]'),backs:q('.of .s'),chip:q('.chip'),hubar:q('[role=img]'),mark:q('.lzt')};
+const hits=(a,b)=>Math.min(a.r,b.r)-Math.max(a.l,b.l)>0.5&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>0.5;
+const over=(el,skip)=>{const a=R(el),out=[];for(const key of Object.keys(sets))if(key!==skip)sets[key].forEach((e,i)=>{if(e!==el&&!el.contains(e)&&!e.contains(el)&&hits(a,R(e)))out.push(key+i)});return out};
+const cut=(box)=>[...box.querySelectorAll('*')].filter((e)=>{const a=R(e),b=R(box);return a.l<b.l-0.6||a.r>b.r+0.6||a.t<b.t-0.6||a.b>b.b+0.6}).length+(box.scrollWidth>box.clientWidth+1?1:0);
+const inStage=(e)=>{const a=R(e);return a.l>=-0.5&&a.t>=-0.5&&a.r<=s0.width/k+0.5&&a.b<=s0.height/k+0.5};
+const out={n:cards.length,W:s0.width/k,H:s0.height/k,side:curSide(),myMelds:G.players[0].melds.length,
+deck:deckEl.map((e)=>({w:e.offsetWidth,h:e.offsetHeight,in:inStage(e),over:over(e,'deck')})),
+msg:msgEl.map((e)=>({w:e.offsetWidth,text:e.textContent,in:inStage(e),cut:cut(e),over:over(e,'msg')})),
+ting:tingEl.map((e)=>({w:e.offsetWidth,in:inStage(e),cut:cut(e),over:over(e,'ting')})),
+lz:q('[data-act=lizhi]').length,asked:U.pending?U.pending.type:null,plan:q('.cp .cpg').length,why:q('.why').length};
+if(c){const b=R(c),r=c.getBoundingClientRect(),cs=getComputedStyle(c),own=q('.pill.on')[0];
+const pts=[[.5,.5],[.5,.12],[.5,.88],[.3,.5],[.7,.5]].map(([fx,fy])=>{const h=document.elementFromPoint(r.left+r.width*fx,r.top+r.height*fy);return !!h&&(h===c||c.contains(h)||h.classList.contains('fan'))});
+out.card={box:b,cx:(b.l+b.r)/2,cy:(b.t+b.b)/2,w:c.offsetWidth,h:c.offsetHeight,font:cs.fontSize,tf:c.style.transform,ring:cs.boxShadow.indexOf('232, 184, 74')>=0,text:c.textContent,in:inStage(c),seen:pts.filter(Boolean).length,over:over(c,''),
+anim:c.getAnimations().length,cin:c.classList.contains('cin'),col:own&&U.phone?R(own.parentElement):null,pill:own?R(own):null}}
+return out})()`;
+// the redraw of a real event: the card's animation at its first moment and at its end, and the redraw after it
+const CS_SLIDE = (p, type, quick) => `(async()=>{const k=U.k,s0=document.getElementById('stage').getBoundingClientRect(),at=(e)=>{const r=e.getBoundingClientRect();return [((r.left+r.right)/2-s0.left)/k,((r.top+r.bottom)/2-s0.top)/k]};
+G.cur={p:${p},c:12,src:'${type}'};U.pending=null;render();const rest=at(document.querySelector('#stage .s.hl:not(button)')),bare=document.querySelector('#stage .s.hl:not(button)').getAnimations().length;
+U.fast=${quick};G.cur={p:${p},c:12,src:'${type}'};window.__ev('${type}',{p:${p},c:12});U.fast=false;
+const c=document.querySelector('#stage .s.hl:not(button)'),an=c.getAnimations(),out={rest,bare,n:an.length,cin:c.classList.contains('cin'),first:at(c),msg:U.msg};
+if(an.length){const a=an[0];out.ms=a.effect.getTiming().duration;out.name=a.animationName;a.pause();a.currentTime=0;out.start=at(c);out.opacity=+getComputedStyle(c).opacity;a.finish();out.end=at(c);out.endOpacity=+getComputedStyle(c).opacity}
+render();const d=document.querySelector('#stage .s.hl:not(button)');out.again={n:d.getAnimations().length,cin:d.classList.contains('cin'),at:at(d)};return out})()`;
+async function cursideStep(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 桌上的牌 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const N = MODE_N[mode], seats = Array.from({ length: N }, (_, i) => i), sideOf = (p) => (p === 0 ? 'me' : p === 1 ? 'right' : p === N - 1 ? 'left' : 'top');
+  const open = async (extra) => {
+    const ctx = await browser.newContext(Object.assign(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h }, deviceScaleFactor: 2 }, extra || {}));
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+    if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+    await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})");
+    await press('[data-act=start]');
+    return { ctx, pg, set: (table, p) => pg.evaluate(csSetup, { table, p, names: CARD_NAMES, ting: DEEP_TING[N].replace('九', '') }) };
+  };
+  const { ctx, pg, set } = await open(), near = (a, b) => Math.abs(a - b) <= 0.6, dist = (a, b) => Math.hypot(a.cx - b.cx, a.cy - b.cy);
+  const size = isPhone ? [52, 118, '34px'] : [60, 196, '38px'], spots = {};
+  for (const table of ['bare', 'ask', 'ting']) {
+    await set(table, null);
+    const idle = await pg.evaluate(CS_READ), at = {};
+    if (idle.n) fail(tag, table + ': a card is drawn with nothing on the table');
+    for (const p of seats) {
+      const what = table + ', the card of seat ' + p + ' (' + sideOf(p) + ')';
+      await set(table, p);
+      const r = await pg.evaluate(CS_READ), c = r.card;
+      if (r.n !== 1 || !c) { fail(tag, what + ': ' + r.n + ' cards on the table, want 1'); continue; }
+      at[p] = c;
+      if (r.side !== sideOf(p)) fail(tag, what + ': curSide says ' + r.side);
+      if (c.w !== size[0] || c.h !== size[1] || c.font !== size[2] || c.tf !== 'rotate(-4deg)' || !c.ring || c.text !== '叁叁') fail(tag, what + ': the card is not the card it was (' + [c.w, c.h, c.font, c.tf, c.ring, c.text].join(' ') + ')');
+      if (!c.in) fail(tag, what + ': the card is not whole inside the stage ' + JSON.stringify(c.box));
+      if (c.seen !== 5) fail(tag, what + ': the card is covered at ' + (5 - c.seen) + ' of 5 points');
+      if (c.over.length) fail(tag, what + ': the card overlaps ' + c.over.join(', '));
+      if (c.anim || c.cin) fail(tag, what + ': a table drawn without the event slides the card');
+      // what steps aside keeps its size, is whole and overlaps nothing
+      if (r.deck.length !== idle.deck.length || r.msg.length !== 1 || r.ting.length !== idle.ting.length) fail(tag, what + ': 牌墩 ' + r.deck.length + ', message ' + r.msg.length + ', 听牌 box ' + r.ting.length + '; without the card ' + idle.deck.length + ', ' + idle.msg.length + ', ' + idle.ting.length);
+      r.deck.forEach((d, i) => { if (d.w !== idle.deck[i].w || d.h !== idle.deck[i].h || !d.in || d.over.length) fail(tag, what + ': the 牌墩 ' + JSON.stringify(d) + ', without the card ' + JSON.stringify(idle.deck[i])); });
+      r.ting.forEach((d, i) => { if (d.w !== idle.ting[i].w || !d.in || d.cut || d.over.length) fail(tag, what + ': the 听牌 box ' + JSON.stringify(d) + ', without the card ' + JSON.stringify(idle.ting[i])); });
+      for (const m of r.msg) {
+        const wantW = !isPhone && N === 4 && sideOf(p) === 'top' ? idle.msg[0].w - 10 : idle.msg[0].w;
+        if (m.w !== wantW || !m.in || m.cut || m.over.length) fail(tag, what + ': the message ' + JSON.stringify(m) + ', want it ' + wantW + ' wide');
+      }
+      // the table is the one meant
+      if (table === 'ask') { const chi = p === 0 || p === N - 1; if (r.asked !== (chi ? 'chi' : 'peng') || r.plan !== (chi ? 3 : 0) || r.why !== 1) fail(tag, what + ': the question is ' + r.asked + ' with ' + r.plan + ' groups and ' + r.why + ' reason lines'); }
+      if (table === 'ting' && (r.ting.length !== 1 || r.lz !== 1 || r.msg[0].text.indexOf('立直已取消') < 0)) fail(tag, what + ': the table should have the 听牌 box, the 立直中 button and both lines: ' + JSON.stringify([r.ting.length, r.lz, r.msg[0].text]));
+      if (table !== 'bare' && r.myMelds !== (table === 'ting' ? 1 : N === 3 ? 7 : 5)) fail(tag, what + ': the player has ' + r.myMelds + ' melds');
+      if (isPhone && p && (!c.col || c.cx < c.col.l || c.cx > c.col.r)) fail(tag, what + ': the card (middle at ' + c.cx.toFixed(1) + ') is not under its owner\'s column ' + JSON.stringify(c.col));
+    }
+    if (Object.keys(at).length !== N) continue;
+    const L = at[N - 1], Rt = at[1], me = at[0], T = N === 4 ? at[2] : null, others = seats.filter((p) => p);
+    for (const p of seats) {
+      if (p !== N - 1 && L.cx > at[p].cx - CS_SIDE) fail(tag, table + ': 上家\'s card (' + L.cx.toFixed(0) + ') is not ' + CS_SIDE + ' left of seat ' + p + '\'s (' + at[p].cx.toFixed(0) + ')');
+      if (p !== 1 && Rt.cx < at[p].cx + CS_SIDE) fail(tag, table + ': 下家\'s card (' + Rt.cx.toFixed(0) + ') is not ' + CS_SIDE + ' right of seat ' + p + '\'s (' + at[p].cx.toFixed(0) + ')');
+      for (const o of seats) if (o > p && dist(at[p], at[o]) < CS_APART[isPhone ? 'phone' : 'desktop']) fail(tag, table + ': the cards of seats ' + p + ' and ' + o + ' lie ' + dist(at[p], at[o]).toFixed(0) + ' apart');
+    }
+    // the player's own is the lowest: by CS_DROP on the phone unless six or seven melds of the player lie under it (three players only), by 20 on the desktop
+    const drop = !isPhone ? 20 : idleMelds(table, N) >= 6 ? 0 : CS_DROP;
+    for (const p of others) if (me.cy < at[p].cy + drop) fail(tag, table + ': the player\'s own card (' + me.cy.toFixed(0) + ') is not below seat ' + p + '\'s (' + at[p].cy.toFixed(0) + ')');
+    if (T && !isPhone) for (const p of seats) if (p !== 2 && T.cy > at[p].cy - 60) fail(tag, table + ': 对家\'s card (' + T.cy.toFixed(0) + ') is not above seat ' + p + '\'s (' + at[p].cy.toFixed(0) + ')');
+    spots[table] = seats.map((p) => sideOf(p) + ' ' + at[p].cx.toFixed(0) + ',' + at[p].cy.toFixed(0)).join(' · ');
+  }
+  // the slide
+  await set('bare', null);
+  const kk = isPhone ? null : { left: [-1, 0], right: [1, 0], top: [0, -1], me: [0, 1] };
+  for (const p of seats) for (const [type, quick] of [['flip', false], ['discard', false], ['flip', true]]) {
+    const what = 'the slide of seat ' + p + '\'s ' + type + (quick ? ' on 最快' : ''), s = await pg.evaluate(CS_SLIDE(p, type, quick)), dir = isPhone ? [0, p ? -1 : 1] : kk[sideOf(p)];
+    if (s.bare) fail(tag, what + ': a redraw without the event has ' + s.bare + ' animation(s)');
+    if (s.n !== 1 || !s.cin || s.name !== 'curin' || s.ms !== (quick ? 90 : 180)) { fail(tag, what + ': want one animation curin of ' + (quick ? 90 : 180) + ' ms, got ' + JSON.stringify([s.n, s.cin, s.name, s.ms])); continue; }
+    const dx = s.start[0] - s.rest[0], dy = s.start[1] - s.rest[1];
+    if ((dir[0] ? dx * dir[0] < 30 : Math.abs(dx) > 0.6) || (dir[1] ? dy * dir[1] < 30 : Math.abs(dy) > 0.6) || Math.hypot(dx, dy) > 60) fail(tag, what + ': it starts ' + dx.toFixed(1) + ', ' + dy.toFixed(1) + ' from where the card rests, want 30 to 60 on its owner\'s side');
+    if (!(s.opacity > 0.1 && s.opacity < 1) || s.endOpacity !== 1) fail(tag, what + ': opacity ' + s.opacity + ' at the start and ' + s.endOpacity + ' at the end');
+    if (!near(s.end[0], s.rest[0]) || !near(s.end[1], s.rest[1])) fail(tag, what + ': it ends at ' + s.end.map((v) => v.toFixed(1)) + ', the card rests at ' + s.rest.map((v) => v.toFixed(1)));
+    if (s.again.n || s.again.cin || !near(s.again.at[0], s.rest[0]) || !near(s.again.at[1], s.rest[1])) fail(tag, what + ': the next redraw slides again or moves the card: ' + JSON.stringify(s.again));
+    if (s.msg.indexOf(type === 'flip' ? '翻出' : '打出') < 0) fail(tag, what + ': the event did not say its line: ' + s.msg);
+  }
+  // the screenshots: a table in the middle of a game, 上家's card on the desktop and 下家's on the phone
+  await set('mid', isPhone ? 1 : N - 1);
+  await pg.screenshot({ path: path.join(OUT, 'curside-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '.png') });
+  await ctx.close();
+  // prefers-reduced-motion: the event's redraw has no animation and the card is at rest at once
+  const calm = await open({ reducedMotion: 'reduce' });
+  await calm.set('bare', null);
+  for (const p of seats) {
+    const s = await calm.pg.evaluate(CS_SLIDE(p, 'flip', false));
+    if (s.n || !near(s.first[0], s.rest[0]) || !near(s.first[1], s.rest[1])) fail(tag, 'prefers-reduced-motion, seat ' + p + ': ' + s.n + ' animation(s), the card at ' + s.first.map((v) => v.toFixed(1)) + ', at rest ' + s.rest.map((v) => v.toFixed(1)));
+    if (!s.cin) fail(tag, 'prefers-reduced-motion, seat ' + p + ': the event\'s redraw should still mark the card (.cin); the style sheet is what stops the slide');
+  }
+  await calm.ctx.close();
+  console.log(tag, JSON.stringify(spots));
+}
+const idleMelds = (table, N) => (table === 'ask' ? (N === 3 ? 7 : 5) : table === 'ting' ? 1 : 0);
+async function cursideChecks(browser) {
+  for (const [w, h] of CS_PHONES) await cursideStep(browser, w, h, true, 'qidong');
+  await cursideStep(browser, 1280, 800, false, 'qidong');
+  for (const [w, h] of CS_PHONES) await cursideStep(browser, w, h, true, 'lengjiang');
+  await cursideStep(browser, 1280, 800, false, 'lengjiang');
+}
+
 // ---- the focus ring on the start page (B-56) ----
 // The start page scrolls inside the panel (.spb) on a small phone, and a scroll box cuts off what is outside it. Tab brings a button into view, but only just: without
 // scroll-padding on .spb the ring (3 px outline, 2 px off the button: 5 stage px) of a button at the edge was cut. Tab goes forward through every button of the page and
@@ -1874,6 +2034,7 @@ async function tabRings(browser, name, w, h, isPhone) {
     if (part('huwhy')) await huWhyChecks(browser);
     if (part('chi')) await chiChecks(browser);
     if (part('lizhi')) await lizhiChecks(browser);
+    if (part('curside')) await cursideChecks(browser);
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
   }

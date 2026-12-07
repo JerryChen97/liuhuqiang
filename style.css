@@ -85,3 +85,7 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .seal.lz.on{background:#E8B84A;color:#1B1B1B}
 .ph .seal.lz{width:120px}.ph .seal.lz b{font-size:20px}
 .lzt{white-space:nowrap}
+/* the card on the table slides in from the side of whoever flipped or played it (B-71): only on the redraw of that event (ui.js, curHtml), from --cx / --cy to where it lies; 最快 (.q) half as long */
+@keyframes curin{from{opacity:.25;transform:translate(var(--cx,0),var(--cy,0)) rotate(-4deg)}}
+.s.cin{animation:curin .18s ease-out}.s.cin.q{animation-duration:.09s}
+@media (prefers-reduced-motion:reduce){.s.cin{animation:none}}
