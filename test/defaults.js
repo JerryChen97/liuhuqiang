@@ -1,0 +1,60 @@
+// The defaults the game ships with, pinned by value (STATUS B-18). Every expected value is WRITTEN OUT BELOW; nothing here is read from
+// engine.js and compared with itself. Other checks (flow.js, ting.js, ui.js ...) take the settings of a game from the engine
+// (g.mingPao, g.minHu, g.n, MODES[id].huDiscard ...), so when somebody changes a default by accident they follow it and stay green:
+// this file is what goes red. Changing a default on purpose means changing the number here in the same commit, and it should be a decision (Jerry's):
+// CLAUDE.md names mingPao (打明跑, on in 祁东) and dealerDoubleTiDraw (off) as switches whose defaults nobody changes on their own.
+//  1. MODES.qidong and MODES.lengjiang, field by field, and no field that is not listed here (a new option has to be pinned before it can go in).
+//  2. What `new Game(io)` and `new Game(io, { mode })` make of them: the same numbers on the game itself, plus the game's own defaults: xingBonus 1,
+//     dealerDoubleTiDraw false, the 放炮罚 numbers a rule set without them falls back to.
+//  3. The default rule set is 祁东, and a game that is given nothing but a mode takes every setting from that mode.
+// The start page's own initial values (U.pick, U.fang, U.must, U.ming, U.pao) need a browser: test/ui.js, "start switches" (first look, nothing tapped).
+// Usage: node test/defaults.js. Exits 1 on any failure.
+'use strict';
+const E = require('../engine.js');
+let bad = 0, checks = 0;
+const eq = (name, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAIL', name, 'got', JSON.stringify(got), 'want', JSON.stringify(want)); } };
+
+// ---- 1. the table of rule sets
+const MODE_WANT = {
+  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share' },
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
+};
+eq('the rule sets, in the order the start page lists them', Object.keys(E.MODES), ['qidong', 'lengjiang']);
+for (const id of Object.keys(MODE_WANT)) {
+  const m = E.MODES[id] || {}, want = MODE_WANT[id];
+  eq('MODES.' + id + '.id', m.id, id);
+  eq('MODES.' + id + ' has a name', typeof m.name === 'string' && m.name.length > 0, true);
+  for (const k of Object.keys(want)) eq('MODES.' + id + '.' + k, m[k], want[k]);
+  eq('MODES.' + id + ' has no field this file does not pin', Object.keys(m).filter((k) => k !== 'id' && k !== 'name' && !(k in want)), []);
+}
+
+// ---- 2. the game that is made from each of them. io is not used until a round is played.
+const GAME_WANT = {
+  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false },
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false }
+};
+for (const id of Object.keys(GAME_WANT)) {
+  const g = new E.Game({}, { mode: id });
+  for (const k of Object.keys(GAME_WANT[id])) eq('new Game(io, { mode: ' + id + ' }).' + k, g[k], GAME_WANT[id][k]);
+  eq('new Game(io, { mode: ' + id + ' }) seats ' + GAME_WANT[id].n + ' players', g.players.length, GAME_WANT[id].n);
+  eq('new Game(io, { mode: ' + id + ' }).mode.id', g.mode.id, id);
+  // the copy of the settings kept in g.mode (the page reads G.mode.huDiscard, .mingPao, .paoAuto ...) says the same as the game
+  for (const k of ['huDiscard', 'mustHuDiscard', 'xing', 'mingPao', 'paoAuto', 'scoring']) eq('new Game(io, { mode: ' + id + ' }).mode.' + k, g.mode[k], GAME_WANT[id][k]);
+}
+
+// ---- 3. no options at all: the default rule set is 祁东, and the game's own two switches are off / one
+const g0 = new E.Game({});
+eq('new Game(io) is 祁东', g0.mode.id, 'qidong');
+for (const k of Object.keys(GAME_WANT.qidong)) eq('new Game(io).' + k, g0[k], GAME_WANT.qidong[k]);
+eq('new Game(io).dealerDoubleTiDraw is off (CLAUDE.md: nobody changes it on their own)', g0.dealerDoubleTiDraw, false);
+eq('new Game(io).xingBonus is 1', g0.xingBonus, 1);
+eq('new Game(io).mingPao is on in 祁东 (CLAUDE.md: nobody changes it on their own)', g0.mingPao, true);
+// an option that is given wins over the rule set, and only for that game
+const g1 = new E.Game({}, { mode: 'qidong', mingPao: false, dealerDoubleTiDraw: true, xingBonus: 2, paoAuto: false });
+eq('options given to one game: mingPao, dealerDoubleTiDraw, xingBonus, paoAuto', [g1.mingPao, g1.dealerDoubleTiDraw, g1.xingBonus, g1.paoAuto], [false, true, 2, false]);
+eq('options given to one game do not change MODES', [E.MODES.qidong.mingPao, E.MODES.qidong.paoAuto], [true, true]);
+eq('冷江 has no 翻醒 even when a game asks for it (放炮罚 has none)', new E.Game({}, { mode: 'lengjiang', xing: true }).xing, false);
+eq('a game made afterwards starts from the defaults again', [new E.Game({}).mingPao, new E.Game({}).dealerDoubleTiDraw, new E.Game({}).xingBonus, new E.Game({}).paoAuto], [true, false, 1, true]);
+
+console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'defaults: all ' + checks + ' checks passed');
+process.exit(bad ? 1 : 0);

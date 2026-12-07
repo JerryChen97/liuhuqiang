@@ -2,7 +2,7 @@
   "name": "liuhuqiang",
   "private": true,
   "scripts": {
-    "test": "node test/sim.js && node test/hucheck.js && node test/mingtang.js && node test/flow.js && node test/pao.js && node test/ting.js && node test/stacks.js && node test/tutorial.js",
+    "test": "node test/defaults.js && node test/sim.js && node test/hucheck.js && node test/mingtang.js && node test/flow.js && node test/pao.js && node test/ting.js && node test/stacks.js && node test/tutorial.js",
     "test:ui": "node test/ui.js && node test/ui-ting.js && node test/ui-tutorial.js"
   },
   "devDependencies": {
