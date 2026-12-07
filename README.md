@@ -80,6 +80,10 @@ node test/flow.js [过牌概率=0.4] [局数=2000] [变体名]
 
 近似 WebKit 的一遍：Chromium 默认把挨着的全角标点各缩半个字（CSS `text-spacing-trim`），WebKit 不缩，所以一行中文在 Chromium 里刚好放下、在 WebKit 里会折行（PR #16 的四个开关就是这样，只有 CI 的 WebKit 任务看到）。`test/notrim.js` 在环境变量 `NOTRIM=1` 时往测试打开的每个新页面注入 `*{text-spacing-trim:space-all !important}`，任何浏览器测试都能这样单跑：`NOTRIM=1 node -r ./test/notrim.js test/ui.js`。`npm run test:ui` 的最后一步 `test/ui-notrim.js` 先自检：用写在那一行上的 `text-spacing-trim: normal` 和 `space-all` 各量一次，看这台机器挤不挤压；会挤压的机器（本机的 Noto Sans CJK）上，这条规则必须真的让全角标点变宽、真的进了每个页面，否则红；本来就不挤压的机器（CI 上的 Chromium，字体里没有半宽形）上只说一句规则在这里什么也不改变，并核对页面拿到了规则（`text-spacing-trim` 是 `space-all`）。然后带着规则把开始页（每种开关状态）和结果页的几何检查跑一遍（`GEOM_ONLY=1 node test/ui.js`：不打牌，只看有没有折行、出界、离边缘够不够，在最矮和最窄的两种手机 375×620、360×640 和电脑版上；舞台宽度恒为 480，各手机折行一样，只有高度不同）。教程整份带这条规则跑要多两分钟，默认不跑：`NOTRIM_TUTORIAL=1 node test/ui-notrim.js`。**这只是近似**：只去掉了已知会改变折行的这一处差别，而且只在会挤压的机器上有东西可去；WebKit 的字体宽度、`position: sticky`、触摸滚动、点击区域等其他差别都没碰，WebKit 上的结论仍以 CI 为准。
 
+- `test/offline.js`：四个浏览器脚本（`test/ui.js`、`test/ui-ting.js`、`test/ui-tutorial.js`、`test/ui-notrim.js`）开头都 `require` 它。浏览器测试不出网：页面向 fonts.googleapis.com / fonts.gstatic.com 要的样式表和字体文件一律从 `test/fonts/` 里答（Noto Sans SC、Noto Serif SC 的切片，文件名是网址 SHA-1 的前 16 位；许可证在同一目录），所以量到的版面每次都是 Noto 的，不看网络快慢。`test/fonts/` 里没有的文件照旧走网络，运行结束时会说缺了几个、用什么命令补录。
+- 环境变量 `WEBFONTS`：不写是上面的默认做法；`WEBFONTS=record` 把缺的字体文件存进 `test/fonts/`（改了页面上的字之后带着它跑一遍浏览器脚本，把新文件一起提交）；`WEBFONTS=live` 不拦，全部走网络；`WEBFONTS=fail` 把字体请求全部掐掉（断网时页面的样子，校准用）。
+- 看门狗（也在 `test/offline.js`）：`UI_TIMEOUT_MIN` 是一个脚本总共最多跑几分钟（默认 25），`UI_STALL_MIN` 是两行输出之间最多隔几分钟（默认 5）；超了就打印停在哪（最后一行输出、最后打开的页面、时间）并以 1 退出，不再干等 CI 的 30 分钟。设成 0 是关掉。
+
 ```
 npm ci
 npx playwright install chromium webkit
