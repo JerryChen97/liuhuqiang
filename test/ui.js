@@ -6,13 +6,16 @@
 //        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao)
-//        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
+//        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');
 const OUT = path.resolve(__dirname, '..', 'test-output');
 const PHONES = [[390, 700], [375, 620], [360, 640], [414, 760], [430, 932]];
+// GEOM_ONLY (test/ui-notrim.js) runs only these two: the stage of a phone is always 480 wide and 836 to 1100 high (fit() in ui.js), so lines wrap the same on every phone and only the height
+// of the stage changes what is left over below them: 375x620 is the shortest stage (836), 360x640 the narrowest phone and the next shortest (853)
+const GEOM_PHONES = [[375, 620], [360, 640]];
 // the three-player rule set (20-21 cards in hand) is played at the tightest and the roomiest of these
 const PHONES_3P = [[375, 620], [390, 700], [430, 932]];
 const MODES_3P = ['lengjiang'];
@@ -989,7 +992,7 @@ async function paoChecks(browser, name) {
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\n跑牌自己决定 checks passed'); process.exit(fails.length ? 1 : 0);
   }
   if (process.env.GEOM_ONLY) {            // GEOM_ONLY=1 node test/ui.js: only the geometry of the pages with the most Chinese on them (the start page in every state, the result pages); test/ui-notrim.js runs it with the squeeze of punctuation off
-    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of GEOM_PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
   const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), part = (k) => !ONLY.length || ONLY.indexOf(k) >= 0;      // ONLY=dealer,melds: just those parts

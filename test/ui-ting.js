@@ -231,7 +231,8 @@ async function labels(browser, name, w, h, phone) {
   await ctx.close();
 }
 
-// 2. layout of the fullest box. dealer: which seat is 庄, written out so that every run draws the same table (its 庄 chip widens a name tag or the score row)
+// 2. layout of the fullest box. dealer: which seat is 庄, written out so that every run draws the same table (the 庄 chip sits on that seat's name tag, or on the score line at the foot
+// for seat 0: a chip that makes a tag taller pushes the melds and discards under it down onto the box)
 async function layout(browser, name, w, h, phone, mode, dealer) {
   const { ctx, pg, tag } = await open(browser, name, w, h, phone, true, mode);
   await pg.evaluate(RESET); await pg.evaluate('G.dealer=' + (dealer || 0)); await pg.evaluate(CROWD);
@@ -341,11 +342,12 @@ async function play(browser, name, w, h, phone, mode, sw) {
     }
     if (part('labels')) { await labels(browser, name, 390, 700, true); await labels(browser, name, 1280, 800, false); }
     if (part('layout')) {
-      for (const [w, h] of PHONES) await layout(browser, name, w, h, true);
-      await layout(browser, name, 1280, 800, false);
+      // 庄 is written out, never drawn: it goes round the seats with the sizes (seat 0 to 3 on the five phones, 3 on the desktop), so that every seat has the 庄 chip on its name tag in some run
+      for (let i = 0; i < PHONES.length; i++) await layout(browser, name, PHONES[i][0], PHONES[i][1], true, undefined, i % 4);
+      await layout(browser, name, 1280, 800, false, undefined, 3);
       // 冷江: three players, 放炮罚 scoring (the hint does not depend on how a win is scored, but the table, the pills and the result page do). The tightest phone with each seat as 庄
       for (const dealer of [0, 1, 2]) await layout(browser, name, 375, 620, true, 'lengjiang', dealer);
-      await layout(browser, name, 1280, 800, false, 'lengjiang');
+      await layout(browser, name, 1280, 800, false, 'lengjiang', 2);
     }
     if (part('play')) {
       await play(browser, name, 390, 700, true);
