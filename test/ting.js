@@ -12,8 +12,12 @@
 //  6. 放炮必胡 (the engine's mustHuDiscard, off in both rule sets as they are played, switched on per game below): a win on another
 //     seat's discard is then made without asking, and the hint must still name exactly those seats; without it the engine asks
 //     before every win on a discard. Checked on every win, so a hint that promised a win the engine does not make (or the other way round) is a violation.
+//  7. 跑牌自己决定 (paoAuto false, RL-25): the question whether to 跑 comes after every question about winning, so the hint is not
+//     touched by it; the variants below play with it on, with askPao answering yes or no at random, and every check above must hold as before.
+//     A flip that its flipper must 偎/提 itself is never put to anybody (not even as a 跑 question): that is checked on every such flip.
 // Usage: node test/ting.js [rounds=600] [passProbability=0.5] [specSample=0.05]. Runs every rule set the engine has,
-// with and without 放炮 where the engine has that switch, and 冷江 (放炮罚 scoring) with 放炮必胡 switched on. Exits 1 on any violation.
+// with and without 放炮 where the engine has that switch, 冷江 (放炮罚 scoring) with 放炮必胡 switched on, and three variants with paoAuto false.
+// Exits 1 on any violation.
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const ROUNDS = +process.argv[2] || 600, PASS = process.argv[3] != null ? +process.argv[3] : 0.5, SAMPLE = process.argv[4] != null ? +process.argv[4] : 0.05;
@@ -119,6 +123,7 @@ async function run(label, opts) {
       const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; return yes;
     },
     askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); return Math.random() > PASS; },
+    askPao: async (p) => { inc('askPao'); if (g.paoAuto) viol('askedPaoWhenAuto', { label, p }); if (T.flip) T.flip.asked.push({ q: 'pao', p }); return Math.random() > PASS; },
     askChi: async (p, c, plans) => { if (T.flip) T.flip.asked.push({ q: 'chi', p }); return Math.random() > PASS ? E.AI.chi(g.players[p], c, plans) : null; },
     askDiscard: async (p, opts) => {
       const pl = g.players[p], before = pl.hand.join('');
@@ -191,9 +196,11 @@ async function run(label, opts) {
   }
   // 冷江 (放炮罚 scoring) as the pages that call it 放炮罚 describe it: a discard that can win must win. The switch is a game option; the rule set stays as played.
   if (E.MODES && E.MODES.lengjiang) variants.push(['lengjiang / 放炮必胡', { mode: 'lengjiang', mustHuDiscard: true }]);
+  // 跑牌自己决定: the engine asks askPao (answered at random) instead of 跑ing by itself
+  for (const [label, opts] of [['qidong / 跑牌自己决定', { mode: 'qidong', paoAuto: false }], ['qidong / no 放炮 / 跑牌自己决定', { mode: 'qidong', paoAuto: false, huDiscard: false }], ['lengjiang / 放炮必胡 / 跑牌自己决定', { mode: 'lengjiang', mustHuDiscard: true, paoAuto: false }]]) variants.push([label, opts]);
   for (const [label, opts] of variants) if (await run(label, opts)) ran.push(label);
   console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
   console.log(stat); console.log('violations', V);
-  for (const k of ['discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
+  for (const k of ['askPao', 'discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
   if (Object.keys(V).length) process.exit(1);
 })();
