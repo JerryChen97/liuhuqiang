@@ -18,9 +18,18 @@
 //  8. 跑牌自己决定 (paoAuto false, RL-25): the question whether to 跑 comes after every question about winning, so the hint is not
 //     touched by it; the variants below play with it on, with askPao answering yes or no at random, and every check above must hold as before.
 //     A flip that its flipper must 偎/提 itself is never put to anybody (not even as a 跑 question): that is checked on every such flip.
+//  9. Game.ting itself: hand-written positions with every entry written out (the left counts, the 胡息 of each way, which ways are offered, 过胡, the 起胡 line, a wait with no copy left, a 死手,
+//     a hand that is not at its waiting size), and on every call of the games below the hint must not take a number from Math.random (a hint that draws one moves the game on).
 // Usage: node test/ting.js [rounds=600] [passProbability=0.5] [specSample=0.05]. Runs every rule set the engine has,
 // with and without 放炮 where the engine has that switch, each rule set with 打明跑 on and off, and 放炮必胡 switched on in both, and three variants with paoAuto false.
-// Exits 1 on any violation.
+// Every random choice (the engine's shuffles, the seats' answers and passes) comes from one generator with a fixed seed, so every run plays the same games (the first line of the
+// output says the seed); SEED=7 node test/ting.js plays others. Exits 1 on any violation.
+let draws = 0;      // numbers taken from Math.random so far
+{
+  const SEED0 = process.env.SEED != null ? +process.env.SEED : 20261207; let a = SEED0 >>> 0;
+  Math.random = () => { draws++; a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  console.log('ting.js seed', SEED0);
+}
 const E = require('../engine.js');
 const { specHu } = require('./hucheck.js');
 const ROUNDS = +process.argv[2] || 600, PASS = process.argv[3] != null ? +process.argv[3] : 0.5, SAMPLE = process.argv[4] != null ? +process.argv[4] : 0.05;
@@ -57,6 +66,54 @@ function flipForcedExamples() {
     const g = new E.Game({}, {}); g.players[2].hand[7] = 2; // the answer is about the seat asked, not the others
     const got = [0, 1, 2, 3].map((p) => ask('seat ' + p, g, p)); if (JSON.stringify(got) !== '[false,false,true,false]') viol('flipForcedSeat', { got });
   } finally { Math.random = rnd; }
+}
+
+// Game.ting on a hand-written position; every expected entry is written out. The position (the one test/ui-ting.js shows): 碰伍 and 偎三 on the table (3 + 3 胡息), in hand
+// 二七十 四五六 捌捌 and 九 to play. Cards: 一..十 = 0..9, 壹..拾 = 10..19; 小 and 大 are the two kinds of one number (八 = 7, 捌 = 17). 胡息: 提 9/12, 跑 6/9, 偎 3/6, 碰 1/3, 坎 3/6 (小/大),
+// 二七十 3 (大 6), the other 门子 0. Without 九 the hand waits for four cards:
+//   三  the fourth one makes the 偎 a 提 (own flip: 3 + 9 + 3 = 15) or a 跑 (6 + 3 + 3 = 12), 捌捌 is the pair; 1 left (the 偎 is three of them)
+//   八  八 捌捌 is a 绞 (0): 3 + 3 + 3 = 9 whatever way the card comes; 2 left (two are in the discards)
+//   伍  the 碰 becomes a 跑 (9): 3 + 9 + 3 = 15, by a flip but not by a discard (a 碰 cannot 跑 a discarded card); 1 left
+//   捌  捌捌捌 is a forced 偎 (6) by my own flip: 6 + 3 + 6 = 15, a 碰 (3) by another's flip or a discard: 12; 0 left (two in hand, two in the discards)
+// Each row is [card, left, 胡息 of the way by own flip / another's flip / a discard (null: no such way), ways offered now, all of them, hu, lack, passed].
+const ALL3 = ['self', 'flip', 'discard'];
+const BASE_ROWS = [
+  [2, 1, [15, 12, 12], ALL3, true, 15, 0, false],
+  [7, 2, [9, 9, 9], ALL3, true, 9, 0, false],
+  [14, 1, [15, 15, null], ['self', 'flip'], false, 15, 0, false],
+  [17, 0, [15, 12, 12], ALL3, true, 15, 0, false]
+];
+const rowOf = (w) => [w.c, w.left, ALL3.map((s) => (w.ways[s] == null ? null : w.ways[s])), w.ok, w.all, w.hu, w.lack, w.passed];
+const upd = (rows, c, f) => rows.map((r) => (r[0] === c ? f(r.slice()) : r));
+const EXAMPLES = [ // what, a change to the position, how it is asked ([drop], or [] for the hand as it is), the expected rows (null / [] as they are)
+  ['without 九: four waits, one of them with no copy left', (g) => {}, [8], BASE_ROWS],
+  ['another seat flips 八: one fewer left', (g) => { g.cur = { p: 3, c: 7, src: 'flip' }; }, [8], upd(BASE_ROWS, 7, (r) => { r[1] = 1; return r; })],
+  ['the 起胡 line is 9: 八 (9) still reaches it', (g) => { g.minHu = 9; }, [8], BASE_ROWS],
+  ['the 起胡 line is 13: the 12s no longer count, 八 is 4 short', (g) => { g.minHu = 13; },
+    [8], [[2, 1, [15, 12, 12], ['self'], false, 15, 0, false], [7, 2, [9, 9, 9], [], false, 9, 4, false], [14, 1, [15, 15, null], ['self', 'flip'], false, 15, 0, false], [17, 0, [15, 12, 12], ['self'], false, 15, 0, false]]],
+  ['having passed a 9 胡息 win: 八 (9) is ruled out', (g) => { g.players[0].passedHu = 9; }, [8], upd(BASE_ROWS, 7, (r) => { r[3] = []; r[4] = false; r[7] = true; return r; })],
+  ['having passed a 12 胡息 win: only wins above 12 count', (g) => { g.players[0].passedHu = 12; },
+    [8], [[2, 1, [15, 12, 12], ['self'], false, 15, 0, false], [7, 2, [9, 9, 9], [], false, 9, 0, true], [14, 1, [15, 15, null], ['self', 'flip'], false, 15, 0, false], [17, 0, [15, 12, 12], ['self'], false, 15, 0, false]]],
+  ['no 放炮: a discard cannot win', (g) => { g.huDiscard = false; },
+    [8], [[2, 1, [15, 12, null], ['self', 'flip'], true, 15, 0, false], [7, 2, [9, 9, null], ['self', 'flip'], true, 9, 0, false], [14, 1, [15, 15, null], ['self', 'flip'], true, 15, 0, false], [17, 0, [15, 12, null], ['self', 'flip'], true, 15, 0, false]]],
+  ['without 四: the hand does not wait', (g) => {}, [3], []],
+  ['a 死手 has no waits (an empty list, not none)', (g) => { g.players[0].dead = true; }, [8], []],
+  ['a 死手 holding the card it is to play is not at its waiting size', (g) => { g.players[0].dead = true; }, [], null],
+  ['a hand holding the card it is to play is not at its waiting size', (g) => {}, [], null],
+  ['a hand short of a card is not at its waiting size', (g) => { g.players[0].hand[8]--; }, [3], null]
+];
+function tingExamples() {
+  for (const [what, set, args, want] of EXAMPLES) {
+    const g = new E.Game({}, {}), P = g.players, me = P[0];
+    for (const pl of P) pl.passedHu = 0;
+    [1, 6, 9, 3, 4, 5, 17, 17, 8].forEach((t) => me.hand[t]++);
+    me.melds = [{ kind: 'peng', t: 14, cards: [14, 14, 14], hu: 3 }, { kind: 'wei', t: 2, cards: [2, 2, 2], hu: 3 }];
+    me.discards = [5, 19, 10]; P[1].discards = [7, 4, 17]; P[2].discards = [7, 1, 17]; P[3].discards = [0, 11, 3];
+    set(g);
+    const list = g.ting(0, ...args), got = list === null ? null : list.map(rowOf); inc('tingExamples');
+    if (JSON.stringify(got) !== JSON.stringify(want)) viol('tingExample', { what, want, got });
+    else if (want && want.length) inc('tingExampleRows', want.length);
+  }
 }
 
 async function run(label, opts) {
@@ -190,6 +247,8 @@ async function run(label, opts) {
     }
   };
   g = new E.Game(io, Object.assign({ xingBonus: 1 }, opts));
+  // the hint is read-only and takes no number from Math.random: a hint that does moves every game on from where it would have gone
+  const ting0 = g.ting; g.ting = function (p, drop) { const d0 = draws, r = ting0.call(this, p, drop); inc('tingCalls'); if (draws !== d0) viol('tingRandom', { label, p, drop, draws: draws - d0 }); return r; };
   if (opts.huDiscard === false && g.huDiscard !== false) return false; // this engine has no such switch
   if (opts.mingPao != null && g.mingPao !== opts.mingPao) return false;
   for (let i = 0; i < ROUNDS; i++) { await g.playRound(); leftover('roundEnd'); inc('rounds'); }
@@ -199,6 +258,7 @@ async function run(label, opts) {
 (async () => {
   const t0 = Date.now(), ran = [];
   flipForcedExamples();
+  tingExamples();
   const variants = [];
   for (const mode of (E.MODES ? Object.keys(E.MODES) : [null])) for (const huDiscard of [null, false]) {
     const opts = {}; if (mode) opts.mode = mode; if (huDiscard === false) opts.huDiscard = false;
@@ -217,8 +277,8 @@ async function run(label, opts) {
   // 跑牌自己决定: the engine asks askPao (answered at random) instead of 跑ing by itself
   for (const [label, opts] of [['qidong / 跑牌自己决定', { mode: 'qidong', paoAuto: false }], ['qidong / no 放炮 / 跑牌自己决定', { mode: 'qidong', paoAuto: false, huDiscard: false }], ['lengjiang / 放炮必胡 / 跑牌自己决定', { mode: 'lengjiang', mustHuDiscard: true, paoAuto: false }]]) variants.push([label, opts]);
   for (const [label, opts] of variants) if (await run(label, opts)) ran.push(label);
-  console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
+  console.log('ting.js', { variants: ran, roundsEach: ROUNDS, passProb: PASS, specSample: SAMPLE, randomDraws: draws, seconds: ((Date.now() - t0) / 1000).toFixed(1) });
   console.log(stat); console.log('violations', V);
-  for (const k of ['askPao', 'discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld', 'mingPaoBarred', 'mingPaoOffNoBar']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
+  for (const k of ['askPao', 'discardWinAsked', 'discardWinForced', 'predictedOffers', 'askHu', 'previewCompared', 'leftChecked', 'specEntries', 'specLegal', 'specPassed', 'specShort', 'flipForcedExamples', 'flipForcedFlips', 'flipForcedTrue', 'flipForcedOther', 'flipForcedSelfMeld', 'mingPaoBarred', 'mingPaoOffNoBar', 'tingExamples', 'tingExampleRows', 'tingCalls']) if (!stat[k]) { console.log('nothing was checked for', k); process.exit(1); }
   if (Object.keys(V).length) process.exit(1);
 })();
