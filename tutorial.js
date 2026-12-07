@@ -78,6 +78,7 @@
     deckdef: { text: '牌墩：发完牌剩下、还没翻的牌，翻牌从牌墩拿，每次一张', engine: 'deckdef', ui: 'ui.js 顶栏和牌桌中间的“牌墩”张数' },
     discarddef: { text: '弃牌：没人要的牌，放在翻牌人或打牌人自己面前', engine: 'discarddef', ui: 'ui.js 每家的弃牌区' },
     fangpao: { text: '放炮：别人打出的牌被胡；开局页的“放炮”开关关掉后，只能胡牌墩翻出的牌', readme: '关掉放炮开关后只能胡牌墩翻出的牌', engine: 'fangpao', ledger: 'RL-02', ui: 'ui.js 开局页的“放炮”开关' },
+    paochoice: { text: '开局页有个“跑牌自动进行”开关；关掉后，跑不再自动，轮到能跑时牌桌问你要不要跑（偎和提仍然自动）', ui: 'ui.js 开局页的“跑牌自动进行”开关（startHtml 里的 data-act="paoauto"），关掉后牌桌问“要跑 X 吗？”，按钮条用 PAO_SEALS（test/tutorial.js 读 ui.js 核对）', engine: 'paochoice' },
     buttons: { text: '牌桌上问你的四个按钮：吃、碰、过、胡；过是不要这张牌', engine: 'buttons', ui: 'ui.js 的按钮 吃、碰、过、胡（test/tutorial.js 读 ui.js 核对）' },
     mjsuits: { text: '常见麻将：万、条、筒三种花色，常见的还有风、箭牌', common: true },
     mj13: { text: '常见麻将：每人 13 张，庄家 14 张', common: true },
@@ -251,8 +252,8 @@
     {
       id: 'priority', title: '优先级和强制动作', blurb: '几家抢一张牌谁先，哪些动作是自动的',
       steps: [
-        { type: 'say', title: '哪些自动，哪些要你按', facts: ['forced'],
-          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。'] },
+        { type: 'say', title: '哪些自动，哪些要你按', facts: ['forced', 'paochoice'],
+          text: ['偎、提、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', '吃、碰、胡可选：牌桌会问你，要就按“吃”“碰”“胡”，不要按“过”。', '开局页有个开关，可以改成跑牌自己决定。'] },
         { type: 'press', title: '能胡就先问你胡不胡', facts: ['ownhu', 'forced'],
           text: ['你自己翻出了 七，手里有一对 七，本来要偎。可是这张牌能让你胡。', '能胡就先问你胡不胡。点对的按钮。'],
           scene: [{ center: '七' }, { acts: true }, { fan: '七七|一二三|壹贰叁|四五六|肆伍陆', still: true }],
