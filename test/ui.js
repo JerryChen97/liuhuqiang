@@ -3,6 +3,7 @@
 //        BROWSERS=chromium,webkit node test/ui.js
 //        DEEP_ONLY=1 DEEP_HANDS=300 node test/ui.js     (only the deep stack gates, with more random hands than the default 60)
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
+//        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
 const path = require('path'), fs = require('fs');
@@ -473,11 +474,214 @@ async function melds(browser, w, h, isPhone) {
   await ctx.close();
 }
 
+// ---- the start page's three switches: 放炮, 放炮必胡, 打明跑 ----
+// Checked on the five phones and the desktop, on both rule sets, with the first-visit hint still on the page (the tallest the start page gets):
+//  - the switches, their order, roles, aria-checked and wording ("……：开/关"); 放炮必胡 is not on the page at all while 放炮 is off, and comes back with its old value;
+//  - a tap flips exactly that switch, and the sentences of the page follow it (the 放炮 / 放炮必胡 sentence, the 打明跑 sentence); choosing a rule set
+//    puts all three back to that rule set's values (written out below), also when the rule set is chosen again;
+//  - nothing leaves the panel or the screen, no horizontal scrollbar, the margins around the panel stay as checkPanel wants them, the switches are as
+//    big as the existing 放炮 switch was (same height; wide enough) and can be hit; when the page is taller than the stage it scrolls inside the panel: the
+//    buttons 新手教程 / 开始 stay in view, every switch can be scrolled to and tapped, the last line is not left under the buttons, a tap on a switch
+//    keeps the place the page was scrolled to, and (Chromium) a finger can really scroll the panel;
+//  - after starting, G.huDiscard / G.mustHuDiscard / G.mingPao are what the switches said (a flip of each switch, on both rule sets).
+const flip = (st, k) => Object.assign({}, st, { [k]: !st[k] });
+const SW_LABEL = { fang: '别人打出的牌也能胡（放炮）', must: '放炮必胡', ming: '打明跑' };
+// per rule set: the switches as the rule set has them (放炮, 放炮必胡, 打明跑) and its 起胡 line, as shown in the sentence about 胡息
+const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false }, minHu: 15 } };
+const SW_SAY = {
+  fangOn: '，别人打出的牌也能胡（放炮）。', mustOn: '；别人打出的牌能胡就必须胡（放炮必胡）。', fangOff: '，只能胡牌墩翻出来的牌。',
+  mingOn: '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。', mingOff: '不打明跑。'
+};
+const SW_READ = `(()=>{const p=document.querySelector('#stage .panel'),one=(a)=>{const e=p.querySelector('[data-act="'+a+'"]');return e?{role:e.getAttribute('role'),checked:e.getAttribute('aria-checked'),text:e.textContent,tag:e.tagName}:null};
+return {buttons:[...p.querySelectorAll('.togs button')].map((b)=>b.dataset.act),fang:one('fang'),must:one('must'),ming:one('ming'),mustCount:p.querySelectorAll('[data-act="must"]').length,
+lis:[...p.querySelectorAll('ul li')].map((l)=>l.textContent),text:p.textContent,mode:(p.querySelector('.mode.on')||{dataset:{}}).dataset.mode,u:[U.fang,U.must,U.ming]}})()`;
+function swCheck(tag, where, mode, st, got) {
+  const M = SW_MODES[mode], want = ['fang'].concat(st.fang ? ['must'] : [], ['ming']);
+  if (JSON.stringify(got.buttons) !== JSON.stringify(want)) fail(tag, where + ': the switches on the page are ' + JSON.stringify(got.buttons) + ', want ' + JSON.stringify(want));
+  for (const k of ['fang', 'must', 'ming']) {
+    const g = got[k];
+    if (k === 'must' && !st.fang) { if (g || got.mustCount) fail(tag, where + ': 放炮 is off but 放炮必胡 is still on the page'); continue; }
+    if (!g) { fail(tag, where + ': no ' + k + ' switch'); continue; }
+    if (g.tag !== 'BUTTON' || g.role !== 'switch') fail(tag, where + ': the ' + k + ' switch is a ' + g.tag + ' with role ' + g.role + ', want a button with role switch');
+    if (g.checked !== String(st[k])) fail(tag, where + ': the ' + k + ' switch says aria-checked ' + g.checked + ', want ' + st[k]);
+    if (g.text !== SW_LABEL[k] + '：' + (st[k] ? '开' : '关')) fail(tag, where + ': the ' + k + ' switch reads "' + g.text + '", want "' + SW_LABEL[k] + '：' + (st[k] ? '开' : '关') + '"');
+  }
+  if (!st.fang && got.text.indexOf('放炮必胡') >= 0) fail(tag, where + ': 放炮 is off but the page still says 放炮必胡');
+  const l1 = '胡息满 ' + M.minHu + ' 且全部成牌就能胡' + (st.fang ? (st.must ? SW_SAY.mustOn : SW_SAY.fangOn) : SW_SAY.fangOff), l3 = st.ming ? SW_SAY.mingOn : SW_SAY.mingOff;
+  if (got.lis.length !== 6) fail(tag, where + ': the page has ' + got.lis.length + ' sentences, want 6');
+  if (got.lis[1] !== l1) fail(tag, where + ': the 胡息 sentence reads "' + got.lis[1] + '", want "' + l1 + '"');
+  if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
+  if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
+  if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming]));
+}
+// sizes and places, in screen px (checked at the first look and again after the page was scrolled to its end)
+const SW_GEO = `(()=>{const p=document.querySelector('#stage .panel'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}},pr=R(p),doc=document.documentElement;
+const sw=[...p.querySelectorAll('.togs button')].map((b)=>Object.assign({act:b.dataset.act},R(b))),bar=p.querySelector('.stk'),tog=p.querySelector('.togs'),wide=[...p.querySelectorAll('*')].filter((e)=>{const r=e.getBoundingClientRect();return r.width&&(r.right>pr.r+0.5||r.left<pr.l-0.5)}).length;
+return {panel:pr,sw,wide,pScrollW:[p.scrollWidth,p.clientWidth],docScrollW:[doc.scrollWidth,doc.clientWidth],docScrollH:[doc.scrollHeight,doc.clientHeight],scroll:{top:p.scrollTop,max:p.scrollHeight-p.clientHeight},bar:R(bar),togsBox:R(tog),
+ last:(()=>{const e=p.querySelector('.stk').previousElementSibling;return e?R(e):null})()}})()`;
+function swGeo(tag, where, g, fangH) {
+  if (g.docScrollW[0] > g.docScrollW[1]) fail(tag, where + ': the page has a horizontal scrollbar ' + JSON.stringify(g.docScrollW));
+  if (g.docScrollH[0] > g.docScrollH[1]) fail(tag, where + ': the page has a vertical scrollbar ' + JSON.stringify(g.docScrollH));
+  if (g.pScrollW[0] > g.pScrollW[1] + 1) fail(tag, where + ': the panel scrolls sideways ' + JSON.stringify(g.pScrollW));
+  if (g.wide) fail(tag, where + ': ' + g.wide + ' element(s) stick out of the panel sideways');
+  for (const a of g.sw) {
+    if (fangH != null && Math.abs(a.h - fangH) > 0.6) fail(tag, where + ': the ' + a.act + ' switch is ' + a.h.toFixed(1) + ' px high, the 放炮 switch is ' + fangH.toFixed(1));
+    if (a.h < 33.5) fail(tag, where + ': the ' + a.act + ' switch is only ' + a.h.toFixed(1) + ' px high (the existing 放炮 switch is 34 px on the tightest phone)');
+    if (a.w < 75) fail(tag, where + ': the ' + a.act + ' switch is only ' + a.w.toFixed(1) + ' px wide');
+    if (a.l < g.panel.l - 0.5 || a.r > g.panel.r + 0.5) fail(tag, where + ': the ' + a.act + ' switch leaves the panel sideways');
+  }
+  for (let i = 0; i < g.sw.length; i++) for (let j = i + 1; j < g.sw.length; j++) {
+    const a = g.sw[i], b = g.sw[j], o = Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+    if (o > 1) fail(tag, where + ': the ' + a.act + ' and ' + b.act + ' switches overlap by ' + Math.round(o) + ' px²');
+  }
+}
+// is the control wholly in the part of the panel that can be seen (below its top edge and above the buttons' bar; the bar's own buttons: inside the panel), do 9 points
+// spread over it (the corners of a pill are not part of it) all land on it, and how many px² of it can be hit
+const SW_REACH = (sel) => `(()=>{const p=document.querySelector('#stage .panel'),e=document.querySelector(${JSON.stringify(sel)});if(!e)return null;const bar=p.querySelector('.stk'),pr=p.getBoundingClientRect(),br=bar.getBoundingClientRect(),r=e.getBoundingClientRect();
+const top=pr.top,bottom=bar.contains(e)?pr.bottom:Math.min(br.top,pr.bottom),on=(x,y)=>{const h=document.elementFromPoint(x,y);return !!h&&(h===e||e.contains(h))};let hit=0,inner=0;for(let x=r.left+2;x<r.right;x+=4)for(let y=r.top+2;y<r.bottom;y+=4)if(on(x,y))hit++;
+for(const u of [.2,.5,.8])for(const v of [.25,.5,.75])if(on(r.left+r.width*u,r.top+r.height*v))inner++;
+return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2,w:r.width,h:r.height,whole:r.top>=top-0.5&&r.bottom<=bottom+0.5,dir:r.bottom>bottom?1:-1,inner,area:hit*16,scrollTop:p.scrollTop,max:p.scrollHeight-p.clientHeight}})()`;
+const SW_SCROLL = (dy) => `(()=>{const p=document.querySelector('#stage .panel');p.scrollTop+=${dy};return p.scrollTop})()`;
+async function swReach(pg, tag, where, sel) {
+  for (let i = 0; i < 20; i++) {
+    const r = await pg.evaluate(SW_REACH(sel));
+    if (!r) { fail(tag, where + ': ' + sel + ' is not on the page'); return null; }
+    if (r.whole) {
+      if (r.inner < 9) fail(tag, where + ': only ' + r.inner + ' of 9 points on ' + sel + ' can be hit (something lies over it)');
+      return r;
+    }
+    await pg.evaluate(SW_SCROLL(r.dir * 80)); await pg.waitForTimeout(30);
+  }
+  fail(tag, where + ': could not scroll ' + sel + ' into view'); return null;
+}
+async function swPress(pg, isPhone, tag, where, sel) {
+  const r = await swReach(pg, tag, where, sel); if (!r) return null;
+  if (isPhone) await pg.touchscreen.tap(r.x, r.y); else await pg.mouse.click(r.x, r.y);
+  await pg.waitForTimeout(40);
+  return r;
+}
+async function startSwitches(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' start switches';
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(400);
+  if ((await pg.evaluate('U.phone')) !== isPhone) fail(tag, 'wrong layout for this window');
+  const read = () => pg.evaluate(SW_READ);
+  const info = { scrolls: {}, areas: [] };
+  // first look, on both rule sets: the start values, the geometry, then each switch flipped once and back
+  for (const mode of ['qidong', 'lengjiang']) {
+    const M = SW_MODES[mode]; let st = Object.assign({}, M.start);
+    await swPress(pg, isPhone, tag, mode + ' choose', '[data-mode=' + mode + ']');
+    swCheck(tag, mode + ' start values', mode, st, await read());
+    await checkPanel(pg, tag, mode + ' start page');
+    let g = await pg.evaluate(SW_GEO); const fangH = g.sw.find((a) => a.act === 'fang').h;
+    swGeo(tag, mode + ' first look', g, fangH);
+    info.scrolls[mode] = Math.round(g.scroll.max);
+    // taller than the stage: the panel scrolls, 开始 and 新手教程 stay in view, the last line ends above the buttons at the end of the scroll
+    for (const sel of ['[data-act=start]', '[data-act=tutorial]']) { const r = await pg.evaluate(SW_REACH(sel)); if (!r || !r.whole || r.inner < 9) fail(tag, mode + ': ' + sel + ' is not in view at the top of the page: ' + JSON.stringify(r)); else if (Math.min(r.w, r.h) < 44) fail(tag, mode + ': ' + sel + ' is only ' + Math.round(Math.min(r.w, r.h)) + ' px'); }
+    if (g.scroll.max > 0) {
+      await pg.evaluate(SW_SCROLL(9999)); const e = await pg.evaluate(SW_GEO);
+      if (e.last.b > e.bar.t + 1) fail(tag, mode + ': at the end of the scroll the last line (to ' + Math.round(e.last.b) + ') is still under the buttons (from ' + Math.round(e.bar.t) + ')');
+      if (e.sw.some((a) => a.b > e.bar.t + 1)) fail(tag, mode + ': at the end of the scroll a switch is still under the buttons');
+      swGeo(tag, mode + ' at the end of the scroll', e, fangH); await checkPanel(pg, tag, mode + ' start page, scrolled');
+      await pg.evaluate(SW_SCROLL(-9999));
+    } else if (g.sw.some((a) => a.b > g.bar.t + 1)) fail(tag, mode + ': the page does not scroll but a switch lies under the buttons');
+    // each switch: tap, the page follows, tap again, back
+    for (const k of ['fang', 'must', 'ming']) {
+      const r = await swPress(pg, isPhone, tag, mode + ' ' + k, '[data-act=' + k + ']'); if (!r) continue;
+      info.areas.push(Math.round(r.area));
+      if (r.area < 2200) fail(tag, mode + ' ' + k + ': only ' + Math.round(r.area) + ' px² of the switch can be hit (the existing 放炮 switch is 34 px high, the smallest of the new ones 75 px wide)');
+      const before = st; st = flip(st, k); swCheck(tag, mode + ' after flipping ' + k, mode, st, await read());
+      if (st.fang !== before.fang && k !== 'fang') fail(tag, 'flipping ' + k + ' changed 放炮');
+      await swPress(pg, isPhone, tag, mode + ' ' + k + ' back', '[data-act=' + k + ']');
+      st = before; swCheck(tag, mode + ' after flipping ' + k + ' back', mode, st, await read());
+    }
+    // 放炮 off: 放炮必胡 leaves the page (whatever its value), and is back, with the value it had, when 放炮 is on again
+    await swPress(pg, isPhone, tag, mode + ' must on', '[data-act=must]'); st = flip(st, 'must'); swCheck(tag, mode + ' must on', mode, st, await read());
+    await swPress(pg, isPhone, tag, mode + ' fang off', '[data-act=fang]'); st = flip(st, 'fang'); swCheck(tag, mode + ' 放炮 off', mode, st, await read());
+    swGeo(tag, mode + ' 放炮 off', await pg.evaluate(SW_GEO), fangH);
+    await swPress(pg, isPhone, tag, mode + ' fang on', '[data-act=fang]'); st = flip(st, 'fang'); swCheck(tag, mode + ' 放炮 on again', mode, st, await read());
+    if (!st.must) fail(tag, mode + ': test setup: 放炮必胡 should still be on');
+  }
+  // choosing a rule set puts the three back: every switch away from its value, then each rule set chosen (the other one, and the same one again)
+  for (const [from, to] of [['qidong', 'lengjiang'], ['lengjiang', 'qidong'], ['qidong', 'qidong'], ['lengjiang', 'lengjiang']]) {
+    await swPress(pg, isPhone, tag, 'reset: choose ' + from, '[data-mode=' + from + ']');
+    let st = Object.assign({}, SW_MODES[from].start);
+    for (const k of ['fang', 'must', 'ming']) {
+      // 必胡 only exists while 放炮 is on: flip 放炮 last
+      if (k === 'fang') continue;
+      await swPress(pg, isPhone, tag, 'reset: ' + k, '[data-act=' + k + ']'); st = flip(st, k);
+    }
+    await swPress(pg, isPhone, tag, 'reset: fang', '[data-act=fang]'); st = flip(st, 'fang');
+    swCheck(tag, 'all three flipped away from ' + from, from, st, await read());
+    await swPress(pg, isPhone, tag, 'reset: choose ' + to, '[data-mode=' + to + ']');
+    swCheck(tag, 'after choosing ' + to + ' (from ' + from + ' with all three flipped)', to, Object.assign({}, SW_MODES[to].start), await read());
+  }
+  // a tap on a switch keeps the place the page was scrolled to
+  await swPress(pg, isPhone, tag, 'scroll place: choose lengjiang', '[data-mode=lengjiang]');
+  const gg = await pg.evaluate(SW_GEO);
+  if (gg.scroll.max > 10) {
+    await pg.evaluate(SW_SCROLL(9999)); const top0 = await pg.evaluate("document.querySelector('#stage .panel').scrollTop");
+    await swPress(pg, isPhone, tag, 'scroll place', '[data-act=ming]');
+    const top1 = await pg.evaluate("document.querySelector('#stage .panel').scrollTop");
+    if (Math.abs(top1 - top0) > 1.5) fail(tag, 'a tap on a switch moved the scrolled page from ' + top0.toFixed(1) + ' to ' + top1.toFixed(1));
+    if (name === 'chromium') {                // a finger (touch scroll gesture) really scrolls the panel
+      const cdp = await ctx.newCDPSession(pg), pr = gg.panel, x = pr.l + pr.w / 2, y0 = pr.t + pr.h * 0.6, want = Math.min(40, gg.scroll.max);
+      await pg.evaluate(SW_SCROLL(-9999));
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: y0 }] });
+      for (let i = 1; i <= 12; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y0 - 150 * i / 12 }] }); await pg.waitForTimeout(16); }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pg.waitForTimeout(300);
+      const moved = await pg.evaluate("document.querySelector('#stage .panel').scrollTop");
+      if (moved < want) fail(tag, 'a finger dragging up on the start page scrolled it only ' + moved.toFixed(1) + ' px (it can scroll ' + gg.scroll.max.toFixed(1) + ')');
+      await cdp.detach();
+    }
+  } else info.scrolls.noScroll = true;
+  await ctx.close();
+  // starting: the game gets what the switches said. A flip of each switch on both rule sets, and two together. (The value of 放炮必胡 with 放炮 off is not pinned: the engine does not look at it then.)
+  const combos = [[], ['fang'], ['must'], ['ming'], ['must', 'ming'], ['fang', 'ming'], ['must', 'fang']];
+  const ctx2 = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg2 = await ctx2.newPage(); pg2.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  let started = 0;
+  for (const mode of ['qidong', 'lengjiang']) for (const flips of combos) {
+    const what = mode + ' flipping ' + (flips.join('+') || 'nothing');
+    await pg2.goto(URL); await pg2.waitForTimeout(250);
+    await swPress(pg2, isPhone, tag, what, '[data-mode=' + mode + ']');
+    let st = Object.assign({}, SW_MODES[mode].start);
+    for (const k of flips) { await swPress(pg2, isPhone, tag, what + ' ' + k, '[data-act=' + k + ']'); st = flip(st, k); }
+    swCheck(tag, what + ' before starting', mode, st, await pg2.evaluate(SW_READ));
+    await swPress(pg2, isPhone, tag, what + ' start', '[data-act=start]');
+    const G_ = await pg2.evaluate('({started:U.started,mode:G.mode.id,fang:G.huDiscard,must:G.mustHuDiscard,ming:G.mingPao,modeFang:G.mode.huDiscard,modeMust:G.mode.mustHuDiscard,modeMing:G.mode.mingPao,label:[...document.querySelectorAll(".chip")].map((c)=>c.textContent).filter((t)=>/放炮/.test(t)).join()})');
+    started++;
+    if (!G_.started || G_.mode !== mode) fail(tag, what + ': the game did not start as ' + mode + ': ' + JSON.stringify(G_));
+    if (G_.fang !== st.fang || G_.modeFang !== st.fang) fail(tag, what + ': G.huDiscard is ' + G_.fang + ', the switch said ' + st.fang);
+    if (st.fang && (G_.must !== st.must || G_.modeMust !== st.must)) fail(tag, what + ': G.mustHuDiscard is ' + G_.must + ', the switch said ' + st.must);
+    if (G_.ming !== st.ming || G_.modeMing !== st.ming) fail(tag, what + ': G.mingPao is ' + G_.ming + ', the switch said ' + st.ming);
+    if (!isPhone) { const want = st.fang ? (st.must ? '放炮必胡' : '可放炮') : '不放炮'; if (G_.label !== want) fail(tag, what + ': the table\'s tag says "' + G_.label + '", want "' + want + '"'); }
+  }
+  // keyboard (desktop): a switch is a button, Enter flips it, and the focus stays on it after the page is drawn again
+  if (!isPhone) {
+    await pg2.goto(URL); await pg2.waitForTimeout(250);
+    for (const k of ['ming', 'must', 'fang']) {
+      await pg2.focus('[data-act=' + k + ']'); await pg2.keyboard.press('Enter');
+      const f = await pg2.evaluate('document.activeElement.dataset.act'); if (f !== k) fail(tag, 'after Enter on the ' + k + ' switch the focus is on ' + f);
+    }
+    const st = { fang: false, must: true, ming: false };
+    swCheck(tag, 'after Enter on each switch', 'qidong', st, await pg2.evaluate(SW_READ));
+    await pg2.focus('[data-act=fang]'); await pg2.keyboard.press('Space'); swCheck(tag, 'after Space on 放炮', 'qidong', { fang: true, must: true, ming: false }, await pg2.evaluate(SW_READ));
+  }
+  await ctx2.close();
+  console.log(tag, JSON.stringify({ scrollsBy: info.scrolls, smallestHitArea: Math.min(...info.areas), startedGames: started }));
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await deepGates(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ndeep stack gates passed'); process.exit(fails.length ? 1 : 0);
+  }
+  if (process.env.START_ONLY) {            // START_ONLY=1 node test/ui.js: only the start page switches
+    for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of PHONES) await startSwitches(browser, name, w, h, true); await startSwitches(browser, name, 1280, 800, false); await browser.close(); }
+    console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\nstart page checks passed'); process.exit(fails.length ? 1 : 0);
   }
   if (process.env.HUANG_ONLY) {            // HUANG_ONLY=1 node test/ui.js: only the 黄牌 sentence check
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await huangSentence(browser, name); await browser.close(); }
@@ -485,6 +689,8 @@ async function melds(browser, w, h, isPhone) {
   }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
+    for (const [w, h] of PHONES) await startSwitches(browser, name, w, h, true);
+    await startSwitches(browser, name, 1280, 800, false);
     for (const [w, h] of PHONES) await dealer(browser, 'qidong', w, h, true);
     await dealer(browser, 'qidong', 1280, 800, false);
     for (const [w, h] of PHONES_3P) await dealer(browser, 'lengjiang', w, h, true);
