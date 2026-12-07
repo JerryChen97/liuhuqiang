@@ -123,16 +123,19 @@ function resultHtml() {
 function startHtml() {
   const m = MODES[U.pick];
   const modes = Object.keys(MODES).map((id) => { const x = MODES[id]; return '<button class="mode' + (id === U.pick ? ' on' : '') + '" data-mode="' + id + '" aria-pressed="' + (id === U.pick) + '"><b>' + x.name + '</b><small>' + x.n + ' 人 · 每人 ' + x.deal + ' 张 · ' + x.minHu + ' 胡起胡</small></button>'; }).join('');
-  // sp: with the three switches the page can be taller than a small phone's stage; the panel then scrolls inside itself (max-height: the stage less 14 above and below and the panel's padding at the top; the padding at the bottom is the buttons' own) and the buttons stay in view (.stk)
-  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' +
+  // sp: with the three switches the page can be taller than a small phone's stage. The panel is a column (max-height: the stage less 14 above and below and the panel's padding at the top;
+  // the padding at the bottom is the buttons' own): .spb, everything down to the last line, scrolls inside it, and .stk, the buttons (新手教程, 开始), stays under it and is always in view.
+  // The buttons are not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches).
+  // The sentences follow the switches. With 放炮必胡 on a discard that wins wins without a question, so the third one leaves 胡 out of what the player decides.
+  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' +
     '<div class="modes">' + modes + '</div>' +
-    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>偎、提、跑自动进行；吃、碰、胡由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
+    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') : '，只能胡牌墩翻出来的牌。') + '</li><li>偎、提、跑自动进行；吃、碰' + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' : '几胡几分' + (m.xing ? '，胡后翻醒，每醒加 1 分（暂定）。' : '（暂定）。')) + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
     // 放炮必胡 means something only while 放炮 is on: with 放炮 off the switch is not drawn at all (it keeps its value for when 放炮 is turned on again)
     (U.fang ? '<button class="chip tog" data-act="must" role="switch" aria-checked="' + U.must + '">放炮必胡：' + (U.must ? '开' : '关') + '</button>' : '') +
     '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button></div>' +
-    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') +
-    '<div class="stk" style="padding-top:20px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
+    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') + '</div>' +
+    '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
 function chooserHtml() {
   const p = U.pending; if (!U.chooser || !p || p.type !== 'chi') return '';
@@ -283,9 +286,9 @@ function render() {
     U.wantFocus = true;
     key = a.dataset.act ? '[data-act="' + a.dataset.act + '"]' : a.dataset.plan != null ? '[data-plan="' + a.dataset.plan + '"]' : a.dataset.mode ? '[data-mode="' + a.dataset.mode + '"]' : a.dataset.g != null ? '.fan [data-g="' + a.dataset.g + '"][data-k="' + a.dataset.k + '"]' : null;
   }
-  const sp = st.querySelector('.panel.sp'), spTop = sp ? sp.scrollTop : 0;   // the start page scrolls on a small phone: a tap on a switch redraws it, so keep the place
+  const sp = st.querySelector('.panel.sp .spb'), spTop = sp ? sp.scrollTop : 0;   // the start page scrolls on a small phone: a tap on a switch redraws it, so keep the place
   draw();
-  if (spTop) { const q = st.querySelector('.panel.sp'); if (q) q.scrollTop = spTop; }
+  if (spTop) { const q = st.querySelector('.panel.sp .spb'); if (q) q.scrollTop = spTop; }
   if (!U.wantFocus) return;
   let e = key && st.querySelector(key);
   if (e && e.disabled) e = null;
