@@ -31,7 +31,17 @@ const MELD_N = { chi: 3, peng: 3, wei: 3, ti: 4, pao: 4 }, MELD_BACK = { chi: 0,
 const HU_WANT = { peng: [1, 3], wei: [3, 6], ti: [9, 12], pao: [6, 9] };          // 小字、大字的胡息（写死；吃的胡息写在场景数据里，和独立的表在 test/tutorial.js 里对过）
 const fails = [];
 const MINS = {};          // smallest text on screen per page, over every screen that was checked
-const minsOf = (tag) => { const m = MINS[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px)' : ''; };
+const SCENE_MIN = {};          // smallest scene tile per kind and page, over every screen that was checked (see TILE_FLOOR)
+const minsOf = (tag) => { const m = MINS[tag], t = SCENE_MIN[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px' + (t ? '; smallest scene tiles: ' + Object.keys(t).sort().map((k) => k + ' ' + t[k] + ' px').join(', ') : '') + ')' : ''; };
+// The lowest screen height a tile in the scene may have (the hand is checked by tap area instead). Basis: the smallest heights measured over every step
+// of the six lessons and the second layer on 2026-12-06 (printed at the end of each page's run), minus about 10% for rounding and small layout changes.
+// A scene whose tiles are scaled to 0.7 (review PR #13, U06) falls under every one of these. Tiles are one size on a page, so each kind has one floor per page.
+// smallest measured (center, group, meld) in px -> floor = 90% of it, rounded down:
+//   390x700: 98.5, 35.3, 35.3   375x620: 90, 32.3, 32.3   360x640: 91, 32.6, 32.6   414x760: 104.7, 37.5, 37.5   430x932: 108.7, 39, 39   desktop: 153.3, 57.6, 112
+const TILE_FLOOR = {
+  '390x700': { center: 88, group: 31, meld: 31 }, '375x620': { center: 81, group: 29, meld: 29 }, '360x640': { center: 81, group: 29, meld: 29 },
+  '414x760': { center: 94, group: 33, meld: 33 }, '430x932': { center: 97, group: 35, meld: 35 }, desktop: { center: 137, group: 51, meld: 100 }
+};
 const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  FAIL', where, what); };
 const eq = (tag, what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(tag, what + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); };
 
@@ -68,7 +78,10 @@ for(const e of tut.querySelectorAll('*')){if(!vis(e)||e.closest('.tz,.fan,.s,.t'
  const own=[...e.childNodes].filter((n)=>n.nodeType===3).map((n)=>n.textContent).join('').replace(/\s/g,'');if(!own)continue;
  const px=parseFloat(getComputedStyle(e).fontSize)*U.k,sentence=own.length>=8,key=sentence?'sentence':'label';textPx[key]=Math.min(textPx[key],px);
  if(px<(sentence?12:10)-0.05)tooSmall.push((e.className&&e.className.baseVal===undefined?e.tagName.toLowerCase()+'.'+e.className:e.tagName.toLowerCase())+' "'+own.slice(0,8)+'" '+Math.round(px*10)/10+' px')}
-return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,minTile:out.tiles.length?Math.min(...out.tiles):null,
+// 7. the tiles drawn in the scene (the centre card, the rows of 亮牌, the groups; not the hand, not the card backs): their height on the screen, smallest per kind
+const sceneTiles={};for(const e of tut.querySelectorAll('.tsc .s, .tsc .t')){if(!vis(e)||e.classList.contains('bk'))continue;
+ const k=e.closest('.tcenter')?'center':e.closest('.tm')?'meld':e.closest('.tz')?'group':'other:'+(e.parentElement&&e.parentElement.className);const h=Math.round(R(e).h*10)/10;if(!(k in sceneTiles)||h<sceneTiles[k])sceneTiles[k]=h;}
+return {off:out.off,overlap:out.overlap,small:out.small,covered:out.covered,clipped:out.clipped,sceneTiles:sceneTiles,minTile:out.tiles.length?Math.min(...out.tiles):null,
  cardPx:glyph('.tcard p, .tcard li'),handPx:glyph('.fan .s'),textPx:textPx,tooSmall:tooSmall,hscroll:document.documentElement.scrollWidth>innerWidth+1||document.body.scrollWidth>innerWidth+1,k:U.k}})()`;
 // 教程里画出来的亮牌（.ttable 和 .tflow 里的 .tm），和牌桌上真用的 meldHtml（电脑）/ meldT（手机）对同一张亮牌画出来的比：张数、盖着几张、标签；
 // 再看每排里的亮牌有没有被挤出这一排、有没有互相压住。melds 是这一步场景数据里的亮牌（按画出来的先后）。
@@ -96,9 +109,11 @@ const MELD_PROBE = (melds, HUW) => {
   }
   return out;
 };
+let COV = null;          // what walk() has really measured on this page: four-card 提/跑 melds, exercise steps, wrong buttons tried (compared with what the lesson data has)
 async function meldChecks(pg, tag, where, melds) {
   const r = await pg.evaluate(`(${MELD_PROBE.toString()})(${JSON.stringify(melds)}, ${JSON.stringify(HU_WANT)})`);
   if (r.n !== melds.length) return fail(tag, where + ': ' + melds.length + ' melds in the data, ' + r.n + ' drawn');
+  if (COV) r.items.forEach((it) => { if (it.kind === 'ti' || it.kind === 'pao') COV[it.kind]++; });
   r.items.forEach((it, i) => {
     const w = where + ' meld ' + (i + 1) + ' (' + it.kind + ' ' + it.cards + ')';
     if (it.tiles !== MELD_N[it.kind] || it.tiles !== [...it.cards].length) fail(tag, w + ': ' + it.tiles + ' tiles drawn, want ' + MELD_N[it.kind]);
@@ -123,7 +138,7 @@ for(const e of items){e.scrollIntoView({block:'nearest'});const r=e.getBoundingC
  boxes.push([e.className||e.tagName,e.offsetTop,e.offsetTop+e.offsetHeight])}
 const secs=[];for(const c of list.children){if(c.matches('h2'))secs.push([]);else if(c.matches('.tlesson')&&secs.length)secs[secs.length-1].push(+c.dataset.i)}out.secs=secs;out.subs=[...list.querySelectorAll('.tsub')].map(e=>e.textContent);
 boxes.sort((a,b)=>a[1]-b[1]);for(let i=1;i<boxes.length;i++)if(boxes[i][1]<boxes[i-1][2]-1)out.overlap.push(boxes[i-1][0]+'~'+boxes[i][0]);
-list.scrollTop=0;return out})()`;
+out.soon=list.querySelectorAll('.tsoon').length;list.scrollTop=0;return out})()`;
 // Layer-2 page furniture. The lesson's small disclaimer line: one copy at the head of every page (between the title bar and the card),
 // one more at the foot of the last page (inside the card, under the text). The comparison table: every header and cell on the page,
 // nothing cut off, inside the layer.
@@ -186,6 +201,11 @@ async function check(pg, tag, what, shot) {
   if (m.tooSmall.length) fail(tag, what + ': text under the limit (sentences 12 px, labels 10 px): ' + m.tooSmall.slice(0, 4).join('; '));
   const mins = (MINS[tag] = MINS[tag] || { sentence: 1e9, label: 1e9 }); mins.sentence = Math.min(mins.sentence, m.textPx.sentence); mins.label = Math.min(mins.label, m.textPx.label);
   if (m.handPx != null && m.handPx < 20) fail(tag, what + ': hand glyph only ' + m.handPx + ' px');
+  { const sm = (SCENE_MIN[tag] = SCENE_MIN[tag] || {}), vp = (/^\w+ (\d+x\d+|desktop)$/.exec(tag) || [])[1], fl = vp && TILE_FLOOR[vp];
+    for (const [k, h] of Object.entries(m.sceneTiles || {})) {
+      sm[k] = Math.min(sm[k] == null ? 1e9 : sm[k], h);
+      if (fl && fl[k] == null) fail(tag, what + ': a scene tile of a kind the floor table does not know: ' + k);
+      else if (fl && h < fl[k]) fail(tag, what + ': scene tiles of kind "' + k + '" are only ' + h + ' px high, the floor is ' + fl[k] + ' px'); } }
   if (shot) await pg.screenshot({ path: path.join(OUT, shot + '.png') });
   return m;
 }
@@ -197,6 +217,7 @@ async function checkList(pg, tag, what) {
   if (m.covered.length) fail(tag, what + ': a lesson row is covered at its centre: ' + m.covered.join(', '));
   if (m.overlap.length) fail(tag, what + ': rows overlap: ' + m.overlap.slice(0, 4).join(', '));
   if (m.sideways) fail(tag, what + ': the list scrolls sideways');
+  if (m.soon) fail(tag, what + ': ' + m.soon + ' "敬请期待" placeholder(s) are still on the list (all six layer-1 lessons exist)');
   // two sections: layer 1, then layer 2 with its hint line; each lesson under its own heading (data-i is the place in TUT.lessons, layer 1 first)
   eq(tag, what + ': section headings', m.heads, ['第一层 · 字牌的基本规则', '第二层 · 各地规则的差异']);
   if (m.subs.length !== 1 || m.subs[0].indexOf('建议先学第一层') < 0) fail(tag, what + ': the layer-2 section needs the line "建议先学第一层": ' + JSON.stringify(m.subs));
@@ -251,6 +272,7 @@ async function walk(pg, tag, phone, name, w, h, layer) {
   const sfx = name + '-' + w + 'x' + h + (layer > 1 ? '-layer2' : '');
   const meta = await pg.evaluate('TUT.lessons.map((l)=>({id:l.id,layer:l.layer||1}))');
   const mine = meta.map((m, i) => Object.assign({ i: i }, m)).filter((m) => m.layer === layer);
+  COV = { ti: 0, pao: 0, press: 0, wrong: 0 }; const EXP = { ti: 0, pao: 0, press: 0, wrong: 0 };
   if (!mine.length) fail(tag, 'no lessons in layer ' + layer);
   await check(pg, tag, 'list', sfx + '-tutorial-list');
   await checkList(pg, tag, 'list (layer ' + layer + ')');
@@ -258,9 +280,11 @@ async function walk(pg, tag, phone, name, w, h, layer) {
     const li = m.i;
     await press(pg, phone, '[data-tact=lesson][data-i="' + li + '"]');
     const note = await pg.evaluate('TUT.lessons[' + li + '].note||null');
-    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
+    const steps = await pg.evaluate('TUT.lessons[' + li + '].steps.map(s=>({research:(s.scene||[]).filter(x=>x.research).map(x=>x.research)[0]||null,type:s.type,target:(s.scene||[]).filter(x=>x.fan&&x.target).map(x=>x.target)[0]||null,confirm:!!s.confirm,answer:s.answer||null,btns:(s.scene||[]).filter(x=>x.pick).map(x=>x.pick.map(o=>o[0]))[0]||null,guide:!!s.guide,wrong:Object.keys(s.wrong||{}),wrongText:s.wrong||{},melds:[].concat(...(s.scene||[]).map(x=>x.table?x.table:x.flow?x.flow.filter(i=>i.meld).map(i=>i.meld):[]))}))');
     for (let si = 0; si < steps.length; si++) {
       const s = steps[si], where = 'L' + (li + 1) + 'S' + (si + 1) + ' ' + s.type;
+      s.melds.forEach((mm) => { if (mm.kind === 'ti' || mm.kind === 'pao') EXP[mm.kind]++; });
+      if (s.type === 'press') { EXP.press++; EXP.wrong += (s.btns || ['chi', 'peng', 'pass', 'hu']).length - 1; }
       const st0 = await stateOf(pg);
       if (st0.li !== li || st0.si !== si) fail(tag, where + ': expected to be here, state is ' + JSON.stringify(st0));
       await check(pg, tag, where, (s.type === 'tap' || s.type === 'press' || si === 0 || s.research) ? sfx + '-L' + (li + 1) + 'S' + (si + 1) : null);
@@ -290,7 +314,7 @@ async function walk(pg, tag, phone, name, w, h, layer) {
       } else if (s.type === 'press') {
         if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled before the exercise is done');
         // 每一个不是答案的按钮都试一遍：各有自己写好的提示，都不能让这一步过关；然后按对的
-        const wrongBtns = ['chi', 'peng', 'pass', 'hu'].filter((b) => b !== s.answer);
+        const wrongBtns = (s.btns || ['chi', 'peng', 'pass', 'hu']).filter((b) => b !== s.answer);          // the four seals, or the step's own options (a { pick } scene)
         for (const [wi, wrongBtn] of wrongBtns.entries()) {
           await press(pg, phone, '[data-tact=press][data-v=' + wrongBtn + ']');
           const a = await stateOf(pg), hint = await pg.evaluate('(()=>{const e=document.querySelector(".tfb.bad");return e?e.textContent:null})()'), wantHint = s.wrongText[wrongBtn];
@@ -301,6 +325,7 @@ async function walk(pg, tag, phone, name, w, h, layer) {
           if (!(await nextDisabled())) fail(tag, where + ': 下一步 is enabled after the wrong button ' + wrongBtn);
           await check(pg, tag, where + ' after the wrong button ' + wrongBtn, null);
         }
+        COV.press++; COV.wrong += wrongBtns.length;
         await press(pg, phone, '[data-tact=press][data-v=' + s.answer + ']');
       }
       if (s.type === 'tap' || s.type === 'press') {
@@ -323,6 +348,9 @@ async function walk(pg, tag, phone, name, w, h, layer) {
     else if (a.screen !== 'list' || !a.done[m.id] || a.finishedAll) fail(tag, 'lesson ' + m.id + ' (layer ' + layer + ') finished: want the list with it marked done, the state is ' + JSON.stringify(a));
     if (!lastOfLayer1) await checkList(pg, tag, 'list after ' + m.id);
   }
+  // coverage: every four-card 提 and 跑 on the lesson pages was measured (they are the widest rows: no overflow, no overlap), every exercise step was walked and every wrong button of it tried
+  eq(tag, 'layer ' + layer + ' coverage: the four-card 提 and 跑 melds measured, the exercise steps walked and the wrong buttons tried are all of them in the lesson data', COV, EXP);
+  if (layer === 1 && !(COV.ti > 0 && COV.pao > 0 && COV.press >= 6 && COV.wrong >= 6)) fail(tag, 'layer 1 coverage is too thin to mean anything: ' + JSON.stringify(COV));
 }
 
 async function runOne(browser, name, w, h, phone) {
@@ -364,6 +392,8 @@ async function runOne(browser, name, w, h, phone) {
   await walk(pg, tag, phone, name, w, h, 1);
   a = await stateOf(pg);
   if (a.screen !== 'done' || !a.finishedAll) fail(tag, 'after the last layer-1 lesson the state is ' + JSON.stringify(a));
+  { const head = await pg.evaluate('(()=>{const h=document.querySelector(".tdone h2");return h?h.textContent:null})()'), n1 = await pg.evaluate('TUT.lessons.filter((l)=>(l.layer||1)===1).length');
+    eq(tag, 'the "all done" page counts the layer-1 lessons: six of them, and the heading says so', [n1, head], [6, '六课都学完了']); }
   await pg.screenshot({ path: path.join(OUT, sfx + '-tutorial-done.png') });
   await press(pg, phone, '[data-tact=finish]');
   a = await stateOf(pg);
