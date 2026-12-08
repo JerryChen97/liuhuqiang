@@ -104,19 +104,20 @@ function layStep(lay, g, k, dir) {
 // Brings a layout in line with the hand (counts per card type), moving nothing that need not move. Cards that left the hand leave their stacks: first the one the player
 // played (gone = { g, k }), then, of several copies, the one whose stack holds more of the cards leaving with it (a 吃 takes the 一二三 the player put together), then the later stack.
 // A card new to the hand (补张) joins a stack it works with and that has room, else makes a stack at the right end (past MAXSTACKS: joins any stack with room). Empty stacks are gone.
-// Returns { lay, changed }.
+// Returns { lay, changed, left }: left lists the cards that left, each as { g, k, t }, its place in the layout that was given.
 function laySync(lay, hand, gone) {
-  const L = lay.map((s) => s.slice()), over = Array(20).fill(0); let changed = false, left = 0;
+  const L = lay.map((s) => s.slice()), over = Array(20).fill(0), at = lay.map((s) => s.map((t, k) => k)), went = []; let changed = false, left = 0;
+  const take = (g, k) => { went.push({ g, k: at[g][k], t: L[g][k] }); at[g].splice(k, 1); L[g].splice(k, 1); };
   L.forEach((s) => s.forEach((t) => over[t]++));
   for (let t = 0; t < 20; t++) { over[t] -= hand[t]; if (over[t] > 0) left += over[t]; }
-  if (gone && L[gone.g] && L[gone.g][gone.k] != null && over[L[gone.g][gone.k]] > 0) { over[L[gone.g][gone.k]]--; left--; L[gone.g].splice(gone.k, 1); changed = true; }
+  if (gone && L[gone.g] && L[gone.g][gone.k] != null && over[L[gone.g][gone.k]] > 0) { over[L[gone.g][gone.k]]--; left--; take(gone.g, gone.k); changed = true; }
   while (left > 0) {
     let best = null;
     L.forEach((s, gi) => {
       const need = over.slice(); let score = 0; s.forEach((t) => { if (need[t] > 0) { need[t]--; score++; } });
       s.forEach((t, k) => { if (over[t] > 0 && (!best || score > best.score || (score === best.score && gi >= best.g))) best = { g: gi, k, score }; });
     });
-    over[L[best.g][best.k]]--; left--; L[best.g].splice(best.k, 1); changed = true;
+    over[L[best.g][best.k]]--; left--; take(best.g, best.k); changed = true;
   }
   let out = L.filter((s) => s.length);
   for (let t = 0; t < 20; t++) for (; over[t] < 0; over[t]++) {
@@ -126,6 +127,6 @@ function laySync(lay, hand, gone) {
     if (to) { to.push(t); to.sort(_byNum); } else out.push([t]);
     changed = true;
   }
-  return { lay: out, changed };
+  return { lay: out, changed, left: went };
 }
 if (typeof module !== 'undefined') module.exports = { stacksOf, linkOf, fitsDone, MAXLEN, MAXSTACKS, MELD_NAME, stackMeld, layMove, layStep, laySync };

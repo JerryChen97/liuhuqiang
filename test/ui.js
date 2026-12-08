@@ -1964,7 +1964,7 @@ const FLY_KINDS = ['chi', 'chi2', 'peng', 'wei', 'ti', 'tiup', 'pao', 'paoup', '
 const FLY_COUNT = { chi: 3, chi2: 6, peng: 3, wei: 3, ti: 4, tiup: 1, pao: 4, paoup: 1, drop: 1, win: 1, winself: 1 };
 const FLY_CARDS = { chi: [11, 13], chi2: [11, 12, 13, 14] };          // the hand cards a 吃 takes; every other meld takes 叁 (12)
 const flyFrom = (kind, p, N) => (kind === 'chi' || kind === 'chi2' ? (p + N - 1) % N : kind === 'peng' || kind === 'pao' || kind === 'win' ? (p + 1) % N : kind === 'paoup' ? (p + 2) % N : p);
-async function flyEvent({ p, kind, speed, quick, halfway }) {
+async function flyEvent({ p, kind, speed, quick, halfway, manual }) {
   const st = document.getElementById('stage'), k = U.k, pl = G.players[p], TILES = '.md .s, .mt .t, .ds .s, .ds2 .t';
   const R = (e) => { const r = e.getBoundingClientRect(), s = st.getBoundingClientRect(); return [(r.left - s.left) / k, (r.top - s.top) / k, r.width / k, r.height / k]; };
   const ctr = (e) => { const r = R(e); return [r[0] + r[2] / 2, r[1] + r[3] / 2]; };
@@ -1978,9 +1978,12 @@ async function flyEvent({ p, kind, speed, quick, halfway }) {
   else if (kind === 'ti' || kind === 'pao') pl.hand[12] = 3;
   else if (kind === 'tiup') { pl.hand[12] = 0; pl.melds.push({ kind: 'wei', t: 12, cards: [12, 12, 12], hu: 6 }); }
   else if (kind === 'paoup') { pl.hand[12] = 0; pl.melds.push({ kind: 'peng', t: 12, cards: [12, 12, 12], hu: 3 }); }
+  // 手动理牌 (manual, the player's 吃 of 贰叁肆): a second 肆 alone at the left end of the fan, 贰肆 put together at the right end, everything else between them
+  if (manual) { pl.hand[13]++; const rest = pl.hand.slice(); rest[11]--; rest[13] -= 2; U.auto = false; U.lay = [[13]].concat(stacksOf(rest), [[11, 13]]); }
   G.dealer = 0; U.speed = speed; U.fast = quick; render(); U.mc = G.players.map((x) => x.melds.length);          // the dealer is drawn by lot: the same one on every page, for the hash
   const cur0 = ctr(st.querySelector('.s.cur')), old = new Set([...st.querySelectorAll(TILES)].map(key));
   const fan = [...st.querySelectorAll('.fan [data-t]')].map((b) => [+b.dataset.t].concat(ctr(b)));
+  const fanGK = [...st.querySelectorAll('.fan [data-t]')].map((b) => [+b.dataset.t].concat(ctr(b), +b.dataset.g, +b.dataset.k));
   const side = p === 0 ? 'me' : p === 1 ? 'right' : p === G.n - 1 ? 'left' : 'top';
   let home;
   if (p === 0) home = R(st.querySelector('.fan'));
@@ -2000,7 +2003,7 @@ async function flyEvent({ p, kind, speed, quick, halfway }) {
   G.cur = null;
   const delays = [], oST = window.setTimeout; window.setTimeout = (f, ms) => { delays.push(ms); return oST(f, ms); };
   window.__ev(type, d); window.setTimeout = oST;
-  const all = live(), out = { delays, cur0, home, fan, anims: [], flyNow: st.querySelectorAll('.fly').length, fwNow: st.querySelectorAll('.fw').length, msg: U.msg };
+  const all = live(), out = { delays, cur0, home, fan, fanGK, anims: [], flyNow: st.querySelectorAll('.fly').length, fwNow: st.querySelectorAll('.fw').length, msg: U.msg };
   for (const a of all) {
     const e = a.effect.target, t = a.effect.getTiming(), o = { dur: t.duration, fill: t.fill, fly: e.classList.contains('fly'), fw: e.classList.contains('fw'), ring: e.classList.contains('new'), tile: e.matches(TILES), text: e.textContent,
       props: [...new Set(a.effect.getKeyframes().flatMap((f) => Object.keys(f)))].filter((x) => !/^(offset|easing|composite|computedOffset)$/.test(x)).sort().join() };
@@ -2018,6 +2021,7 @@ async function flyEvent({ p, kind, speed, quick, halfway }) {
   out.newTiles = [...st.querySelectorAll(TILES)].filter((e) => !old.has(key(e))).length;
   if (U.phone && p) out.col = R([...st.querySelectorAll('.pill')].find((e) => e.querySelector('b').textContent === NAMES[p]).parentElement);
   const A = snap(); render(); const B = snap(); out.same = A === B; out.hash = hash(B);
+  if (manual) { out.layAfter = JSON.stringify(U.lay); U.auto = true; U.lay = null; U.mv = null; U.gone = null; }
   return out;
 }
 async function flyStep(browser, w, h, isPhone, mode) {
@@ -2031,7 +2035,7 @@ async function flyStep(browser, w, h, isPhone, mode) {
     if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
     await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})");
     await press('[data-act=start]');
-    return { ctx, pg, run: async (p, kind, speed, quick, halfway) => { await pg.evaluate(csSetup, { table: 'mid', p: flyFrom(kind, p, N), names: CARD_NAMES, ting: '' }); return pg.evaluate(flyEvent, { p, kind, speed, quick, halfway }); } };
+    return { ctx, pg, run: async (p, kind, speed, quick, halfway, manual) => { await pg.evaluate(csSetup, { table: 'mid', p: flyFrom(kind, p, N), names: CARD_NAMES, ting: '' }); return pg.evaluate(flyEvent, { p, kind, speed, quick, halfway, manual }); } };
   };
   const fly = await open(), calm = await open({ reducedMotion: 'reduce' });
   let flights = 0;
@@ -2093,6 +2097,14 @@ async function flyStep(browser, w, h, isPhone, mode) {
     if (!m.anims.length) fail(tag, what + ': nothing flew before the redraw in the middle');
     if (m.left.some((n) => n) || !m.same || m.hash !== c.hash) fail(tag, what + ': a redraw in the middle of the flights leaves ' + JSON.stringify(m.left) + ' animations, .fly, copies; plain page ' + m.same + ', ' + m.hash + ' / ' + c.hash);
   }
+  // 手动理牌 (B-73): the player's own 吃 of 贰叁肆 with two 肆 in the hand, one alone at the left end of the fan and one put beside the 贰 at the right end. The 贰 and the 肆 beside it
+  // are the cards that leave (laySync), so those two are where the tiles start, not the first 肆 of the fan; afterwards the lone 肆 is still the first stack
+  { const r = await fly.run(0, 'chi', 'fast', false, false, true), tiles = r.anims.filter((a) => a.tile), rest = tiles.filter((a) => !near(a.start, r.cur0)), last = Math.max.apply(null, r.fanGK.map((f) => f[3]));
+    const want = r.fanGK.filter((f) => f[3] === last), lone = r.fanGK.filter((f) => f[3] === 0);
+    if (want.map((f) => f[0]).join() !== '11,13' || lone.map((f) => f[0]).join() !== '13') fail(tag, '手动理牌, own 吃: the fan was not set up as wanted: ' + JSON.stringify(r.fanGK.map((f) => [f[0], f[3], f[4]])));
+    else if (tiles.length !== 3 || rest.length !== 2 || !want.every((f) => rest.some((a) => near(a.start, f.slice(1, 3)))) || rest.some((a) => near(a.start, lone[0].slice(1, 3), 20))) fail(tag, '手动理牌, own 吃 of 贰叁肆: the tiles start at ' + JSON.stringify(rest.map((a) => a.start.map((v) => +v.toFixed(1)))) + ', the 贰 and 肆 that leave were at ' + JSON.stringify(want.map((f) => f.slice(1, 3).map((v) => +v.toFixed(1)))) + ', the 肆 that stays at ' + JSON.stringify(lone[0].slice(1, 3).map((v) => +v.toFixed(1))));
+    if (!r.layAfter || JSON.parse(r.layAfter)[0].join() !== '13' || JSON.parse(r.layAfter).some((g) => g.join() === '11,13') || [].concat(...JSON.parse(r.layAfter)).filter((t) => t === 13).length !== 1 || !r.same || r.left[0] || r.left[1]) fail(tag, '手动理牌, own 吃: afterwards the layout is ' + r.layAfter + ' (want the lone 肆 first and the stack 贰肆 gone), plain page ' + r.same + ', left ' + JSON.stringify(r.left));
+    flights += r.anims.length; }
   // the default page flies; ?anim=off (for tests only) does not
   const off = await (async () => { const o = await open(); await o.pg.goto(URL + '&anim=off'); await o.pg.waitForTimeout(200); const press = (sel) => (isPhone ? o.pg.tap(sel) : o.pg.click(sel)); if (mode !== 'qidong') await press('[data-mode=' + mode + ']'); await o.pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})"); await press('[data-act=start]'); const r = await o.run(1, 'peng', 'fast', false, false); await o.ctx.close(); return r; })();
   if (off.anims.length || off.flyNow) fail(tag, '?anim=off: ' + off.anims.length + ' animations');
@@ -2254,10 +2266,12 @@ async function tabRings(browser, name, w, h, isPhone) {
 //    others in every state (自动 / 手动, 最快, 再点一次：换玩法);
 //  - off: the fan starts as stacksOf; a card goes to another stack and out into a stack of its own by tap + ◀ ▶, by dragging (mouse, and a real touch in Chromium) and with the arrow
 //    keys; a stack of 4 takes no more and 10 stacks (MAXSTACKS) cannot become 11 (each with its line of words); an emptied stack is gone; after every step the table is the model's layout;
+//  - where a dragged card is let go decides what happens, never the direction the drag began in: on another stack or in a gap it moves; only past the upper edge of the fan is it
+//    played, and the card says 打出 before; between the two, nothing. A finger's tap that slips 25 px is still a tap (4b and the real finger);
 //  - a card played by 打出 / second click / swipe is the one that leaves, a 吃 takes its cards, and every other card stays where it was; 整理一下 gives stacksOf again with the switch
 //    still off; a new deal starts from stacksOf;
 //  - the notes: a stack that is one meld has its name and 胡息 above it, as COMBOS (test/hucheck.js) and engine.js HU say, nothing else has one; notes stay inside the stage, off the
-//    tiles of the table and off each other;
+//    tiles of the table and off each other; on the desktop the notes of the middle stacks step aside for the player's own card on the table, on the phone a lifted stack of 4 has none;
 //  - 听牌 marks, the 吃 rings and the 立直 button are the same with the switch on and off;
 //  - any layout (random hands, random moves, up to the fullest): the fan is stacks fanned out about one pivot (one angle a stack, the angles a constant step apart, cards 42 apart
 //    along a stack), every card can be hit: 600 px², the bar of the deep stack gate, on the phones that gate knows (360 px wide and more); on 320x568, which it does not know, 440 px²
@@ -2293,8 +2307,9 @@ const top=(e)=>{const r=e.getBoundingClientRect();let n=0,all=0,card=0;for(let x
 const btn=[...document.querySelectorAll('#stage .fan button')].map((b)=>({g:+b.dataset.g,k:+b.dataset.k,t:+b.dataset.t,cls:b.className,dis:b.disabled,tf:b.style.transform,box:R(b)}));
 const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
-const bar=st.firstElementChild,tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].map(R);
-return {ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
+tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
+return {cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
@@ -2337,12 +2352,15 @@ function arrCheck(tag, what, r, want) {
     r.lay.forEach((g, gi) => {
       const w = arrWant(g), got = by[gi], hidden = up.some((u) => Math.abs(u - gi) <= 1) || (r.phone && g.length === 4);
       if (!w || hidden) { if (got) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want none'); return; }
-      if (!got) return say('stack ' + arrS([g]) + ' has no note, want ' + w[0]);
+      // desktop: the card the player has just played lies on the foot of the notes of the middle stacks. A note may be left out when, written in full, it would come within 8 px of that card
+      // (the page leaves it out within 3); one that is shown must not touch the card (the tiles below)
+      if (!got) { const a = (gi - (n - 1) / 2) * step * Math.PI / 180, wd = [...w[0]].reduce((x, c) => x + (c === ' ' ? 0.35 : /\d/.test(c) ? 0.62 : 1), 0) * 12 + 6, cx = r.piv.x + 328.5 * Math.sin(a) * r.k, half = (wd / 2 * Math.cos(a) + 6.5 * Math.abs(Math.sin(a)) + 8) * r.k;
+        if (r.cur && cx - half < r.cur.r && cx + half > r.cur.l) return; return say('stack ' + arrS([g]) + ' has no note, want ' + w[0]); }
       const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
       if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
       if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
       if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage');
-      for (const o of r.tiles) if (arrOv(got.box, o) > 1) say('the note ' + got.text + ' lies over a tile of the table');
+      for (const o of r.tiles) if (arrOv(got.box, o) > 1) say('the note ' + got.text + ' lies over a tile of the table (' + o.what + ')');
       const nx = by[gi + 1]; if (nx && (got.w + nx.w) / 2 > 2 * 322 * Math.sin(step * Math.PI / 360)) say('the notes ' + got.text + ' and ' + nx.text + ' touch (' + got.w + ' and ' + nx.w + ' px wide, the stacks ' + (2 * 322 * Math.sin(step * Math.PI / 360)).toFixed(1) + ' apart)');
       if (Math.abs(parseFloat(got.tf.slice(7)) - (gi - (n - 1) / 2) * step) > 0.051 || got.tf.indexOf('rotate(') !== 0) say('the note ' + got.text + ' is not turned with its stack: ' + got.tf);
     });
@@ -2361,6 +2379,8 @@ function arrCheck(tag, what, r, want) {
   if (n > 1 && !(step >= 58 / (n - 1) - 1e-9 || step === 9.5)) say('the fan is not spread');
   if (r.arnIn === false) say('the line of words about 理牌 leaves the message box');
 }
+// a point rad stage px from the pivot of the fan, straight out through p (the heads of the cards are 320 out; a card is played from 344 on, higher above a lifted stack of 4)
+const arrOut = (pg, p, rad) => pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),px=f.left+300*U.k,py=f.top+(U.phone?330:364)*U.k,vx=${p.x}-px,vy=py-${p.y},h=Math.hypot(vx,vy);return {x:px+vx/h*${rad}*U.k,y:py-vy/h*${rad}*U.k}})()`);
 const arrTopCheck = (tag, what, r) => {
   r.topbar.forEach((a, i) => { if (!arrIn(a.box, r.stage)) fail(tag, what + ': "' + a.text + '" of the top bar is outside the stage'); r.topbar.forEach((b, j) => { if (i < j && arrOv(a.box, b.box) > 0.5) fail(tag, what + ': "' + a.text + '" and "' + b.text + '" of the top bar overlap'); }); });
   if (!r.chip || r.chip.tag !== 'BUTTON' || r.chip.role !== 'switch' || r.chip.text !== (r.phone ? (r.auto ? '自动理牌' : '手动理牌') : '理牌：' + (r.auto ? '自动' : '手动')) || r.chip.checked !== String(r.auto) || r.chip.hit.n < r.chip.hit.all) fail(tag, what + ': the 理牌 chip is ' + JSON.stringify(r.chip) + ' with 自动理牌 ' + (r.auto ? 'on' : 'off'));
@@ -2376,7 +2396,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
   // a point of a card that is the card's own (not under another card)
   const ptOf = (g, k) => pg.evaluate(VIS(`document.querySelector('#stage .fan [data-g="${g}"][data-k="${k}"]')`));
   const tapCard = async (g, k) => { const p = await ptOf(g, k); if (isPhone) await pg.touchscreen.tap(p.x, p.y); else await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(20); };
-  const dragTo = async (g, k, x, y) => { const p = await ptOf(g, k); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move((p.x + x) / 2, (p.y + y) / 2 + 6, { steps: 4 }); await pg.mouse.move(x, y, { steps: 4 }); const mid = await read(); await pg.mouse.up(); await pg.waitForTimeout(20); return mid; };
+  const dragTo = async (g, k, x, y, from) => { const p = from || await ptOf(g, k); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move((p.x + x) / 2, (p.y + y) / 2 + 6, { steps: 4 }); await pg.mouse.move(x, y, { steps: 4 }); const mid = await read(); await pg.mouse.up(); await pg.waitForTimeout(20); return mid; };
   // where a stack / the gap in front of stack j is, on the screen: 300 px out from the pivot of the fan
   const spot = (at) => pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),n=U.lay.length,a=(${at}-(n-1)/2)*(fanStep(n)||9.5)*Math.PI/180;return {x:f.left+(300+300*Math.sin(a))*U.k,y:f.top+((U.phone?330:364)-300*Math.cos(a))*U.k}})()`);
 
@@ -2473,7 +2493,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     const gone = (g, k) => { const L2 = lay.map((x) => x.slice()); L2[g].splice(k, 1); return L2.filter((x) => x.length); };
     const play = async (g, k, how) => {
       const t = lay[g][k], p = await ptOf(g, k), n0 = (await read()).played.length;
-      if (how === 'swipe') { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 40, { steps: 4 }); await pg.mouse.move(p.x, p.y - 90, { steps: 4 }); await pg.mouse.up(); }
+      if (how === 'swipe') { const o = await arrOut(pg, p, 400), mid = await dragTo(g, k, o.x, o.y, p); if (!mid.btn.some((b) => b.g === g && b.k === k && /\bply\b/.test(b.cls)) || mid.armOn.length) fail(tag, what(CARD_NAMES[t] + ' dragged past the upper edge of the fan does not show 打出 (or a landing mark is shown: ' + JSON.stringify(mid.armOn) + ')')); }
       else if (isPhone) { await pg.touchscreen.tap(p.x, p.y); const q = await read(); if (!q.sel || q.sel.t !== t || !q.mv) fail(tag, what('tapped ' + CARD_NAMES[t] + ': selected ' + JSON.stringify(q.sel))); arrCheck(tag, what('a card selected'), q, lay); await pg.tap('[data-act=play]'); }
       else { await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(550); const p2 = await ptOf(g, k); await pg.mouse.click(p2.x, p2.y); }
       await pg.waitForTimeout(30);
@@ -2482,8 +2502,8 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     };
     await play(1, 1); await play(2, 0, 'swipe'); await play(lay.length - 1, 0);            // the 五 of 肆五 (not the one beside 七), then the other 五 by swipe, then the lone card at the right end
     // a locked card (坎) cannot be played but can be moved; a 吃 takes 一二 and the lone 三 … every other card stays
-    { const gi = lay.findIndex((g) => g.join() === '8,8,8'), p = await ptOf(gi, 0); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 60, { steps: 5 }); await pg.mouse.move(p.x - 4, p.y - 150, { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(20);
-      r = await read(); if (r.played.length !== 3) fail(tag, what('a card of a 坎 swiped up was played')); lay = r.layU; arrCheck(tag, what('a 坎 card swiped up'), r); }
+    { const gi = lay.findIndex((g) => g.join() === '8,8,8'), p = await ptOf(gi, 0), o = await arrOut(pg, p, 400), mid = await dragTo(gi, 0, o.x, o.y, p);
+      r = await read(); if (r.played.length !== 3) fail(tag, what('a card of a 坎 swiped up was played')); if (mid.btn.some((b) => /\bply\b/.test(b.cls)) || JSON.stringify(r.layU) !== JSON.stringify(lay)) fail(tag, what('a card of a 坎 dragged past the upper edge: it says 打出, or the layout changed to ' + arrS(r.layU))); lay = r.layU; arrCheck(tag, what('a 坎 card swiped up'), r); }
     { const before = lay.map((g) => g.slice()); await pg.evaluate("(()=>{const h=G.players[0].hand;h[0]--;h[1]--;h[2]--;U.pending=null;U.sel=null;render()})()");
       const wantL = before.map((g) => g.slice()); for (const t of [0, 1, 2]) { let done = false; for (let i = wantL.length - 1; i >= 0 && !done; i--) { const j = wantL[i].indexOf(t); if (j >= 0 && (wantL[i].length <= 2 || t === 2 && wantL[i].length === 1 || i === 0)) { wantL[i].splice(j, 1); done = true; } } }
       r = await read(); arrCheck(tag, what('一二三 left the hand (吃)'), r);
@@ -2495,13 +2515,62 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3})})()`); await pg.waitForTimeout(30);
     r = await read(); arrCheck(tag, what('a new deal'), r, stacksOf(r.hand));
   }
+  // 4b. where the card is let go decides, never where the drag began (review of #37): with a card to play,
+  //  - every card dragged to the head of every other stack, as a player aims (the middle of the stack's first card, 20 px under its top): nothing is played;
+  //  - dragged to where the ring is drawn (300 px out on the stack's own line): it joins that stack (or the red ring says the stack is full), and the ring shows it before;
+  //  - 七 let go between the upper edge and "past the edge" (338 px out): nothing at all; past it (360): 打出 is shown on the card and it is played; with nothing to play: nothing;
+  //  - (a real finger, below) a tap that slips 25 px sideways or down is still a tap (the card is selected, as with 自动理牌 on), and one that slips 25 px up does nothing (as there);
+  //    the same 25 px with the finger held down for longer than 300 ms is a drag.
+  {
+    const lay = arrL(ARR_LAY[sizes[0]]), hand = handOf(lay), all = (w === 375 || !isPhone) && mode === 'qidong', same = (a, b) => JSON.stringify(a) === JSON.stringify(b), nm = (g, k) => CARD_NAMES[lay[g][k]] + ' (stack ' + g + ')';
+    const headOf = (j) => pg.evaluate(`(()=>{const r=document.querySelector('#stage .fan [data-g="${j}"][data-k="0"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+20*U.k}})()`);
+    let aimed = 0, rings = 0;
+    for (let g = 0; g < lay.length; g++) for (let k = 0; k < lay[g].length; k++) {
+      for (let j = 0; j < lay.length; j++) { if (j === g || (!all && j !== (g ? g - 1 : 1) && j !== (g < lay.length / 2 ? lay.length - 1 : 0))) continue;
+        await set({ hand, lay, pend: true }); let q = await headOf(j); await dragTo(g, k, q.x, q.y); let r2 = await read(); aimed++;
+        if (r2.played.length) fail(tag, nm(g, k) + ' dragged to the head of stack ' + j + ' was played');
+        await set({ hand, lay, pend: true }); q = await spot(j); const m = STK.layMove(lay, g, k, { stack: j }), mid = await dragTo(g, k, q.x, q.y); r2 = await read(); rings++;
+        if (r2.played.length || !same(r2.lay, m.err ? lay : m.lay)) fail(tag, nm(g, k) + ' dragged onto the ring of stack ' + j + ': played ' + JSON.stringify(r2.played) + ', the fan is ' + arrS(r2.lay) + ', want ' + arrS(m.err ? lay : m.lay));
+        if (mid.armOn.join() !== (m.err ? 'arm j no' : 'arm j') || mid.btn.some((b) => /\bply\b/.test(b.cls))) fail(tag, nm(g, k) + ' held over stack ' + j + ': the mark is ' + JSON.stringify(mid.armOn) + (mid.btn.some((b) => /\bply\b/.test(b.cls)) ? ' and the card says 打出' : ''));
+      }
+    }
+    if (aimed < (all ? hand.length * (lay.length - 1) : hand.length) || rings !== aimed) fail(tag, 'only ' + aimed + ' drags to the head of another stack were tried');
+    // 七: a lone card that can be played, taken 80 px under its head
+    await set({ hand, lay, pend: true }); const top7 = await ptOf(2, 0), k7 = (await read()).k, p7 = { x: top7.x, y: top7.y + 80 * k7 };
+    if (!(await pg.evaluate(`(()=>{const h=document.elementFromPoint(${p7.x},${p7.y}),b=h&&h.closest('.fan button');return !!b&&b.dataset.g==='2'})()`))) fail(tag, 'the point 80 px under the head of 七 is not on 七');
+    for (const [rad, pend, want] of [[338, true, ''], [360, true, 'play'], [360, false, ''], [400, false, '']]) {
+      await set({ hand, lay, pend }); const o = await arrOut(pg, p7, rad), mid = await dragTo(2, 0, o.x, o.y, p7), r2 = await read(), ply = mid.btn.some((b) => /\bply\b/.test(b.cls)), x = '七 let go ' + rad + ' px out' + (pend ? '' : ', nothing to play');
+      if (mid.armOn.length || !mid.btn.some((b) => b.t === 6 && /\bdrg\b/.test(b.cls))) fail(tag, x + ': while held, the mark is ' + JSON.stringify(mid.armOn) + ' / the card does not follow');
+      if (want === 'play') { if (r2.played.join() !== '6' || !ply || !same(r2.lay, lay.filter((g, i) => i !== 2))) fail(tag, x + ': played ' + JSON.stringify(r2.played) + ', 打出 shown: ' + ply + ', the fan is ' + arrS(r2.lay)); }
+      else if (r2.played.length || ply || !same(r2.lay, lay) || r2.sel || r2.mv) fail(tag, x + ': want nothing at all; played ' + JSON.stringify(r2.played) + ', 打出 shown: ' + ply + ', the fan is ' + arrS(r2.lay) + ', selected ' + JSON.stringify(r2.sel) + ', held ' + JSON.stringify(r2.mv));
+      arrCheck(tag, x, r2);
+    }
+    // the notes. A stack of four alike (提): the desktop names it; on the phone that stack is lifted and has no note (arrCheck knows both)
+    { const L4 = [[8, 8, 8, 8], [0, 1, 2], [4, 4], [6], [10, 11]]; await set({ hand: handOf(L4), lay: L4 }); const r2 = await read(); arrCheck(tag, 'a 提 in one stack', r2, L4);
+      const n4 = r2.notes.find((x) => x.sg === 0); if (isPhone ? n4 : !n4 || n4.text !== '提 ' + ENG.HU.ti[0]) fail(tag, 'a stack of 九九九九: its note is ' + JSON.stringify(n4 && n4.text) + ', want ' + (isPhone ? 'none (the stack is lifted)' : '提 ' + ENG.HU.ti[0]));
+      if (!r2.notes.some((x) => x.sg === 1)) fail(tag, 'beside a stack of 九九九九: 一二三 has no note (the notes: ' + JSON.stringify(r2.notes.map((x) => [x.sg, x.text])) + ')'); }
+    // desktop: the player's own card on the table lies on the foot of the notes of the middle stacks: those are not shown while it lies there, the others are
+    if (!isPhone) { await set({ hand, lay }); await pg.evaluate('G.cur={p:0,c:5,src:"discard"};render()'); const r2 = await read(); arrCheck(tag, 'the own card on the table', r2, lay);
+      const i9 = lay.findIndex((g) => g.join() === '8,8,8'), i5 = lay.findIndex((g) => g.join() === '4,4');
+      if (!r2.cur || r2.notes.some((x) => x.sg === i9) || !r2.notes.some((x) => x.sg === i5) || !r2.notes.some((x) => x.sg === 0)) fail(tag, 'the own card on the table: the notes are on stacks ' + r2.notes.map((x) => x.sg) + ', want none on 九九九 (' + i9 + ', under the card) and one on 五五 and 一二三');
+      await pg.evaluate('G.cur=null;render()'); const r3 = await read(); if (!r3.notes.some((x) => x.sg === i9)) fail(tag, 'the own card gone from the table: 九九九 has no note'); }
+  }
   // a real finger (Chromium): a sideways drag moves the card and plays nothing; an upward swipe plays
   if (isPhone && name === 'chromium') {
     let lay = arrL(ARR_LAY[sizes[0]]); await set({ hand: handOf(lay), lay, pend: true });
-    const cdp = await ctx.newCDPSession(pg), touch = async (pts) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] }); for (const p of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); await pg.waitForTimeout(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pg.waitForTimeout(80); };
+    const cdp = await ctx.newCDPSession(pg), touch = async (pts, hold) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] }); for (const p of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); await pg.waitForTimeout(16); } if (hold) { await pg.waitForTimeout(hold); await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [pts[pts.length - 1]] }); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pg.waitForTimeout(80); };
     const a = await ptOf(2, 0), b = await spot(3), line = (p, q, n) => Array.from({ length: n + 1 }, (_, i) => ({ x: p.x + (q.x - p.x) * i / n, y: p.y + (q.y - p.y) * i / n }));
     await touch(line(a, b, 10)); r = await read(); arrCheck(tag, 'a finger dragged 七 onto 八', r, STK.layMove(lay, 2, 0, { stack: 3 }).lay); if (r.played.length) fail(tag, 'a sideways drag played a card');
-    lay = r.layU; const c = await ptOf(0, 0); await touch(line(c, { x: c.x, y: c.y - 150 }, 12)); r = await read();
+    lay = r.layU;
+    // 五 (the first of 五五, taken 60 px under its head): slips of 25 px
+    { const top5 = await ptOf(1, 0), p5 = { x: top5.x, y: top5.y + 60 * r.k }, same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+      for (const [dx, dy, hold, want] of [[25, 0, 0, 'sel'], [-25, 0, 0, 'sel'], [0, 25, 0, 'sel'], [18, 18, 0, 'sel'], [0, -25, 0, ''], [18, -18, 0, ''], [25, 0, 380, 'move']]) {
+        await set({ hand: handOf(lay), lay, pend: true }); await touch(line(p5, { x: p5.x + dx, y: p5.y + dy }, 2), hold); r = await read(); const x = 'a finger on 五 that slipped ' + dx + ', ' + dy + ' px' + (hold ? ' and stayed down ' + hold + ' ms' : '');
+        if (r.played.length) fail(tag, x + ': played ' + JSON.stringify(r.played));
+        if (want === 'move' ? same(r.lay, lay) || r.sel : !same(r.lay, lay) || (want === 'sel' ? !(r.sel && r.sel.t === 4 && r.sel.g === 1 && r.mv) : !!(r.sel || r.mv))) fail(tag, x + ': the fan is ' + arrS(r.lay) + ', selected ' + JSON.stringify(r.sel) + ', held ' + JSON.stringify(r.mv) + ', want ' + (want === 'move' ? 'the card moved' : want ? 'the card selected, nothing moved' : 'nothing'));
+      }
+      await set({ hand: handOf(lay), lay, pend: true }); }
+    const c = await ptOf(0, 0); await touch(line(c, { x: c.x, y: c.y - 150 }, 12)); r = await read();
     if (r.played.join() !== '0') fail(tag, 'a finger swiped 一 up: played ' + JSON.stringify(r.played)); arrCheck(tag, 'a finger swiped 一 up', r, STK.layMove(lay, 0, 0, { gap: 0 }).err ? lay.map((g, i) => (i ? g : g.slice(1))) : null);
   }
   // 5. any layout: random hands (the dealer of the deep stack gate) and random moves, read after every few
@@ -2534,26 +2603,27 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0) {
   let seed = seed0 * 7 + w; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   let rounds = 0, plays = 0, moves = 0, tried = 0, idle = 0, prev = null;
   const ptOf = (g, k) => pg.evaluate(VIS(`document.querySelector('#stage .fan [data-g="${g}"][data-k="${k}"]')`));
+  const ptTry = (g, k) => ptOf(g, k).catch(() => null);          // a random move while the others play: the table may be redrawn or a tile may fly over the card just now
   const sub = (a, b) => { let j = 0; for (const g of a) { for (; j < b.length; j++) { let p = 0; for (const t of b[j]) if (p < g.length && g[p] === t) p++; if (p === g.length) break; } if (j++ >= b.length) return false; } return true; };          // a is b with cards struck out
   const move = async () => {
     const r = await read(); if (r.auto || !r.lay.length || r.pending === null && rnd() < 0.5) return;
     const g = Math.floor(rnd() * r.lay.length), k = Math.floor(rnd() * r.lay[g].length), how = rnd(); tried++;
-    if (how < 0.4) { const p = await ptOf(g, k); if (isPhone) await pg.touchscreen.tap(p.x, p.y); else if (!(r.sel && r.sel.g === g && r.sel.k === k)) await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(isPhone ? 20 : 520); if ((await pg.evaluate('!!U.mv'))) { const sel = '#stage [data-act=arr-' + (rnd() < 0.5 ? 'l' : 'r') + ']'; await (isPhone ? pg.tap(sel, { timeout: 1000 }) : pg.click(sel, { timeout: 1000 })).catch(() => {}); } }          // (the table may have moved on: then the button is off or under the result page)
-    else if (how < 0.8) { const p = await ptOf(g, k), at = rnd() * (r.lay.length + 0.6) - 0.8, s = await pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),n=U.lay.length,a=(${at}-(n-1)/2)*(fanStep(n)||9.5)*Math.PI/180;return {x:f.left+(300+290*Math.sin(a))*U.k,y:f.top+((U.phone?330:364)-290*Math.cos(a))*U.k}})()`);
+    if (how < 0.4) { const p = await ptTry(g, k); if (!p) return; if (isPhone) await pg.touchscreen.tap(p.x, p.y); else if (!(r.sel && r.sel.g === g && r.sel.k === k)) await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(isPhone ? 20 : 520); if ((await pg.evaluate('!!U.mv'))) { const sel = '#stage [data-act=arr-' + (rnd() < 0.5 ? 'l' : 'r') + ']'; await (isPhone ? pg.tap(sel, { timeout: 1000 }) : pg.click(sel, { timeout: 1000 })).catch(() => {}); } }          // (the table may have moved on: then the button is off or under the result page)
+    else if (how < 0.8) { const p = await ptTry(g, k); if (!p) return; const at = rnd() * (r.lay.length + 0.6) - 0.8, s = await pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),n=U.lay.length,a=(${at}-(n-1)/2)*(fanStep(n)||9.5)*Math.PI/180;return {x:f.left+(300+290*Math.sin(a))*U.k,y:f.top+((U.phone?330:364)-290*Math.cos(a))*U.k}})()`);
       await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x + (s.x >= p.x ? 14 : -14), p.y + 3, { steps: 2 }); await pg.mouse.move(s.x, s.y, { steps: 3 }); await pg.mouse.up(); }
     else { await pg.focus('#stage .fan [data-g="' + g + '"][data-k="' + k + '"]').catch(() => {}); await pg.keyboard.press(rnd() < 0.5 ? 'ArrowLeft' : 'ArrowRight'); }
     await pg.waitForTimeout(20);
     const q = await read(); if (JSON.stringify(q.lay) !== JSON.stringify(r.lay)) moves++;
   };
-  for (let i = 0; i < 900 && rounds < 2; i++) {
+  for (let i = 0; i < 900 && rounds < ARR_ROUNDS; i++) {
     const st = await state(pg);
-    if (st === 'result') { rounds++; prev = null; if (rounds < 2) await press('[data-act=next]'); }
+    if (st === 'result') { rounds++; prev = null; if (rounds < ARR_ROUNDS) await press('[data-act=next]'); }
     else if (st === 'discard') {
       for (let j = 0; j < 3; j++) await move();
       const r = await read(); if ((await state(pg)) !== 'discard' || r.ov) continue;
       arrCheck(tag, 'play ' + plays, r);
       const can = r.btn.filter((b) => !/\bnp\b/.test(b.cls)), b = can[Math.floor(rnd() * can.length)], p = await ptOf(b.g, b.k), L0 = r.lay.map((g) => g.slice()); L0[b.g].splice(b.k, 1);
-      if (plays % 3 === 1) { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 40, { steps: 4 }); await pg.mouse.move(p.x, p.y - 90, { steps: 4 }); await pg.mouse.up(); }
+      if (plays % 3 === 1) { const o = await arrOut(pg, p, 400); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move((p.x + o.x) / 2, (p.y + o.y) / 2, { steps: 4 }); await pg.mouse.move(o.x, o.y, { steps: 4 }); await pg.mouse.up(); }
       else if (isPhone) { await pg.touchscreen.tap(p.x, p.y); await pg.tap('[data-act=play]'); }
       else { if (!(r.sel && r.sel.g === b.g && r.sel.k === b.k)) { await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(520); } const p2 = await ptOf(b.g, b.k); await pg.mouse.click(p2.x, p2.y); }
       await pg.waitForTimeout(60);
@@ -2567,15 +2637,15 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0) {
     else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.started && !r.auto && !r.ov) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
     await pg.waitForTimeout(80);
   }
-  if (rounds < 2) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
+  if (rounds < ARR_ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
   if (moves < 10) fail(tag, 'only ' + moves + ' of ' + tried + ' random moves changed the layout');
   console.log(tag, JSON.stringify({ rounds, plays, movesTried: tried, movesDone: moves }));
   await ctx.close();
 }
-const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]];
+const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], ARR_ROUNDS = 1;          // one round a game: with two the part took 6 minutes of the CI's ui job
 async function arrangeChecks(browser) {
   if (process.env.ARR_QUICK) { await arrangeStep(browser, 375, 620, true, 'qidong'); await arrangeStep(browser, 1280, 800, false, 'lengjiang'); return; }          // ARR_QUICK=1 ONLY=arrange: one phone and the desktop, to try a change quickly
-  for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
+  if (!process.env.ARR_GAMES) for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
   await arrangeGames(browser, 375, 620, true, 'qidong', 11); await arrangeGames(browser, 390, 844, true, 'lengjiang', 12); await arrangeGames(browser, 1280, 800, false, 'qidong', 13); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14);
 }
 (async () => {

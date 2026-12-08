@@ -168,6 +168,11 @@ for (const [lay, hand, gone, want] of [
   if (got !== want) fail('laySync ' + lay + ' with hand ' + hand + ': got ' + got + ', want ' + want);
   if (r.changed !== (str(L(lay)) !== want)) fail('laySync ' + lay + ': changed says ' + r.changed);
 }
+// which cards left (the flights of the player's own meld start there): the card played first, then the copies of the stack the 吃 takes
+for (const [lay, hand, gone, want] of [['一二 三 一二三', '一二三', null, '2,2 2,1 2,0'], ['五七 五八', '五七八', { g: 0, k: 0 }, '0,0'], ['五七 五八', '五七八', null, '1,0'], ['一一 一 五', '一五', null, '0,1 1,0'], ['一二 五', '一二五六', null, ''], ['一二三 五', '五', { g: 0, k: 0 }, '0,0 0,2 0,1']]) {
+  const r = laySync(L(lay), H(hand), gone), got = r.left.map((x) => x.g + ',' + x.k).join(' ');
+  if (got !== want || r.left.some((x) => L(lay)[x.g][x.k] !== x.t)) fail('laySync ' + lay + ' with hand ' + hand + ': left is ' + JSON.stringify(r.left) + ', want ' + want);
+}
 // 3e. random hands and random moves: cards are never lost or made, no stack is empty or longer than 4, the count of stacks never grows past 10 by a move,
 // and when cards leave the hand every card that stays keeps its stack mates and its order (the layout without the cards that left)
 for (let it = 0; it < 2000; it++) {
@@ -192,11 +197,14 @@ for (let it = 0; it < 2000; it++) {
     if (rnd() < 0.2) {            // some cards leave the hand
       const out = []; for (let q = 1 + Math.floor(rnd() * 3); q > 0; q--) { const left = h.map((n, t) => (n ? t : -1)).filter((t) => t >= 0); if (!left.length) break; const t = left[Math.floor(rnd() * left.length)]; h[t]--; out.push(t); }
       const s = laySync(lay, h, null); okLay(s.lay, h, 'sync');
+      // left: the cards that left, each at its place in the old layout; striking exactly those out gives the new one
+      { const L2 = lay.map((g2) => g2.map((t) => t)); for (const x of s.left) { if (lay[x.g][x.k] !== x.t || L2[x.g][x.k] === -1) fail('sync: left names ' + JSON.stringify(x) + ' in ' + str(lay)); L2[x.g][x.k] = -1; }
+        if (s.left.map((x) => x.t).sort().join() !== out.slice().sort().join() || JSON.stringify(L2.map((g2) => g2.filter((t) => t >= 0)).filter((g2) => g2.length)) !== JSON.stringify(s.lay)) fail('sync: left is ' + JSON.stringify(s.left) + ' for ' + str(lay) + ' -> ' + str(s.lay)); }
       // what stays is the old layout with some copies of the cards that left struck out: every new stack is, in order, part of an old stack, in the old order of the stacks
       let j = 0;
       for (const g2 of s.lay) { for (; j < lay.length; j++) { let p = 0; for (const t of lay[j]) if (p < g2.length && g2[p] === t) p++; if (p === g2.length && lay[j].length - g2.length <= out.length) break; } if (j++ >= lay.length) { fail('sync moved a card that stayed: ' + str(lay) + ' -> ' + str(s.lay)); break; } }
       lay = s.lay;
-      if (JSON.stringify(laySync(lay, h, null)) !== JSON.stringify({ lay, changed: false })) fail('sync of a layout that fits the hand changed it');
+      if (JSON.stringify(laySync(lay, h, null)) !== JSON.stringify({ lay, changed: false, left: [] })) fail('sync of a layout that fits the hand changed it');
     }
   }
 }

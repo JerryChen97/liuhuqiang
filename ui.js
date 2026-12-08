@@ -35,7 +35,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SP
 // Off: U.lay is the layout (a list of stacks, left to right, each 1 to 4 cards: stacks.js). It starts as what stacksOf gives, on every deal and whenever the switch is turned off;
 // 整理一下 makes it that again. Cards that leave the hand leave their stacks and nothing else moves (laySync). The layout is not stored. It is drawn exactly like the automatic one
 // (stacks, fanned out from one pivot); a stack that is one legal meld has a small note above its first card (stackMeld: 坎 3, 一句话 0, 对 ...), which changes no rule.
-// Moving a card: drag it (sideways or down; a drag that starts upward on a card that can be played is the old swipe that plays it) onto another stack or between two stacks;
+// Moving a card: drag it onto another stack or between two stacks: where the finger lets go decides (arrFate), and the card shows it while it is dragged (a gold ring or bar where it
+// would land; 打出 on the card once it is past the upper edge of the fan, which plays it: the old swipe, only longer); anywhere else it goes back and nothing is played;
 // or tap / click it (U.mv, the card held: it is lifted like a selected card) and press ◀ ▶; or focus it and press the left / right arrow key. Tapping also selects the card
 // for 打出 as before when it can be played, and a second click on the desktop still plays it.
 const ARR_KEY = 'hnzp.arrange.v1';
@@ -137,13 +138,15 @@ function fanHtml() {
 // 手动理牌: the note of a stack that is one meld (stackMeld), just above its first card and turned with the stack: 坎 3, 一句话 0, 对. Not above a card that is lifted (held or selected) nor above
 // the stacks beside it, and not above a lifted 4-card stack of the phone (no room there). Two notes side by side must not touch: where they would, both get smaller letters
 // (12, then 11, then 10 px), and if that is not enough the wider one (the right one of two alike) says only its 胡息. Widths are reckoned (a character 1 em, a digit 0.62) at the foot of the note,
-// 322 px from the pivot of the fan; test/ui.js measures the real ones.
+// 322 px from the pivot of the fan; test/ui.js measures the real ones. Desktop: the card the player has just played lies just above the middle of the fan (610-670 wide, turned 4 degrees: 603 to 677,
+// down to 518) and the notes of the middle stacks would lie on its foot: a note that would come within 3 px of it is not shown while that card is there.
 function snHtml(marks, n, step) {
   const up = [U.sel, U.mv].filter((x) => x && x.k === 0).map((x) => x.g), pitch = n > 1 ? step * Math.PI / 180 * 322 : 999;
-  const ms = marks.filter((x) => !up.some((g) => Math.abs(g - x.gi) <= 1));
+  const own = !U.phone && G.cur && curSide() === 'me';
   const w = (x) => (x.short ? 0.62 * String(x.m.hu).length : x.m.name.length + (x.m.hu == null ? 0 : 0.35 + 0.62 * String(x.m.hu).length)) * x.fs + 6;
   const hit = (a, b) => b.gi === a.gi + 1 && (w(a) + w(b)) / 2 + 2 > pitch;
-  ms.forEach((x) => { x.fs = 12; x.short = false; });
+  marks.forEach((x) => { x.fs = 12; x.short = false; });
+  const ms = marks.filter((x) => { const a = Math.abs(x.ang) * Math.PI / 180; return !up.some((g) => Math.abs(g - x.gi) <= 1) && !(own && 328.5 * Math.sin(a) - w(x) / 2 * Math.cos(a) - 6.5 * Math.sin(a) < 40); });
   for (const fs of [11, 10]) for (let i = 0; i + 1 < ms.length; i++) if (hit(ms[i], ms[i + 1])) ms[i].fs = ms[i + 1].fs = fs;
   for (let i = 0; i + 1 < ms.length; i++) if (hit(ms[i], ms[i + 1])) { const x = ms[i + 1].m.hu != null && (ms[i].m.hu == null || w(ms[i + 1]) >= w(ms[i])) ? ms[i + 1] : ms[i]; if (x.m.hu != null) x.short = true; }
   return ms.map((x) => '<div class="sn" data-sg="' + x.gi + '" data-kind="' + x.m.kind + '"' + (x.m.hu == null ? '' : ' data-hu="' + x.m.hu + '"') + ' title="' + x.m.name + (x.m.hu == null ? '' : ' ' + x.m.hu + ' 胡息') + '" style="font-size:' + x.fs + 'px;transform:rotate(' + x.ang + 'deg) translate(-50%,-15px)">' +
@@ -365,7 +368,11 @@ function flySnap(type, d) {
   const st = document.getElementById('stage');
   if ((type !== 'meld' && type !== 'drop' && type !== 'win') || !st.animate || flyCalm()) return null;
   const cur = st.querySelector('.s.cur'), hand = {};
-  if (type === 'meld' && d.p === 0) for (const b of st.querySelectorAll('.fan [data-t]')) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
+  if (type === 'meld' && d.p === 0) {
+    // 手动理牌: of several copies of a card, the one that leaves its stack (laySync) is the one that flies
+    const bs = !U.auto && U.lay ? laySync(U.lay, G.players[0].hand, U.gone).left.map((x) => st.querySelector('.fan [data-g="' + x.g + '"][data-k="' + x.k + '"]')).filter(Boolean) : st.querySelectorAll('.fan [data-t]');
+    for (const b of bs) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
+  }
   return { cur: cur ? flyAt(cur) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };
 }
 // after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
@@ -664,20 +671,44 @@ function arrRebind(st) {
   const d = drag, b = st.querySelector('.fan [data-g="' + d.g + '"][data-k="' + d.k + '"]');
   if (!b || +b.dataset.t !== d.t || !U.lay) { drag = null; return; }
   d.el = b; d.base = b.style.transform;
-  if (d.mode === 'arr') { b.classList.add('drg'); b.style.transform = 'translate(' + (d.dx / U.k) + 'px,' + (d.dy2 / U.k) + 'px) ' + d.base; arrMark(d, arrDropAt(d.x + d.dx, d.y + d.dy2)); }
+  if (d.mode === 'arr') { b.classList.add('drg'); b.style.transform = 'translate(' + (d.dx / U.k) + 'px,' + (d.dy2 / U.k) + 'px) ' + d.base; arrShow(d, d.x + d.dx, d.y + d.dy2); }
 }
 function arrStep(dir) {
   if (U.auto || !U.mv || !U.lay) return;
   arrDone(layStep(U.lay, U.mv.g, U.mv.k, dir), true); render();
 }
-// where a card dragged to (x, y) would go: { stack: j }, { gap: j } or null (too far from the fan). The fan is read as angles about its pivot: within 0.3 of a stack's place is that stack, the rest is the gap between two.
+// where a card dragged to (x, y) would go: { stack: j }, { gap: j }, { out: true } (clearly past the upper edge of the fan: the swipe that plays a card) or null (nowhere: under the fan, in
+// its pivot, or in the 12 px between the edge and "past the edge"). The fan is read as angles about its pivot: within 0.3 of a stack's place is that stack, the rest is the gap between two.
+// The cards' heads are 320 from the pivot (a lifted stack of 4 on the phone: higher by its lift), and a card can be dropped up to 12 px above them.
 function arrDropAt(x, y) {
   const fan = document.querySelector('#stage .fan'); if (!fan || !U.lay) return null;
   const r = fan.getBoundingClientRect(), n = U.lay.length, step = fanStep(n) || 9.5;
   const vx = (x - r.left) / U.k - 300, vy = (U.phone ? 330 : 364) - (y - r.top) / U.k, rad = Math.hypot(vx, vy);
-  if (vy <= 0 || rad < 110 || rad > 420) return null;
-  const f = Math.atan2(vx, vy) * 180 / Math.PI / step + (n - 1) / 2, j = Math.round(f);
-  return j >= 0 && j < n && Math.abs(f - j) < 0.3 ? { stack: j } : { gap: Math.max(0, Math.min(n, Math.ceil(f))) };
+  if (vy <= 0 || rad < 110) return null;
+  const f = Math.atan2(vx, vy) * 180 / Math.PI / step + (n - 1) / 2, j = Math.round(f), on = j >= 0 && j < n && Math.abs(f - j) < 0.3;
+  const edge = 332 + (on ? stackGeo(U.lay[j].length, Math.abs((j - (n - 1) / 2) * step))[1] : 0);
+  if (rad > edge) return rad >= edge + 12 ? { out: true } : null;
+  return on ? { stack: j } : { gap: Math.max(0, Math.min(n, Math.ceil(f))) };
+}
+// What letting go of the dragged card d at (x, y) does. 'tap': it hardly moved, so it is a tap, as with 自动理牌 on (and as there, nothing if it went up more than 6 px). Hardly: under 8 px
+// with a mouse; a finger slips, so under ARR_DRAG stage px for a finger that is lifted within 300 ms (held longer it is a slow, short drag: into the gap beside the card's stack, say);
+// 'move': it lies on another stack or in a gap (r: what layMove says, which may be that there is no room); 'play': it can be played now, lies past the upper edge of the fan and went
+// up 40 stage px or more; '': nothing (on its own place, between the edge and past it, off the fan). When in doubt nothing is played.
+const ARR_DRAG = 40;
+function arrFate(d, x, y) {
+  const dx = x - d.x, dy = y - d.y, p = U.pending;
+  if (Math.hypot(dx, dy) < (d.finger && performance.now() - d.t0 < 300 ? ARR_DRAG * U.k : 8)) return { act: dy < -6 ? '' : 'tap' };
+  const to = arrDropAt(x, y);
+  if (!to) return { act: '' };
+  if (to.out) return { act: -dy >= 40 * U.k && p && p.type === 'discard' && p.opts.indexOf(d.t) >= 0 ? 'play' : '' };
+  const r = layMove(U.lay, d.g, d.k, to);
+  return r.err === 'bad' || r.err === 'same' ? { act: '' } : { act: 'move', to, r };
+}
+// while a card is dragged it shows what letting go would do: the mark where it would land, or 打出 on the card itself (.ply)
+function arrShow(d, x, y) {
+  const f = arrFate(d, x, y);
+  d.el.classList.toggle('ply', f.act === 'play');
+  arrMark(d, f.act === 'move' ? f.to : null);
 }
 // the mark that shows, while a card is dragged, where it would land: a ring on the stack, or a bar between two stacks; red when it cannot go there
 function arrMark(d, to) {
@@ -705,7 +736,7 @@ const cardAt = (x, y) => { const h = document.elementFromPoint(x, y); return h &
 document.addEventListener('pointerdown', (e) => {
   if (!U.auto && U.started) {      // 手动理牌: every hand card can be taken hold of, at any time
     const h = document.elementFromPoint(e.clientX, e.clientY), c = h && h.closest ? h.closest('#stage .fan button') : null;
-    drag = c && U.lay ? { man: true, el: c, t: +c.dataset.t, g: +c.dataset.g, k: +c.dataset.k, x: e.clientX, y: e.clientY, base: c.style.transform, dy: 0, mode: '' } : null;
+    drag = c && U.lay ? { man: true, el: c, t: +c.dataset.t, g: +c.dataset.g, k: +c.dataset.k, x: e.clientX, y: e.clientY, base: c.style.transform, dx: 0, dy2: 0, mode: '', finger: e.pointerType !== 'mouse', t0: performance.now() } : null;
     return;
   }
   const b = U.pending && U.pending.type === 'discard' ? cardAt(e.clientX, e.clientY) : null;
@@ -714,13 +745,11 @@ document.addEventListener('pointerdown', (e) => {
 document.addEventListener('pointermove', (e) => {
   if (!drag) return;
   if (drag.man) {
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y, p = U.pending;
-    // the first 8 px decide: upward on a card that can be played is the swipe that plays it; anything else moves the card
-    if (!drag.mode) { if (Math.hypot(dx, dy) < 8) return; drag.mode = dy < 0 && -dy > Math.abs(dx) && p && p.type === 'discard' && p.opts.indexOf(drag.t) >= 0 ? 'play' : 'arr'; }
-    if (drag.mode === 'arr') {
-      drag.dx = dx; drag.dy2 = dy; drag.el.classList.add('drg'); drag.el.style.transform = 'translate(' + (dx / U.k) + 'px,' + (dy / U.k) + 'px) ' + drag.base;
-      arrMark(drag, arrDropAt(e.clientX, e.clientY)); return;
-    }
+    // the card follows the finger once it has moved 8 px; what letting go will do is decided there and then (arrFate), and shown (arrShow)
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.mode) { if (Math.hypot(dx, dy) < 8) return; drag.mode = 'arr'; }
+    drag.dx = dx; drag.dy2 = dy; drag.el.classList.add('drg'); drag.el.style.transform = 'translate(' + (dx / U.k) + 'px,' + (dy / U.k) + 'px) ' + drag.base;
+    arrShow(drag, e.clientX, e.clientY); return;
   }
   drag.dy = Math.min(0, e.clientY - drag.y);
   if (drag.dy < -6) { drag.el.style.transition = 'none'; drag.el.style.transform = drag.base + ' translateY(' + (drag.dy / U.k) + 'px)'; }
@@ -728,17 +757,17 @@ document.addEventListener('pointermove', (e) => {
 const endDrag = (e) => {
   if (!drag) return;
   const d = drag, p = U.pending; drag = null; swallowUntil = Date.now() + 500;
-  if (d.man && d.mode !== 'play') {
+  if (d.man) {
     if (e.type !== 'pointerup') { render(); return; }
-    if (!d.mode) { arrTap(d.el); return; }
-    const to = arrDropAt(e.clientX, e.clientY), r = to ? layMove(U.lay, d.g, d.k, to) : { err: 'bad' };
-    if (r.err !== 'bad' && r.err !== 'same') arrDone(r, false);
+    const f = arrFate(d, e.clientX, e.clientY);
+    if (f.act === 'tap') { if (d.mode) { d.el.classList.remove('drg'); d.el.style.transform = d.base; } arrTap(d.el); return; }
+    if (f.act === 'play') { U.gone = { g: d.g, k: d.k }; p.resolve(d.t); return; }
+    if (f.act === 'move') arrDone(f.r, false);
     render(); return;
   }
   if (e.type !== 'pointerup' || !p || p.type !== 'discard') { d.el.style.transform = d.base; return; }
-  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) { if (d.man) U.gone = { g: d.g, k: d.k }; p.resolve(d.t); } }
+  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) p.resolve(d.t); }
   else if (d.dy < -6) d.el.style.transform = d.base;
-  else if (d.man) arrTap(d.el);
   else pickCard(d.el);
 };
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
