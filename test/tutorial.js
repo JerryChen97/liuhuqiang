@@ -36,7 +36,7 @@ const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
   'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述',
-  'RL-25': '开关', 'RL-26': '暂定', 'RL-28': '暂定', 'RL-29': '暂定' };          // RL-28：祁东名堂和囤 × 番（Jerry 2026-12-07 定了名堂表和算法，含糊处是 SPM 暂定的）
+  'RL-25': '开关', 'RL-26': '暂定', 'RL-28': '暂定', 'RL-29': '暂定', 'RL-30': '暂定' };          // RL-28：祁东名堂和囤 × 番（Jerry 2026-12-07 定了名堂表和算法，含糊处是 SPM 暂定的）
   //          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，SPM 2026-12-07 补进台账（暂定、没开关；状态抄自 B-62，台账不在仓库里）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
@@ -971,6 +971,21 @@ Object.assign(CHECKS, {
     eq('ljpeel: comparing every pair gives the same (100 / 30 / 40)', pairwise([100, 30, 40]), [130, -80, -50]);
     eq('ljpeel: comparing every pair gives the same (100 / 90 / 20, the Zhihu example rounded to tens)', pairwise([100, 90, 20]), [90, 60, -150]);
   },
+  async ljfine() {          // RL-30（暂定）：别人打出的牌能胡不胡扣 30（翻出的不扣，牌墩只剩一张时不扣）；黄牌庄家扣 10。预期写死，局面是手摆的（15 胡息的一手等 三）
+    eq('ljfine: 冷江 30 and 10, 祁东 neither', [E.MODES.lengjiang.passPenalty, E.MODES.lengjiang.huangPenalty, E.MODES.qidong.passPenalty, E.MODES.qidong.huangPenalty], [30, 10, undefined, undefined]);
+    const hand = (str) => { const a = Array(20).fill(0); for (const ch of str) a['一二三四五六七八九十'.indexOf(ch) >= 0 ? '一二三四五六七八九十'.indexOf(ch) : 10 + '壹贰叁肆伍陆柒捌玖拾'.indexOf(ch)]++; return a; };
+    const run = async (src, deck) => {
+      const g = new E.Game({ askHu: async () => false, askPeng: async () => false, askChi: async () => null, askPao: async () => true, event: async () => {} }, { mode: 'lengjiang' });
+      g.deck = Array(deck).fill(3); g.dealer = 0; g.nDiscards = 7;
+      g.players.forEach((pl, i) => { pl.hand = hand(i === 1 ? '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒' : '一一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆'); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 1; pl.score = 0; });
+      g.cur = { p: 0, c: 2, src }; await g.react(0, 2, src); return g.players.map((p) => p.score);
+    };
+    eq('ljfine: saying no to a discard that wins costs 30, at once, and nobody gains it', await run('discard', 20), [0, -30, 0]);
+    eq('ljfine: a flipped card costs nothing', await run('flip', 20), [0, 0, 0]);
+    eq('ljfine: one card left in the deck: nothing', await run('discard', 1), [0, 0, 0]);
+    const d = new E.Game(noop, { mode: 'lengjiang' }); d.dealer = 2;
+    eq('ljfine: a drawn round costs the dealer 10', [(await d.huang()).pays, d.players.map((p) => p.score)], [[0, 0, -10], [0, 0, -10]]);
+  },
   async ljpay() {          // 放炮的人扣的和胡牌的人得的一样（最多 100）；自摸或胡别人翻出的牌，别人不扣
     eq('ljpay: the most a discarder loses in 冷江 is 100', E.MODES.lengjiang.loss, 100);
     const one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 }, block = (hu) => ({ groups: [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), hu, card: 1 });
@@ -1275,7 +1290,7 @@ function checkFactText() {
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
   const FACT_NUMS = { xing: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番（RL-28）：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
     deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
-    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、朋友的算例
+    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、朋友的算例
   for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);

@@ -10,6 +10,9 @@
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
 // 一炮多响 (RL-29, on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
 // on its own and the changes of the round are their sum. The '-single' variants switch it off: one winner, the first who says yes, nobody asked after him.
+// RL-30 (冷江 under 放炮罚 only, provisional; `fine` and `huang` are written out per variant): a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while
+// exactly one card is left in the deck (底牌); at that moment 放炮必胡 does not force the win either, the seat is asked. A drawn round costs the dealer 10. The scores of a round
+// change by the win's payments (or the dealer's 10) less the fines this file counted from its own answers, so they may fall; the settlement must still cancel out.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
 // (A variant with `rounds` set plays at most that many: the 冷江 hands are twice as long, so their runs are the slow ones.)
 const E = require('../engine.js');
@@ -20,24 +23,24 @@ const VARIANTS = [
   // 一炮多响 switched off (RL-29): the first who says 胡 to a discard wins alone, as on main
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false } },
   { name: 'qidong-must-single', opts: { mode: 'qidong', multiHu: false, mustHuDiscard: true } },
-  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 0 },
+  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false } },
   { name: 'qidong-pao-choice-no-fangpao', opts: { mode: 'qidong', paoAuto: false, huDiscard: false } },
-  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 },
-  { name: 'lengjiang-strict-pao-choice', opts: { mode: 'lengjiang', paoAuto: false, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, rounds: 1000 },
-  { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
-  { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 0 },
-  { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 0 },
-  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
-  { name: 'lengjiang-strict-no-fangpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, huDiscard: false }, huang: 10 },
+  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
+  { name: 'lengjiang-strict-pao-choice', opts: { mode: 'lengjiang', paoAuto: false, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30, rounds: 1000 },
+  { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
+  { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 10, fine: 30 },
+  { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 10, fine: 30 },
+  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
+  { name: 'lengjiang-strict-no-fangpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, huDiscard: false }, huang: 10, fine: 30 },
   // the start page has a switch for each of 放炮, 放炮必胡 and 打明跑 (放炮必胡 only while 放炮 is on): with the variants above, every combination of the
   // three is played on both rule sets, 打明跑 on and off each time (the combinations with 放炮 off are one each: 放炮必胡 does nothing then)
   { name: 'qidong-no-mingpao', opts: { mode: 'qidong', mingPao: false } },
   { name: 'qidong-must', opts: { mode: 'qidong', mustHuDiscard: true } },
   { name: 'qidong-must-no-mingpao', opts: { mode: 'qidong', mustHuDiscard: true, mingPao: false } },
   { name: 'qidong-no-fangpao-no-mingpao', opts: { mode: 'qidong', huDiscard: false, mingPao: false } },
-  { name: 'lengjiang-must', opts: { mode: 'lengjiang', mustHuDiscard: true }, huang: 0 },
-  { name: 'lengjiang-no-fangpao-mingpao', opts: { mode: 'lengjiang', huDiscard: false, mingPao: true }, huang: 0 },
+  { name: 'lengjiang-must', opts: { mode: 'lengjiang', mustHuDiscard: true }, huang: 10, fine: 30 },
+  { name: 'lengjiang-no-fangpao-mingpao', opts: { mode: 'lengjiang', huDiscard: false, mingPao: true }, huang: 10, fine: 30 },
   // three players under 几胡几分 with 打明跑 and 翻醒: nobody plays this now, but the engine still has the path and it stays checked
   { name: 'lengjiang-share-mingpao-xing', opts: { mode: 'lengjiang', scoring: 'share', mingPao: true, xing: true } }
 ];
@@ -77,6 +80,9 @@ function specQidong(r, x) {
   const tun = Math.floor((r.h.hu - 3) / 3);
   return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
 }
+let VAR;      // the variant being played (its `fine`)
+// RL-30, from the rule: the 底牌 moment of a variant that has the fine
+const lastCard = () => !!VAR.fine && g.deck.length === 1;
 let V, stat, g, T; // V: violations, stat: counters, T: per-round trackers
 const viol = (k, d) => { V[k] = (V[k] || 0) + 1; if (V[k] <= 2) console.log('VIOL', k, JSON.stringify(d)); };
 const inc = k => stat[k] = (stat[k] || 0) + 1;
@@ -99,7 +105,7 @@ function declinedCheck(where) {
 const io = {
   askHu: async (p, h, c) => {
     inc('askHu');
-    if (g.cur && g.cur.src === 'discard' && g.mustHuDiscard) viol('askedHuOnForcedDiscard', { p });
+    if (g.cur && g.cur.src === 'discard' && g.mustHuDiscard) { if (lastCard()) inc('askedHuAtLastCardDespiteMust'); else viol('askedHuOnForcedDiscard', { p }); }
     // somebody has said yes to this card already: only 一炮多响 (a discard, the switch on) goes on asking
     if (T.huTaken && !(g.multiHu && g.cur && g.cur.src === 'discard')) viol('askedHuAfterAYes', { p });
     if (h.hu < g.minHu) viol('hu<min', { p, hu: h.hu, min: g.minHu });
@@ -109,7 +115,10 @@ const io = {
     else if (g.cur) viol('unexpectedHuAsk', { p });
     // 祁东 起手 3 提 / 5 坎: asked before anything is flipped or discarded, and a no leaves no 过胡 value behind
     if (h.opening) { inc('askOpeningHu'); if (T.dealDone || g.scoring !== 'share') viol('openingHuAsk', { p, dealDone: T.dealDone, scoring: g.scoring }); return Math.random() > PASS; }
-    const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
+    const yes = Math.random() > PASS;
+    // RL-30: a no to a discard is fined, unless this is the 底牌 moment
+    if (!yes && g.cur && g.cur.src === 'discard') { if (VAR.fine && !lastCard()) { T.fine[p] += VAR.fine; inc('fine'); } else if (VAR.fine) inc('lastCardNoFine'); }
+    if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
   },
   // 跑牌自己决定: who may be asked, about what, and when. The answer is remembered with a copy of the whole table so that the next thing that
   // happens to the card can be compared with it (declinedCheck): a no must not have changed anything.
@@ -179,7 +188,7 @@ const io = {
     if (type !== 'win' && type !== 'huang' && type !== 'deal' && n !== 80) viol('conservation', { type, n });
     if (type === 'deal') {
       const seats = () => Array.from({ length: N }, (_, i) => i);
-      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nDisc: 0, discBy: Array(N).fill(0) };
+      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nDisc: 0, discBy: Array(N).fill(0), fine: Array(N).fill(0), fineEv: Array(N).fill(0) };
       const size = (i) => g.players[i].hand.reduce((a, b) => a + b, 0);
       if (size(d.dealer) !== g.deal + 1) viol('dealerSize', { got: size(d.dealer), want: g.deal + 1 });
       for (let i = 0; i < N; i++) if (i !== d.dealer && size(i) !== g.deal) viol('otherSize', { i, got: size(i), want: g.deal });
@@ -198,7 +207,7 @@ const io = {
       T.expectHu = exp; T.huTaken = false; T.huYes = []; T.canHu = exp.slice(); T.lastOut = { P, c, type }; T.deckAt = g.deck.length;
       // 放炮必胡: no prompt; the first player in seat order who can win on the discard wins at once
       // (undefined: not a forced situation, null: forced but nobody can win)
-      T.forced = type === 'discard' && g.mustHuDiscard ? (exp.length ? exp[0] : null) : undefined;
+      T.forced = type === 'discard' && g.mustHuDiscard && !lastCard() ? (exp.length ? exp[0] : null) : undefined;      // RL-30: not at the 底牌, there everybody who can win is asked
       if (T.forced !== undefined) T.expectHu = [];
       // forced-claim expectations. A 跑 is forced when paoAuto is on or the seat is a 死手; otherwise the seat is expected to be asked (T.expPao)
       T.expClaim = null; T.expPao = null; T.paoAnswer = null; T.declined = null;
@@ -254,11 +263,13 @@ const io = {
       T.dropped[d.p].add(d.c); T.everOut[d.p].add(d.c); T.next = (d.p + 1) % N; T.expectHu = null;
       const dd = g.players[d.p].discards; if (dd[dd.length - 1] !== d.c) viol('dropPile', {});
     }
+    // RL-30: the engine announces a fine when it takes it: only where the rule has one, for the card on the table, a discard, of the right amount, and the score has moved already
+    if (type === 'penalty') { T.fineEv[d.p] += d.amount; if (!VAR.fine || d.amount !== VAR.fine || !g.cur || g.cur.src !== 'discard' || g.cur.c !== d.c || g.cur.p === d.p || lastCard() || T.fineEv[d.p] !== T.fine[d.p]) viol('penaltyEvent', { d, fine: VAR.fine, cur: g.cur, deck: g.deck.length }); }
     if (type === 'flip') T.dealDone = true; if (type === 'discard') T.dealDone = true;
   }
 };
 async function run(variant, R) {
-  R = Math.min(R, variant.rounds || R);
+  R = Math.min(R, variant.rounds || R); VAR = variant;
   V = {}; stat = {}; T = null;
   g = new E.Game(io, Object.assign({ xingBonus: 1 }, variant.opts));
   let prevDealer; const N = g.n;
@@ -267,9 +278,15 @@ async function run(variant, R) {
     const before = g.players.map(p => p.score);
     const r = await g.playRound();
     inc('res:' + r.type);
+    // RL-30: the fines of the round, as this file counted them; the engine's events and the result's `fines` say the same, and a round without any has no `fines`
+    const fine = T.fine;
+    if (fine.join() !== T.fineEv.join() || (fine.some((v) => v) ? !r.fines || r.fines.join() !== fine.join() : 'fines' in r)) viol('fines', { fine, ev: T.fineEv, res: r.fines });
+    if (g.players.some((p) => p.score < 0) && g.scoring === 'fangpao') inc('scoreBelowZero');
     if (r.type === 'huang') {
       if (g.dealer !== prevDealer) viol('huangDealer', {}); if (g.deck.length) viol('huangDeckNotEmpty', {});
       const d = g.players.map((p, k) => p.score - before[k]), e = Array(N).fill(0); if (g.scoring === 'fangpao') e[prevDealer] = -variant.huang;
+      if (r.pays.join() !== e.join()) viol('huangPays', { pays: r.pays, e });
+      for (let k = 0; k < N; k++) e[k] -= fine[k];
       if (d.join() !== e.join()) viol('huangPenalty', { d, e });
     }
     else {
@@ -291,7 +308,7 @@ async function run(variant, R) {
       // every winner on its own (一炮多响, RL-29: several winners of one discard; otherwise the result is its own part): 醒, 囤 × 番 or 放炮罚, and what it is paid; the changes of the round are their sum
       const exp = Array(N).fill(0), parts = r.winners || [r];
       if (r.winners && (r.winner !== r.winners[0].winner || r.h !== r.winners[0].h || r.unit !== r.winners[0].unit || r.winners.some((w) => w.xing && (w.xing.card !== r.xing.card)))) viol('multiWinFirst', {});
-      if (r.winners && r.pays.join() !== delta.join()) viol('multiWinPays', { pays: r.pays, delta });
+      if (r.winners && r.pays.join() !== delta.map((v, k) => v + fine[k]).join()) viol('multiWinPays', { pays: r.pays, delta, fine });
       if (r.winners && r.winners.map((w) => (w.winner - r.from + N) % N).some((dd, k, a) => dd < 1 || (k && dd <= a[k - 1]))) viol('multiWinOrder', { from: r.from, who: r.winners.map((w) => w.winner) });
       // one 醒 card is turned for a win, however many win (none without 翻醒, and none from an empty 牌墩: then the winning card is the 醒)
       if (T.dealDone && g.deck.length !== T.deckAt - (g.xing && T.deckAt > 0 ? 1 : 0)) viol('xingDeck', { before: T.deckAt, after: g.deck.length, winners: parts.length });
@@ -314,6 +331,8 @@ async function run(variant, R) {
         } else if (r.src === 'discard') { exp[r.from] -= (N - 1) * unit; exp[w.winner] += (N - 1) * unit; }
         else for (let k = 0; k < N; k++) if (k !== w.winner) { exp[k] -= unit; exp[w.winner] += unit; }
       }
+      if (r.pays.join() !== exp.join()) viol('winPays', { pays: r.pays, exp });
+      for (let k = 0; k < N; k++) exp[k] -= fine[k];      // RL-30
       if (exp.join() !== delta.join()) viol('score', { exp, delta });
       if (r.src === 'discard' && r.from === r.winner) viol('paoSelf', {});
       if (r.src === 'discard' && !g.huDiscard) viol('discardWinWhereOff', {});
@@ -340,16 +359,22 @@ async function run(variant, R) {
   if (!g.paoAuto && R >= 300) for (const k of ['askPao', 'paoYes', 'paoNo', 'paoNoThen:askChi', 'paoNoThen:drop']) if (!stat[k]) viol('noCoverage:' + k, {});
   if (g.paoAuto && stat.askPao) viol('askPaoWhenAuto', { n: stat.askPao });
   // 一炮多响: the runs without it (or without 放炮) must see no round with several winners; that the runs with it saw some is checked over all of them together at the end (one run of 2000 rounds may well see none: about 1 in 70 wins on a discard in 冷江)
+  if (!VAR.fine && (stat.fine || stat['ev:penalty'] || stat.lastCardNoFine || stat.askedHuAtLastCardDespiteMust)) viol('fineWhereNone', {});
+  FINE += stat.fine || 0; LAST += stat.lastCardNoFine || 0; LASTMUST += stat.askedHuAtLastCardDespiteMust || 0;
   MULTI += (stat['multiWin:2'] || 0) + (stat['multiWin:3'] || 0);
   if ((!g.multiHu || !g.huDiscard) && (stat['multiWin:2'] || stat['multiWin:3'])) viol('multiWinWhereOff', {});
   console.log('==', variant.name, '| players', g.n, 'deal', g.deal, 'minHu', g.minHu, 'pass prob', PASS, 'rounds', R);
   console.log(stat); console.log('violations', V);
   return Object.keys(V).length;
 }
+let FINE = 0, LAST = 0, LASTMUST = 0;      // RL-30 over all runs: fines, declined discards at the 底牌 (free), questions at the 底牌 under 放炮必胡
 let MULTI = 0;      // rounds with several winners, over all runs
 (async () => {
   const R = +process.argv[3] || 2000, only = process.argv[4]; let bad = 0;
   for (const v of VARIANTS) if (!only || only === v.name) bad += await run(v, R);
   if (!only && R >= 2000 && !MULTI) { console.log('VIOL noCoverage:multiWin: no round with several winners in any run'); bad++; }
+  // RL-30: over all runs together (the 底牌 moment is rare in one run; built positions pin it in test/lj-penalty.js)
+  if (!only) console.log('RL-30 over all runs: fines', FINE, '| free at the 底牌', LAST, '| asked at the 底牌 under 放炮必胡', LASTMUST);
+  if (!only && R >= 2000 && !(FINE && LAST && LASTMUST)) { console.log('VIOL noCoverage:RL-30', JSON.stringify({ FINE, LAST, LASTMUST })); bad++; }
   if (bad) process.exit(1);
 })();
