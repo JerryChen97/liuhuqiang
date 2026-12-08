@@ -146,7 +146,7 @@
           text: ['把手里的牌全部凑成门子，并且胡息够起胡线（胡牌至少要有的胡息数），就能胡牌。', '这手牌就胡了：{deal1:qidong} 张牌分成 5 个门子，每个门子下面的数字是它的胡息，加起来 {hu:D} 胡息。'],
           scene: [{ win: 'D' }] },
         { type: 'look', title: '门子的胡息', facts: ['hutable', 'doors'],
-          text: ['每种门子有自己的胡息：大字比小字多。没写数字的是 0 胡息。碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 {lesson:melds} 课讲）。'],
+          text: ['每种门子有自己的胡息，大字比小字多。', '一句话里只有一二三、二七十（大字是壹贰叁、贰柒拾）有胡息，别的连号（比如三四五）是 0 胡息；绞牌也是 0 胡息。0 胡息的门子不加胡息，但一样算凑成了一组。', '碰、偎、提、跑也有胡息（它们是桌上亮出来的牌，第 {lesson:melds} 课讲）。'],
           scene: [{ groups: [
             { cards: '一二三', kind: 'seq', hu: 3 }, { cards: '壹贰叁', kind: 'seq', hu: 6 }, { cards: '二七十', kind: 'seq', hu: 3 }, { cards: '贰柒拾', kind: 'seq', hu: 6 },
             { cards: '三四五', kind: 'seq', hu: 0 }, { cards: '三三叁', kind: 'jiao', hu: 0 }, { cards: '五五五', kind: 'kan', hu: 3 }, { cards: '伍伍伍', kind: 'kan', hu: 6 }] }] },
@@ -542,7 +542,7 @@
     const ts = typeof cards === 'string' ? tiles(cards) : cards;
     return '<div class="tg' + (cls ? ' ' + cls : '') + '">' + (U.phone ? '<div class="mt col">' + ts.map((t) => T(t)).join('') + '</div>' : '<div class="md">' + ts.map((t) => S(t)).join('') + '</div>') + (label ? '<div class="tcap">' + label + '</div>' : '') + '</div>';
   };
-  const label = (g) => KINDS[g.kind] + (g.hu ? ' ' + g.hu + ' 胡' : '');
+  const label = (g) => KINDS[g.kind] + (g.hu != null ? ' ' + g.hu + ' 胡' : '');
   // 手牌：和 ui.js fanHtml 同一套摆法（成摞，从同一个支点扇形展开）
   function fan(stacks, o) {
     const n = stacks.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
@@ -597,7 +597,7 @@
       if (s.modes) { top += modeCardsHtml(s); return; }
       if (s.research) { top += researchHtml(s); return; }
       if (s.rows) top += rowsHtml(s.rows);
-      else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + (g.hu ? ' ' + g.hu : '') : KINDS[g.kind])).join('') + '</div>';
+      else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + ' ' + g.hu : KINDS[g.kind])).join('') + '</div>';
       else if (s.melds) top += '<div class="tz tgs">' + s.melds.map((g) => grp(g.cards, label(g), 'tm')).join('') + '</div>';
       else if (s.partial) top += '<div class="tz tgs">' + grp(s.partial, s.label) + '</div>';
       else if (s.table) top += tableHtml(s.table);
