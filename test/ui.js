@@ -2256,7 +2256,11 @@ const FLY_AUTO = () => {
   io.askChi = (p, c, plans) => Promise.resolve(AI.chi(G.players[p], c, plans)); io.askDiscard = (p, opts) => Promise.resolve(AI.discard(G.players[p], opts));
   const ev = io.event, st = document.getElementById('stage'); window.__log = [];
   io.event = (type, d) => { window.__d = []; const pr = ev(type, d), w = window.__d; window.__d = null;
-    window.__log.push([type, d.p != null ? d.p : d.winner != null ? d.winner : '', d.kind || '', d.c != null ? d.c : d.h && d.h.card != null ? d.h.card : '', w.join('/'), st.querySelectorAll('.fly, .fw').length]); return pr; };
+    // the deal (B-77): how far from the 牌墩 the farthest flying tile starts (stage px; each flight looked at where it starts, then put back)
+    let far = null;
+    if (type === 'deal') { const dk = st.querySelector('.dkp'), k = U.k, c = (e) => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; };
+      if (dk) { const o = c(dk); far = 0; for (const e of st.querySelectorAll('.fly')) for (const a of e.getAnimations()) { const t = a.currentTime; a.currentTime = a.effect.getTiming().delay || 0; const q = c(e); far = Math.max(far, Math.hypot(q[0] - o[0], q[1] - o[1]) / k); a.currentTime = t; } } }
+    window.__log.push([type, d.p != null ? d.p : d.winner != null ? d.winner : '', d.kind || '', d.c != null ? d.c : d.h && d.h.card != null ? d.h.card : '', w.join('/'), st.querySelectorAll('.fly, .fw').length, far]); return pr; };
   window.__instant = true;
 };
 async function flyGame(browser, w, h, isPhone, mode, calm, url, tag) {
@@ -2295,6 +2299,7 @@ async function flyGames(browser, w, h, isPhone, mode) {
     else if (e[5]) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles');
     if ((e[0] === 'discard' || e[0] === 'flip') && e[5] !== 1) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles, want the one card on the table');
     if (e[0] === 'deal' && e[5] < (mode === 'qidong' ? 14 : 20)) fail(tag, 'the deal flew ' + e[5] + ' tiles, fewer than a hand');
+    if (e[0] === 'deal' && !(e[6] != null && e[6] <= 12)) fail(tag, 'a tile of the deal starts ' + e[6] + ' stage px from the 牌墩, want 12 at most (PR #43 review: the fan\'s transform-origin moved the start)');
   }
   if (!n.meld || !n.drop || !n.discard || !n.flip) fail(tag, 'the rounds have ' + JSON.stringify(n) + ': nothing to compare');
   console.log(tag, A.length + ' events in 3 rounds (' + n.meld + ' melds, ' + n.drop + ' drops, ' + n.win + ' wins on a card): same events and waits with the flights, with prefers-reduced-motion' + (M ? ' and on main' : ''));

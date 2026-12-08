@@ -611,16 +611,17 @@ function flyGo2(type, d, snap, wait) {
     const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
   };
   let n = 0, end = 0;
+  // a tile of the fan turns about a point far below it (transform-origin in style.css), where a scale would also move it: tiles of the fan fly at their own size
   const fly = (el, from, delay) => {
     if (!el || !from) return;
-    const to = flyAt(el), sc = from.w ? Math.min(1.6, Math.max(0.4, from.w / to.w)) : 0.5, base = el.style.transform || '';
+    const fan = !!el.closest('.fan'), to = flyAt(el), sc = fan ? 1 : from.w ? Math.min(1.6, Math.max(0.4, from.w / to.w)) : 0.5, base = el.style.transform || '';
     const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) ' + base + ' scale(' + sc.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 },
       { transform: 'translate(0px,0px) ' + base + ' scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: FLY_EASE, fill: delay ? 'backwards' : 'none' });
     el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++; end = Math.max(end, (delay || 0) + ms);
   };
   if (type === 'discard' || type === 'flip') {
     const el = st.querySelector('.s.cur'); if (!el) return 0;
-    fly(el, type === 'flip' ? snap.dk || dkNow() : d.p === 0 ? snap.own || home(0) : home(d.p));
+    fly(el, type === 'flip' ? dkNow() || snap.dk : d.p === 0 ? snap.own || home(0) : home(d.p));      // the desktop's 牌墩 steps right for 上家's card: where it is drawn now
   } else if (type === 'deal') {
     const from = dkNow(); if (!from) return 0;
     const deck = { x: from.x, y: from.y, w: 0 }, tiles = [...st.querySelectorAll('.fan [data-t]')], backs = U.phone ? [] : [...st.querySelectorAll('.of')];
@@ -995,7 +996,7 @@ const endDrag = (e) => {
     render(); return;
   }
   if (e.type !== 'pointerup' || !p || p.type !== 'discard') { d.el.style.transform = d.base; return; }
-  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) p.resolve(d.t); }
+  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) { U.gone = { g: +d.el.dataset.g, k: +d.el.dataset.k }; p.resolve(d.t); } }      // U.gone: the card that flies to the table leaves from here (B-77)
   else if (d.dy < -6) d.el.style.transform = d.base;
   else pickCard(d.el);
 };
