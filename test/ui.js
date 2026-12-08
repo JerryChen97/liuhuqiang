@@ -1924,7 +1924,7 @@ return out})()`;
 const CS_SLIDE = (p, type, quick) => `(async()=>{const k=U.k,s0=document.getElementById('stage').getBoundingClientRect(),at=(e)=>{const r=e.getBoundingClientRect();return [((r.left+r.right)/2-s0.left)/k,((r.top+r.bottom)/2-s0.top)/k]};
 G.cur={p:${p},c:12,src:'${type}'};U.pending=null;render();const rest=at(document.querySelector('#stage .s.hl:not(button)')),bare=document.querySelector('#stage .s.hl:not(button)').getAnimations().length;
 U.fast=${quick};G.cur={p:${p},c:12,src:'${type}'};window.__ev('${type}',{p:${p},c:12});U.fast=false;
-const c=document.querySelector('#stage .s.hl:not(button)'),an=c.getAnimations(),out={rest,bare,n:an.length,cin:c.classList.contains('cin'),first:at(c),msg:U.msg};
+const c=document.querySelector('#stage .s.hl:not(button)'),an=c.getAnimations(),out={rest,bare,n:an.length,cin:c.classList.contains('cin'),first:at(c),msg:U.msg,flyMs:FLY_MS[U.speed]};
 if(an.length){const a=an[0];out.ms=a.effect.getTiming().duration;out.name=a.animationName;a.pause();a.currentTime=0;out.start=at(c);out.opacity=+getComputedStyle(c).opacity;a.finish();out.end=at(c);out.endOpacity=+getComputedStyle(c).opacity}
 render();const d=document.querySelector('#stage .s.hl:not(button)');out.again={n:d.getAnimations().length,cin:d.classList.contains('cin'),at:at(d)};return out})()`;
 async function cursideStep(browser, w, h, isPhone, mode) {
@@ -1991,12 +1991,12 @@ async function cursideStep(browser, w, h, isPhone, mode) {
   for (const p of seats) for (const [type, quick] of [['flip', false], ['discard', false], ['flip', true]]) {
     const what = 'the slide of seat ' + p + '\'s ' + type + (quick ? ' on 最快' : ''), s = await pg.evaluate(CS_SLIDE(p, type, quick)), dir = isPhone ? [0, p ? -1 : 1] : kk[sideOf(p)];
     if (s.bare) fail(tag, what + ': a redraw without the event has ' + s.bare + ' animation(s)');
-    if (s.n !== 1 || !s.cin || s.name !== 'curin' || s.ms !== (quick ? 90 : 180)) { fail(tag, what + ': want one animation curin of ' + (quick ? 90 : 180) + ' ms, got ' + JSON.stringify([s.n, s.cin, s.name, s.ms])); continue; }
-    const dx = s.start[0] - s.rest[0], dy = s.start[1] - s.rest[1];
-    if ((dir[0] ? dx * dir[0] < 30 : Math.abs(dx) > 0.6) || (dir[1] ? dy * dir[1] < 30 : Math.abs(dy) > 0.6) || Math.hypot(dx, dy) > 60) fail(tag, what + ': it starts ' + dx.toFixed(1) + ', ' + dy.toFixed(1) + ' from where the card rests, want 30 to 60 on its owner\'s side');
-    if (!(s.opacity > 0.1 && s.opacity < 1) || s.endOpacity !== 1) fail(tag, what + ': opacity ' + s.opacity + ' at the start and ' + s.endOpacity + ' at the end');
-    if (!near(s.end[0], s.rest[0]) || !near(s.end[1], s.rest[1])) fail(tag, what + ': it ends at ' + s.end.map((v) => v.toFixed(1)) + ', the card rests at ' + s.rest.map((v) => v.toFixed(1)));
-    if (s.again.n || s.again.cin || !near(s.again.at[0], s.rest[0]) || !near(s.again.at[1], s.rest[1])) fail(tag, what + ': the next redraw slides again or moves the card: ' + JSON.stringify(s.again));
+    // B-77: with 飞牌 on, the card on the table flies in (from the 牌墩, from the player's fan, from a computer's hand) instead of the slide of B-71; the slide is drawn only when
+    // nothing flies (prefers-reduced-motion, ?anim=off; the reduced-motion part below checks the card is still marked .cin). Here: one flight, of the 飞牌 length, no .cin.
+    if (s.n !== 1 || s.cin || s.name || s.ms !== (quick ? 100 : s.flyMs)) { fail(tag, what + ': want one flight of ' + (quick ? 100 : s.flyMs) + ' ms and no slide, got ' + JSON.stringify([s.n, s.cin, s.name, s.ms])); continue; }
+    if (Math.hypot(s.start[0] - s.rest[0], s.start[1] - s.rest[1]) < 30) fail(tag, what + ': the flight starts ' + JSON.stringify(s.start) + ', not 30 or more from where the card rests ' + JSON.stringify(s.rest));
+    if (s.endOpacity !== 1 || !near(s.end[0], s.rest[0]) || !near(s.end[1], s.rest[1])) fail(tag, what + ': it ends at ' + s.end.map((v) => v.toFixed(1)) + ' (opacity ' + s.endOpacity + '), the card rests at ' + s.rest.map((v) => v.toFixed(1)));
+    if (s.again.n || s.again.cin || !near(s.again.at[0], s.rest[0]) || !near(s.again.at[1], s.rest[1])) fail(tag, what + ': the next redraw moves the card again: ' + JSON.stringify(s.again));
     if (s.msg.indexOf(type === 'flip' ? '翻出' : '打出') < 0) fail(tag, what + ': the event did not say its line: ' + s.msg);
   }
   // the screenshots: a table in the middle of a game, 上家's card on the desktop and 下家's on the phone
@@ -2276,7 +2276,7 @@ async function flyGames(browser, w, h, isPhone, mode) {
   const tag = browser.browserType().name() + ' 飞牌 整局 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
   const A = await flyGame(browser, w, h, isPhone, mode, false, URL, tag), C = await flyGame(browser, w, h, isPhone, mode, true, URL, tag + ' reduced motion');
   const M = process.env.FLY_MAIN ? await flyGame(browser, w, h, isPhone, mode, false, 'file://' + path.resolve(process.env.FLY_MAIN, 'index.html') + '?speed=fast', tag + ' main') : null;
-  const what = (e) => e.slice(0, 4).join(' '), n = { meld: 0, drop: 0, win: 0 };
+  const what = (e) => e.slice(0, 4).join(' '), n = { meld: 0, drop: 0, win: 0, discard: 0, flip: 0, deal: 0 };
   if (A.length < 30 || A.filter((e) => e[0] === 'deal').length !== 3) fail(tag, 'three rounds have ' + A.length + ' events and ' + A.filter((e) => e[0] === 'deal').length + ' deals');
   for (const [name, L] of [['prefers-reduced-motion', C]].concat(M ? [['main', M]] : [])) {
     if (L.length !== A.length) fail(tag, A.length + ' events with the flights, ' + L.length + ' on ' + name);
@@ -2290,10 +2290,13 @@ async function flyGames(browser, w, h, isPhone, mode) {
   for (const e of A) {
     const want = e[0] === 'drop' ? '450' : e[0] === 'huang' ? '0' : e[0] === 'win' ? (e[3] === '' ? '0' : String(FLY_T.fast + FLY_LAND)) : '800';
     if (e[4] !== want) fail(tag, 'the event ' + what(e) + ' waits ' + e[4] + ' ms, want ' + want);
-    if (e[0] === 'meld' || e[0] === 'drop' || (e[0] === 'win' && e[3] !== '')) { n[e[0]]++; if (!e[5]) fail(tag, 'the event ' + what(e) + ' flew nothing'); }
+    // B-77: the card played, the card flipped and the deal fly, too (a discard or a flip: the one card on the table; the deal: the player's hand and, on the desktop, the computers' backs)
+    if (e[0] === 'meld' || e[0] === 'drop' || (e[0] === 'win' && e[3] !== '') || e[0] === 'discard' || e[0] === 'flip' || e[0] === 'deal') { n[e[0]]++; if (!e[5]) fail(tag, 'the event ' + what(e) + ' flew nothing'); }
     else if (e[5]) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles');
+    if ((e[0] === 'discard' || e[0] === 'flip') && e[5] !== 1) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles, want the one card on the table');
+    if (e[0] === 'deal' && e[5] < (mode === 'qidong' ? 14 : 20)) fail(tag, 'the deal flew ' + e[5] + ' tiles, fewer than a hand');
   }
-  if (!n.meld || !n.drop) fail(tag, 'the rounds have ' + n.meld + ' melds and ' + n.drop + ' drops: nothing to compare');
+  if (!n.meld || !n.drop || !n.discard || !n.flip) fail(tag, 'the rounds have ' + JSON.stringify(n) + ': nothing to compare');
   console.log(tag, A.length + ' events in 3 rounds (' + n.meld + ' melds, ' + n.drop + ' drops, ' + n.win + ' wins on a card): same events and waits with the flights, with prefers-reduced-motion' + (M ? ' and on main' : ''));
 }
 async function flyChecks(browser) {

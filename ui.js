@@ -202,7 +202,7 @@ function qdPart(x, r) {
   const calc = (q.xingTun ? '(' + q.tun + ' + ' + q.xingTun + ')' : q.tun + ' 囤') + ' × ' + q.fan + ' 番 = <b class="gold" style="font-size:26px">' + q.unit + '</b>';
   return '<div><div class="row" style="position:static;gap:18px">' + groupsHtml(x.h.groups, x.h.card) + '</div>' +
     '<div class="qd" data-hu="' + q.hu + '" data-tun="' + q.tun + '" data-xing="' + q.xingTun + '" data-fan="' + q.fan + '" data-unit="' + q.unit + '" style="margin-top:18px;font-size:15px;line-height:2;max-width:560px">' +
-    '<div>合计 <b class="gold" style="font-size:26px">' + q.hu + '</b> 胡息 = <b class="gold">' + q.tun + '</b> 囤' + (x.xing ? '　翻醒 <b>' + cname(x.xing.card) + '</b>，中 ' + x.xing.count + ' 张' + (q.xingTun ? ' <span class="gold">+' + q.xingTun + ' 囤</span>' : '') : '') + '</div>' +
+    '<div>合计 <b class="gold" style="font-size:26px">' + q.hu + '</b> 胡息 = <b class="gold">' + q.tun + '</b> 囤' + (x.xing ? '　翻醒 <b class="xf">' + cname(x.xing.card) + '</b>，<span class="xf2">中 ' + x.xing.count + ' 张</span>' + (q.xingTun ? ' <span class="gold xf2">+' + q.xingTun + ' 囤</span>' : '') : '') + '</div>' +
     '<div>名堂 ' + (q.names.length ? q.names.map((n) => '<span class="chip mtn" style="white-space:nowrap;color:#E8B84A">' + n.name + ' ' + n.fan + ' 番</span>').join(' ') + (q.names.length > 1 ? ' 共 ' + q.fan + ' 番' : '') : '<span class="mut">没有，算 1 番</span>') + '</div>' +
     '<div class="qdc">' + calc + '　' + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + ((N - 1) * q.unit) + '</b> 分（' + q.unit + ' × ' + (N - 1) + '）' : '每家付 <b class="gold">' + q.unit + '</b> 分') + '</div></div></div>';
 }
@@ -530,13 +530,19 @@ function curHtml(x, y, size) {
 const FLY_MS = { slow: 420, mid: 300, fast: 200 }, FLY_FASTEST = 100, FLY_LAND = 30, FLY_EASE = 'cubic-bezier(.2,.7,.3,1)';
 const flyMs = () => (U.fast ? FLY_FASTEST : FLY_MS[U.speed]);
 const FLY_OFF = (() => { try { return new URLSearchParams(location.search).get('anim') === 'off'; } catch (e) { return false; } })();
+if (FLY_OFF) document.documentElement.classList.add('anim-off');
 const flyCalm = () => FLY_OFF || !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
 const flyAt = (e) => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
 // before the redraw: where the card on the table is, and (the player's own meld) where each hand card is
 function flySnap(type, d) {
   const st = document.getElementById('stage');
-  if ((type !== 'meld' && type !== 'drop' && type !== 'win') || !st.animate || flyCalm()) return null;
-  const cur = st.querySelector('.s.cur'), hand = {};
+  if (['meld', 'drop', 'win', 'discard', 'flip', 'deal'].indexOf(type) < 0 || !st.animate || flyCalm()) return null;
+  const cur = st.querySelector('.s.cur'), hand = {}, dk = flyDeck(st);
+  if (type === 'discard' || type === 'flip' || type === 'deal') {
+    // B-77: the player's own card leaves from where it was in the fan (the one played: U.gone; not found: a card of that kind; then the fan's upper middle); a flip from the 牌墩
+    const own = type === 'discard' && d.p === 0 ? (U.gone && st.querySelector('.fan [data-g="' + U.gone.g + '"][data-k="' + U.gone.k + '"]')) || st.querySelector('.fan [data-t="' + d.c + '"]') : null;
+    return { step2: true, own: own ? flyAt(own) : null, dk: dk ? flyAt(dk) : null };
+  }
   if (type === 'meld' && d.p === 0) {
     // 手动理牌: of several copies of a card, the one that leaves its stack (laySync) is the one that flies
     const bs = !U.auto && U.lay ? laySync(U.lay, G.players[0].hand, U.gone).left.map((x) => st.querySelector('.fan [data-g="' + x.g + '"][data-k="' + x.k + '"]')).filter(Boolean) : st.querySelectorAll('.fan [data-t]');
@@ -547,6 +553,7 @@ function flySnap(type, d) {
 // after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
 function flyGo(type, d, snap, wait) {
   if (!snap) return 0;
+  if (snap.step2) return flyGo2(type, d, snap, wait);
   const st = document.getElementById('stage'), k = U.k, N = G.n, ms = type === 'win' ? flyMs() : Math.min(flyMs(), wait);
   const seats = U.phone ? (N === 3 ? [2, 1] : [3, 2, 1]) : (N === 3 ? [2, 1] : [2, 3, 1]);      // the computers in the order they are drawn in
   // the hand of seat p: the upper middle of the player's fan, a computer's card backs (phone: its name pill)
@@ -582,6 +589,45 @@ function flyGo(type, d, snap, wait) {
     c.animate([{ transform: 'rotate(-4deg)' }, { transform: 'translate(' + ((hm.x - at.x) / k).toFixed(1) + 'px,' + ((hm.y - at.y) / k).toFixed(1) + 'px) rotate(-4deg) scale(.55)' }], { duration: ms, easing: FLY_EASE, fill: 'forwards' }); n++;
   }
   return n ? ms : 0;
+}
+// ---- 飞牌, second step (B-77): the card that is played, the card that is flipped, the deal; 翻醒 on the result page ----
+//  - discard: the card on the table (.cur) flies from where it left: the player's own from its place in the fan (dragged: from where it was let go), a computer's from its
+//    fan of card backs (phone: its name pill). It replaces the short slide of B-71 (.cin), which is drawn only when nothing flies.
+//  - flip: the card on the table flies out of the 牌墩 (.dkp; on the phone while the 听牌 box takes its place, out of 剩 N 张 in the top bar).
+//  - deal: every card of the player's fan flies out of the 牌墩, one after another; on the desktop each computer's fan of card backs comes out of it, too (the phone has none).
+//    The whole deal is over within the wait of the event: the last card starts at most DEAL_SPREAD ms after the first, and less when the wait is short.
+//  - 翻醒 (祁东, result page): the 醒 card turns over (.xf), then 中 N 张 shows (.xf2): CSS; none under prefers-reduced-motion or ?anim=off (html.anim-off).
+// As in the first step: FLIP on the page as it is after the redraw, only transform and opacity, .fly while flying, the waits of the game are not changed. A tile keeps its own
+// transform (the fan's turn, the card's tilt): the flight is a translate and a scale put in front of it.
+const DEAL_SPREAD = 360;
+// the 牌墩: its stack of backs; on the phone, while the 听牌 box has its place, the 剩 N 张 of the top bar
+const flyDeck = (st) => st.querySelector('.dkp') || (U.phone ? st.querySelector('.dk') : null);
+function flyGo2(type, d, snap, wait) {
+  const st = document.getElementById('stage'), k = U.k, N = G.n, ms = Math.min(flyMs(), wait);
+  const seats = U.phone ? (N === 3 ? [2, 1] : [3, 2, 1]) : (N === 3 ? [2, 1] : [2, 3, 1]);
+  const dkNow = () => { const e = flyDeck(st); return e ? flyAt(e) : null; };
+  const home = (p) => {
+    const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
+    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
+  };
+  let n = 0, end = 0;
+  const fly = (el, from, delay) => {
+    if (!el || !from) return;
+    const to = flyAt(el), sc = from.w ? Math.min(1.6, Math.max(0.4, from.w / to.w)) : 0.5, base = el.style.transform || '';
+    const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) ' + base + ' scale(' + sc.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 },
+      { transform: 'translate(0px,0px) ' + base + ' scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: FLY_EASE, fill: delay ? 'backwards' : 'none' });
+    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++; end = Math.max(end, (delay || 0) + ms);
+  };
+  if (type === 'discard' || type === 'flip') {
+    const el = st.querySelector('.s.cur'); if (!el) return 0;
+    fly(el, type === 'flip' ? snap.dk || dkNow() : d.p === 0 ? snap.own || home(0) : home(d.p));
+  } else if (type === 'deal') {
+    const from = dkNow(); if (!from) return 0;
+    const deck = { x: from.x, y: from.y, w: 0 }, tiles = [...st.querySelectorAll('.fan [data-t]')], backs = U.phone ? [] : [...st.querySelectorAll('.of')];
+    const all = backs.concat(tiles), spread = Math.max(0, Math.min(DEAL_SPREAD, wait - ms)), step = all.length > 1 ? spread / (all.length - 1) : 0;
+    all.forEach((el, i) => fly(el, deck, Math.round(i * step)));
+  }
+  return n ? end : 0;
 }
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
@@ -638,7 +684,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + (Date.now() - U.menuArm < 3000 ? '' : '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>') + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
-    tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
+    tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div class="dkp" aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
     '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
@@ -723,7 +769,7 @@ function draw() {
     '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
-    '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
+    '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div class="dkp" style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
     '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
@@ -762,8 +808,8 @@ const io = {
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
     else if (type === 'penalty') U.msg = n + '不胡 <b>' + cname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // RL-30: the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
-    if (type === 'flip' || type === 'discard') U.curIn = G.cur;      // this redraw slides the card in from its owner's side (B-71)
     const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d);
+    if ((type === 'flip' || type === 'discard') && !snap) U.curIn = G.cur;      // this redraw slides the card in from its owner's side (B-71); with 飞牌 on, the card flies instead (B-77)
     render(); U.curIn = null;
     const flown = flyGo(type, d, snap, U.fast ? wait / 3 : wait * SPEEDS[U.speed]); U.mc = G.players.map((pl) => pl.melds.length);
     // the result page comes when the winning card has flown (B-72): the one wait that is not main's. It is the flight's own length, so sleep, which scales, is not used
