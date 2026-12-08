@@ -328,8 +328,9 @@ async function play(browser, name, w, h, phone, mode, sw) {
       if (after && e.rows.length) { const b2 = await pg.evaluate(BOX); if (!b2 || !same(rowsOf(b2, max), rowsOf(b, max))) fail(tag, 'after playing card ' + t + ' the box differs from its preview'); else n.waitingBoxes++; }
     }
     else if (st === 'hu') {
-      const info = await pg.evaluate("({c:U.pending.c,onTable:!!G.cur,src:G.cur&&G.cur.src,p:G.cur&&G.cur.p})");
-      if (must && info.src === 'discard' && info.p !== 0) fail(tag, 'asked to win on seat ' + info.p + "'s discard of card " + info.c + ' while 放炮必胡 is on');
+      const info = await pg.evaluate("({c:U.pending.c,onTable:!!G.cur,src:G.cur&&G.cur.src,p:G.cur&&G.cur.p,last:G.lastCard()})");
+      // RL-30 (冷江): at the 底牌 (one card left in the deck) 放炮必胡 does not force the win, so the player is asked there (G.forcedHu)
+      if (must && info.src === 'discard' && info.p !== 0 && !info.last) fail(tag, 'asked to win on seat ' + info.p + "'s discard of card " + info.c + ' while 放炮必胡 is on');
       if (info.onTable) { n.winsOffered++; const b = await pg.evaluate(BOX); if (b && b.cells.some((c) => c.c === info.c && c.now)) n.ringed++; else fail(tag, 'offered a win on card ' + info.c + ' that the box does not ring: ' + JSON.stringify(b && b.cells)); }
       if (phone) await pg.tap('[data-act=hu]'); else await pg.click('[data-act=hu]');
     }

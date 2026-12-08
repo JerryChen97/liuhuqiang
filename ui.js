@@ -832,6 +832,16 @@ async function loop(at) {
     U.result = null;
   }
 }
+// Tab / Shift+Tab on the start page (B-56): the button that takes the focus is brought fully into the scrolling part, its focus ring (3 px outline 2 px off: 5 stage px) and
+// 1 px more included. scroll-padding asks the same of the browser, but WebKit scrolls only a button that is out of view altogether and leaves one cut at the edge (CI, 414×760
+// and 375×620, Shift+Tab back to a rule set at the top). Done at once and again on the next frame, after the browser's own scroll.
+function ringIn(el) {
+  const sb = el && el.closest && el.closest('#stage .spb'); if (!sb) return;
+  try { if (!el.matches(':focus-visible')) return; } catch (e) { /* 不认 :focus-visible 的浏览器：照样处理 */ }      // keyboard only: a tap or click does not scroll
+  const g = 6 * U.k, r = el.getBoundingClientRect(), s = sb.getBoundingClientRect();
+  if (r.top - g < s.top) sb.scrollTop -= (s.top - (r.top - g)) / U.k; else if (r.bottom + g > s.bottom) sb.scrollTop += (r.bottom + g - s.bottom) / U.k;
+}
+document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); requestAnimationFrame(() => { if (document.activeElement === el) ringIn(el); }); });
 document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
