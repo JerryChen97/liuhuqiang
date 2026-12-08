@@ -340,6 +340,73 @@ function curHtml(x, y, size) {
   const side = curSide(), slide = U.curIn === G.cur, f = U.phone ? [0, side === 'me' ? 40 : -40] : CUR_FROM[side];
   return S(G.cur.c, { two: true, cls: 'hl cur' + (slide ? ' cin' + (U.fast ? ' q' : '') : ''), style: 'left:' + x + 'px;top:' + y + 'px;' + size + 'transform:rotate(-4deg)' + (slide ? ';--cx:' + f[0] + 'px;--cy:' + f[1] + 'px' : '') });
 }
+// ---- 飞牌 (B-72, first step): 吃 碰 偎 提 跑, a card nobody wanted, and the card that wins ----
+// Every event redraws the whole stage, so a card used to be at its new place at once. Now, on the redraw of a meld, drop or win event (io.event):
+//  - meld: the tiles of the meld(s) just shown start where they came from and fly to where they lie. The card on the table (the .cur card of the page before the redraw)
+//    becomes the tile it is in the meld (吃: the first tile of that card in the first group; 碰 偎 提 跑: the last tile); every other new tile comes from that seat's hand:
+//    the player's own from where that card was in the fan before the redraw (found by data-t; not found: the upper middle of the fan), a computer's from its fan of card
+//    backs (phone: from its name pill). A 偎 that becomes a 提 and a 偎 / 碰 that becomes a 跑 fly only the added tile; the tiles that lay there stay.
+//  - drop: the card on the table flies to the tile it is in that seat's discards (the ringed one).
+//  - win: a copy of the card on the table flies to the winner's hand and stays there until the result page covers the table; the result page waits for it (the wait of a win
+//    was 0 and is now the flight and FLY_LAND = 30 ms more, two frames, so that the page never comes a frame before the card lands; a win with no card on the table, 起手 3 提 / 5 坎 or 天胡, has no flight and waits 0 as before).
+// Done with element.animate on the tiles of the page as it is after the redraw (FLIP): the markup of the page is what it was without the flight, and only transform and
+// opacity are animated. While it flies a tile has the class .fly (above the table, and it takes no taps); the class goes when the flight ends. A redraw in the middle of a
+// flight throws the tiles away with their animations, so the page is at its end state at once. The win's copy is the one node added to the stage (.fw, aria-hidden),
+// and the redraw that brings the result page removes it.
+// How long: 慢 420 ms, 中 300, 快 200, 最快 100, and never longer than the wait of the event (flyGo is given that wait); the waits themselves are not changed, but for the win.
+// None under prefers-reduced-motion, and none with ?anim=off in the address (for tests that read places right after an event; nothing on the page sets it).
+const FLY_MS = { slow: 420, mid: 300, fast: 200 }, FLY_FASTEST = 100, FLY_LAND = 30, FLY_EASE = 'cubic-bezier(.2,.7,.3,1)';
+const flyMs = () => (U.fast ? FLY_FASTEST : FLY_MS[U.speed]);
+const FLY_OFF = (() => { try { return new URLSearchParams(location.search).get('anim') === 'off'; } catch (e) { return false; } })();
+const flyCalm = () => FLY_OFF || !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
+const flyAt = (e) => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
+// before the redraw: where the card on the table is, and (the player's own meld) where each hand card is
+function flySnap(type, d) {
+  const st = document.getElementById('stage');
+  if ((type !== 'meld' && type !== 'drop' && type !== 'win') || !st.animate || flyCalm()) return null;
+  const cur = st.querySelector('.s.cur'), hand = {};
+  if (type === 'meld' && d.p === 0) for (const b of st.querySelectorAll('.fan [data-t]')) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
+  return { cur: cur ? flyAt(cur) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };
+}
+// after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
+function flyGo(type, d, snap, wait) {
+  if (!snap) return 0;
+  const st = document.getElementById('stage'), k = U.k, N = G.n, ms = type === 'win' ? flyMs() : Math.min(flyMs(), wait);
+  const seats = U.phone ? (N === 3 ? [2, 1] : [3, 2, 1]) : (N === 3 ? [2, 1] : [2, 3, 1]);      // the computers in the order they are drawn in
+  // the hand of seat p: the upper middle of the player's fan, a computer's card backs (phone: its name pill)
+  const home = (p) => {
+    const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
+    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
+  };
+  let n = 0;
+  const fly = (el, from) => {
+    if (!el || !from) return;
+    const to = flyAt(el), s = from.w ? from.w / to.w : 0.5;
+    const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) scale(' + s.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: FLY_EASE });
+    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++;      // the promise too: WebKit can be late with the finish event
+  };
+  if (type === 'meld') {
+    const pl = G.players[d.p], len = pl.melds.length, add = Math.max(0, Math.min(3, len, len - (snap.had == null ? len - 1 : snap.had)));
+    const cols = d.p === 0 ? (U.phone ? st.querySelectorAll('.mt.col') : (st.querySelectorAll('.row')[seats.length] || st).querySelectorAll('.md'))
+      : U.phone ? ((st.querySelectorAll('.pill')[seats.indexOf(d.p)] || st).parentElement || st).querySelectorAll('.mt') : (st.querySelectorAll('.row')[seats.indexOf(d.p)] || st).querySelectorAll('.md');
+    const tiles = (j) => (cols.length === len && cols[j] ? [...cols[j].querySelectorAll(U.phone ? '.t' : '.s')] : []), hm = home(d.p);
+    const fromHand = (t) => (snap.hand[t] && snap.hand[t].length ? snap.hand[t].shift() : hm);
+    if (!add) { const j = pl.melds.findIndex((m) => m.t === d.c && (m.kind === 'ti' || m.kind === 'pao')); fly(tiles(j < 0 ? len - 1 : j).pop(), snap.cur || hm); }
+    else for (let g = 0; g < add; g++) {
+      const m = pl.melds[len - add + g], els = tiles(len - add + g), tab = g || !snap.cur ? -1 : m.kind === 'chi' ? m.cards.indexOf(d.c) : els.length - 1;
+      els.forEach((el, i) => fly(el, i === tab ? snap.cur : fromHand(m.cards[i])));
+    }
+  } else if (type === 'drop') {
+    const el = st.querySelector('.ds .new, .ds2 .new');
+    if (el && snap.cur) { el.parentElement.animate([{ opacity: 1 }, { opacity: 1 }], { duration: ms }); fly(el, snap.cur); }      // the row is drawn at opacity .9, which would keep the tile under the table
+  } else if (snap.node && !d.h.opening) {
+    const c = snap.node.cloneNode(true), hm = home(d.winner); if (!hm) return 0;
+    c.className = c.className.replace(/\b(hl|cur|cin|q)\b/g, '').trim() + ' fw'; c.setAttribute('aria-hidden', 'true'); st.appendChild(c);
+    const at = flyAt(c);
+    c.animate([{ transform: 'rotate(-4deg)' }, { transform: 'translate(' + ((hm.x - at.x) / k).toFixed(1) + 'px,' + ((hm.y - at.y) / k).toFixed(1) + 'px) rotate(-4deg) scale(.55)' }], { duration: ms, easing: FLY_EASE, fill: 'forwards' }); n++;
+  }
+  return n ? ms : 0;
+}
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
   const back = t == null || t < 0;
@@ -515,8 +582,11 @@ const io = {
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌';
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     if (type === 'flip' || type === 'discard') U.curIn = G.cur;      // this redraw slides the card in from its owner's side (B-71)
+    const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d);
     render(); U.curIn = null;
-    await sleep(type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800);
+    const flown = flyGo(type, d, snap, U.fast ? wait / 3 : wait * SPEEDS[U.speed]); U.mc = G.players.map((pl) => pl.melds.length);
+    // the result page comes when the winning card has flown (B-72): the one wait that is not main's. It is the flight's own length, so sleep, which scales, is not used
+    if (type === 'win' && flown) await new Promise((r) => setTimeout(r, flown + FLY_LAND)); else await sleep(wait);
   }
 };
 async function loop() {

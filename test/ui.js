@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, arrange, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -1937,6 +1937,278 @@ async function cursideChecks(browser) {
   await cursideStep(browser, 1280, 800, false, 'lengjiang');
 }
 
+// ---- 飞牌 (ONLY=fly, B-72): 吃 碰 偎 提 跑, a card nobody wanted and the winning card fly to their places ----
+// ui.js (flySnap / flyGo) animates, on the redraw of a meld, drop or win event, the tiles of the page as it is after the redraw. Three kinds of page, on both rule sets, three
+// phones and the desktop:
+// 1. flyStep: a game started through the real page with the events frozen; the table 'mid' of the curside checks with a card on it; then, for every seat and every kind of
+//    event (FLY_KINDS: 吃, 吃 with a 比, 碰, 偎, 提, 偎 that becomes 提, 跑, 碰 that becomes 跑, drop, a win on another seat's card, a win on one's own flip), the state is
+//    changed as engine.js changes it and the real io.event is called. On each speed (慢 中 快 最快):
+//    (a) the tiles that fly are exactly the tiles the page did not have before (told by place, class and text, not by ui.js's own lookup; for a meld that grows: one of them);
+//        one starts on the card on the table, the others on that seat's hand (the player's own: on a card of the old fan that the meld takes, each on another one; a
+//        computer's: the middle of its card backs, on the phone of its name pill, found here by side and by name); each ends where the tile lies at rest;
+//        the winning card's copy starts on the card on the table and ends on the winner's hand;
+//    (b) when the flights are over the page is the page a plain redraw gives: the same markup and the same box for every element; and the same as the page of a browser
+//        with prefers-reduced-motion, which never flew anything (a hash of markup and boxes);
+//    (c) the flight is FLY_T ms of the speed (420 / 300 / 200 / 100), never 0, never longer than the wait the event asks setTimeout for, and that wait is main's
+//        (800 or 450 ms times the speed; the win: flight + 30 instead of 0); only transform and opacity are animated; a flying tile takes no taps;
+//    (d) with prefers-reduced-motion: no animation, no .fly, no copy, the win waits 0;
+//    (e) a redraw in the middle of the flights: no page error, no animation, class or copy left, and the page is the plain page.
+// 2. flyWin: (f) the real loop with a round that is one flip and a win (Game.prototype.playRound replaced; the win is the engine's own Game.win), on real timers: when the
+//    win event has drawn, the copy flies and no result page is there; the result page comes flight + 30 ms after the event, the flight is over by then and the copy is gone.
+// 3. flyGames: (g) three rounds with Math.random seeded, the player's answers given by the computer's AI and every timer run at once (so every redraw lands in the middle
+//    of the flights before it): the events and the waits they ask for, with flights and with prefers-reduced-motion, are the same list but for the wins; every wait is main's;
+//    every meld and drop event flew something, and nothing flew under prefers-reduced-motion. FLY_MAIN=<dir of a checkout of main> plays the same rounds on main's page
+//    too and wants the same list (not in CI: it needs that checkout).
+const FLY_PHONES = [[320, 568], [375, 620], [430, 932]], FLY_T = { slow: 420, mid: 300, fast: 200, fastest: 100 }, FLY_LAND = 30;
+const FLY_KINDS = ['chi', 'chi2', 'peng', 'wei', 'ti', 'tiup', 'pao', 'paoup', 'drop', 'win', 'winself'];
+const FLY_COUNT = { chi: 3, chi2: 6, peng: 3, wei: 3, ti: 4, tiup: 1, pao: 4, paoup: 1, drop: 1, win: 1, winself: 1 };
+const FLY_CARDS = { chi: [11, 13], chi2: [11, 12, 13, 14] };          // the hand cards a 吃 takes; every other meld takes 叁 (12)
+const flyFrom = (kind, p, N) => (kind === 'chi' || kind === 'chi2' ? (p + N - 1) % N : kind === 'peng' || kind === 'pao' || kind === 'win' ? (p + 1) % N : kind === 'paoup' ? (p + 2) % N : p);
+async function flyEvent({ p, kind, speed, quick, halfway }) {
+  const st = document.getElementById('stage'), k = U.k, pl = G.players[p], TILES = '.md .s, .mt .t, .ds .s, .ds2 .t';
+  const R = (e) => { const r = e.getBoundingClientRect(), s = st.getBoundingClientRect(); return [(r.left - s.left) / k, (r.top - s.top) / k, r.width / k, r.height / k]; };
+  const ctr = (e) => { const r = R(e); return [r[0] + r[2] / 2, r[1] + r[3] / 2]; };
+  const key = (e) => R(e).map((v) => v.toFixed(1)).join() + ' ' + e.className.replace(/ ?fly/, '') + ' ' + e.textContent;
+  const snap = () => st.innerHTML + '\n' + [...st.querySelectorAll('*')].map((e) => R(e).map((v) => v.toFixed(2)).join()).join(';');
+  const hash = (s) => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h + ':' + s.length; };
+  const live = () => document.getAnimations().filter((a) => a.effect && a.effect.target && st.contains(a.effect.target));
+  // the table before the event
+  if (kind === 'chi' || kind === 'chi2') { pl.hand[11]++; pl.hand[13]++; if (kind === 'chi2') { pl.hand[12]++; pl.hand[13]++; pl.hand[14]++; } }
+  else if (kind === 'peng' || kind === 'wei') pl.hand[12] = 2;
+  else if (kind === 'ti' || kind === 'pao') pl.hand[12] = 3;
+  else if (kind === 'tiup') { pl.hand[12] = 0; pl.melds.push({ kind: 'wei', t: 12, cards: [12, 12, 12], hu: 6 }); }
+  else if (kind === 'paoup') { pl.hand[12] = 0; pl.melds.push({ kind: 'peng', t: 12, cards: [12, 12, 12], hu: 3 }); }
+  G.dealer = 0; U.speed = speed; U.fast = quick; render(); U.mc = G.players.map((x) => x.melds.length);          // the dealer is drawn by lot: the same one on every page, for the hash
+  const cur0 = ctr(st.querySelector('.s.cur')), old = new Set([...st.querySelectorAll(TILES)].map(key));
+  const fan = [...st.querySelectorAll('.fan [data-t]')].map((b) => [+b.dataset.t].concat(ctr(b)));
+  const side = p === 0 ? 'me' : p === 1 ? 'right' : p === G.n - 1 ? 'left' : 'top';
+  let home;
+  if (p === 0) home = R(st.querySelector('.fan'));
+  else if (U.phone) { const pill = [...st.querySelectorAll('.pill')].find((e) => e.querySelector('b').textContent === NAMES[p]); home = ctr(pill); }
+  else home = [...st.querySelectorAll('.of')].map(ctr).sort(side === 'top' ? (a, b) => a[1] - b[1] : side === 'left' ? (a, b) => a[0] - b[0] : (a, b) => b[0] - a[0])[0];
+  // the event, as engine.js makes it
+  const push = (kd, cards, hu) => pl.melds.push({ kind: kd, t: kd === 'chi' ? -1 : 12, cards, hu });
+  let type = 'meld', d = { p, kind: kind.replace('up', '').replace('2', ''), c: 12 };
+  if (kind === 'chi' || kind === 'chi2') { pl.hand[11]--; pl.hand[13]--; push('chi', [11, 12, 13], 0); if (kind === 'chi2') { pl.hand[12]--; pl.hand[13]--; pl.hand[14]--; push('chi', [12, 13, 14], 0); } }
+  else if (kind === 'peng') { pl.hand[12] = 0; push('peng', [12, 12, 12], 3); }
+  else if (kind === 'wei') { pl.hand[12] = 0; push('wei', [12, 12, 12], 6); }
+  else if (kind === 'ti') { pl.hand[12] = 0; push('ti', [12, 12, 12, 12], 12); }
+  else if (kind === 'pao') { pl.hand[12] = 0; push('pao', [12, 12, 12, 12], 9); }
+  else if (kind === 'tiup' || kind === 'paoup') { const m = pl.melds[pl.melds.length - 1]; m.kind = d.kind; m.cards.push(12); m.hu = 9; }
+  else if (kind === 'drop') { pl.discards.push(12); type = 'drop'; d = { p, c: 12 }; }
+  else { type = 'win'; d = { winner: p, h: { card: 12, hu: 15 } }; }
+  G.cur = null;
+  const delays = [], oST = window.setTimeout; window.setTimeout = (f, ms) => { delays.push(ms); return oST(f, ms); };
+  window.__ev(type, d); window.setTimeout = oST;
+  const all = live(), out = { delays, cur0, home, fan, anims: [], flyNow: st.querySelectorAll('.fly').length, fwNow: st.querySelectorAll('.fw').length, msg: U.msg };
+  for (const a of all) {
+    const e = a.effect.target, t = a.effect.getTiming(), o = { dur: t.duration, fill: t.fill, fly: e.classList.contains('fly'), fw: e.classList.contains('fw'), ring: e.classList.contains('new'), tile: e.matches(TILES), text: e.textContent,
+      props: [...new Set(a.effect.getKeyframes().flatMap((f) => Object.keys(f)))].filter((x) => !/^(offset|easing|composite|computedOffset)$/.test(x)).sort().join() };
+    a.pause(); a.currentTime = 0; o.start = ctr(e);
+    const r = e.getBoundingClientRect(), h = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); o.hit = !!h && (h === e || e.contains(h)); o.z = getComputedStyle(e).zIndex;
+    if (halfway) { a.currentTime = o.dur / 2; a.play(); } else { a.currentTime = o.dur - 0.01; o.end = ctr(e); a.finish(); if (!o.fw) { o.rest = ctr(e); o.isNew = !old.has(key(e)); } else o.end = ctr(e); }
+    out.anims.push(o);
+  }
+  if (halfway) { render(); out.left = [live().length, st.querySelectorAll('.fly').length, st.querySelectorAll('.fw').length]; }
+  else {
+    await new Promise((ok) => oST(ok, 40)); for (let i = 0; i < 40 && st.querySelector('.fly'); i++) await new Promise((ok) => oST(ok, 25));          // the finish events (WebKit: late) take the .fly class off
+    out.left = [live().filter((a) => a.playState !== 'finished').length, st.querySelectorAll('.fly').length, 0];
+    const fw = st.querySelector('.fw'); out.fwLast = !!fw && fw === st.lastElementChild && fw.getAttribute('aria-hidden') === 'true'; if (fw) fw.remove();
+  }
+  out.newTiles = [...st.querySelectorAll(TILES)].filter((e) => !old.has(key(e))).length;
+  if (U.phone && p) out.col = R([...st.querySelectorAll('.pill')].find((e) => e.querySelector('b').textContent === NAMES[p]).parentElement);
+  const A = snap(); render(); const B = snap(); out.same = A === B; out.hash = hash(B);
+  return out;
+}
+async function flyStep(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 飞牌 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const N = MODE_N[mode], seats = Array.from({ length: N }, (_, i) => i), near = (a, b, tol) => Math.hypot(a[0] - b[0], a[1] - b[1]) <= (tol || 1.5);
+  const open = async (extra) => {
+    const ctx = await browser.newContext(Object.assign(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h }, deviceScaleFactor: 2 }, extra || {}));
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+    if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+    await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})");
+    await press('[data-act=start]');
+    return { ctx, pg, run: async (p, kind, speed, quick, halfway) => { await pg.evaluate(csSetup, { table: 'mid', p: flyFrom(kind, p, N), names: CARD_NAMES, ting: '' }); return pg.evaluate(flyEvent, { p, kind, speed, quick, halfway }); } };
+  };
+  const fly = await open(), calm = await open({ reducedMotion: 'reduce' });
+  let flights = 0;
+  for (const [speed, quick] of [['fast', false], ['slow', false], ['mid', false], ['fast', true]]) for (const p of seats) for (const kind of FLY_KINDS) {
+    const what = 'seat ' + p + ' ' + kind + ' on ' + (quick ? '最快' : speed), isWin = kind === 'win' || kind === 'winself';
+    const T = FLY_T[quick ? 'fastest' : speed], base = (kind === 'drop' ? 450 : 800) * (quick ? 1 / 3 : SPD_MULT[speed]), wait = isWin ? T + FLY_LAND : base;
+    const r = await fly.run(p, kind, speed, quick, false);
+    const tiles = r.anims.filter((a) => a.tile), rows = r.anims.filter((a) => !a.tile && !a.fw), fws = r.anims.filter((a) => a.fw);
+    // (a) what flies, from where, to where
+    if (isWin) {
+      if (fws.length !== 1 || r.anims.length !== 1 || r.fwNow !== 1 || !r.fwLast) { fail(tag, what + ': want one copy of the winning card, last in the stage and aria-hidden, and nothing else flying: ' + JSON.stringify([fws.length, r.anims.length, r.fwNow, r.fwLast])); continue; }
+      const a = fws[0], hm = p === 0 ? [r.home[0] + r.home[2] / 2, r.home[1] + 110] : r.home;
+      if (!near(a.start, r.cur0)) fail(tag, what + ': the copy starts at ' + a.start.map((v) => v.toFixed(1)) + ', the card on the table was at ' + r.cur0.map((v) => v.toFixed(1)));
+      if (!near(a.end, hm) || Math.hypot(a.start[0] - hm[0], a.start[1] - hm[1]) < 40) fail(tag, what + ': the copy ends at ' + a.end.map((v) => v.toFixed(1)) + ', the winner\'s hand is at ' + hm.map((v) => v.toFixed(1)) + ' (it started at ' + a.start.map((v) => v.toFixed(1)) + ')');
+      if (a.fill !== 'forwards' || a.props !== 'transform' || a.text !== '叁叁') fail(tag, what + ': the copy ' + JSON.stringify([a.fill, a.props, a.text]));
+    } else {
+      const up = kind.indexOf('up') > 0;          // a meld that grows: the tile that flies is the card from the table, which on the phone lies where the last tile lay before
+      if (tiles.length !== FLY_COUNT[kind] || tiles.some((a) => !a.fly || (!up && !a.isNew)) || fws.length || rows.length !== (kind === 'drop' ? 1 : 0)) { fail(tag, what + ': want ' + FLY_COUNT[kind] + ' flying tiles, all of them new on the page: ' + JSON.stringify(r.anims.map((a) => [a.tile, a.fly, a.isNew, a.fw]))); continue; }
+      if (r.flyNow !== tiles.length) fail(tag, what + ': ' + r.flyNow + ' elements have the class .fly, ' + tiles.length + ' fly');
+      // (the phone moves whole columns when a seat's melds need another row, so there the new tiles cannot be counted by place: each must lie in its seat's column instead; a seat's discards are spread anew with every card, so of them the one that flies must be the ringed one)
+      if (kind === 'drop' ? !tiles[0].ring : !isPhone && !up && r.newTiles !== tiles.length) fail(tag, what + ': the page has ' + r.newTiles + ' new tiles and ' + tiles.length + ' of them fly');
+      if (r.col) for (const a of tiles) if (a.rest[0] < r.col[0] || a.rest[0] > r.col[0] + r.col[2] || a.rest[1] < r.col[1] || a.rest[1] > r.col[1] + r.col[3]) fail(tag, what + ': a flying tile rests at ' + a.rest.map((v) => v.toFixed(1)) + ', outside the column of its seat ' + JSON.stringify(r.col));
+      if (up && tiles[0].text !== '叁') fail(tag, what + ': the tile that flies is ' + JSON.stringify(tiles[0].text) + ', want the card from the table');
+      const fromTable = tiles.filter((a) => near(a.start, r.cur0)), rest = tiles.filter((a) => !near(a.start, r.cur0));
+      if (fromTable.length !== 1) fail(tag, what + ': ' + fromTable.length + ' tiles start on the card on the table (' + r.cur0.map((v) => v.toFixed(1)) + '), want 1: ' + JSON.stringify(tiles.map((a) => a.start.map((v) => +v.toFixed(1)))));
+      else if (kind !== 'wei' && kind !== 'ti' && kind !== 'tiup' && fromTable[0].text !== '叁') fail(tag, what + ': the tile from the table is ' + fromTable[0].text);
+      if (p) { for (const a of rest) if (!near(a.start, r.home)) fail(tag, what + ': a tile starts at ' + a.start.map((v) => v.toFixed(1)) + ', the seat\'s hand is at ' + r.home.map((v) => v.toFixed(1))); }
+      else {
+        const cards = FLY_CARDS[kind] || [12], used = [];
+        for (const a of rest) { const i = r.fan.findIndex((f, j) => used.indexOf(j) < 0 && cards.indexOf(f[0]) >= 0 && near(a.start, f.slice(1))); if (i < 0) fail(tag, what + ': a tile starts at ' + a.start.map((v) => v.toFixed(1)) + ', which is no hand card the meld takes (or one that another tile started on)'); used.push(i); }
+      }
+      for (const a of tiles) {
+        if (!near(a.end, a.rest, 0.6)) fail(tag, what + ': a tile ends at ' + a.end.map((v) => v.toFixed(1)) + ' and rests at ' + a.rest.map((v) => v.toFixed(1)));
+        if (near(a.start, a.rest, 20)) fail(tag, what + ': a tile starts ' + Math.hypot(a.start[0] - a.rest[0], a.start[1] - a.rest[1]).toFixed(1) + ' from where it rests: that is no flight');
+        if (a.props !== 'opacity,transform' || (a.fill !== 'none' && a.fill !== 'auto')) fail(tag, what + ': a tile animates ' + a.props + ' with fill ' + a.fill);
+      }
+      for (const a of rows) if (a.props !== 'opacity') fail(tag, what + ': the row of discards animates ' + a.props);
+    }
+    // (c) how long, and the wait
+    for (const a of r.anims) {
+      if (a.dur !== T || !(a.dur > 0)) fail(tag, what + ': a flight of ' + a.dur + ' ms, want ' + T);
+      if (a.dur > r.delays[0]) fail(tag, what + ': a flight of ' + a.dur + ' ms in a wait of ' + r.delays[0]);
+      if ((a.fly || a.fw) && (a.hit || a.z !== '40')) fail(tag, what + ': a flying tile ' + (a.hit ? 'takes taps' : 'has z-index ' + a.z));
+    }
+    if (r.delays.length !== 1 || Math.abs(r.delays[0] - wait) > 1e-6) fail(tag, what + ': the event waits ' + r.delays + ' ms, want ' + wait);
+    // (b) afterwards the page is the plain page
+    if (r.left[0] || r.left[1]) fail(tag, what + ': after the flights ' + r.left[0] + ' animations still run and ' + r.left[1] + ' elements keep .fly');
+    if (!r.same) fail(tag, what + ': after the flights the page is not the page a plain redraw gives');
+    flights += r.anims.length;
+    if (speed !== 'fast' || quick) continue;
+    // (d) prefers-reduced-motion, and (b) again: the same page as there
+    const c = await calm.run(p, kind, speed, quick, false);
+    if (c.anims.length || c.flyNow || c.fwNow || c.left[1]) fail(tag, what + ', prefers-reduced-motion: ' + JSON.stringify([c.anims.length, c.flyNow, c.fwNow]) + ' animations, .fly, copies');
+    if (c.delays.length !== 1 || Math.abs(c.delays[0] - (isWin ? 0 : base)) > 1e-6) fail(tag, what + ', prefers-reduced-motion: the event waits ' + c.delays + ' ms, want ' + (isWin ? 0 : base));
+    if (!c.same) fail(tag, what + ', prefers-reduced-motion: the page of the event is not the page a plain redraw gives');
+    if (c.hash !== r.hash || c.msg !== r.msg) fail(tag, what + ': the page after the flights (' + r.hash + ') is not the page without them (' + c.hash + ')');
+    // (e) a redraw in the middle
+    const m = await fly.run(p, kind, speed, quick, true);
+    if (!m.anims.length) fail(tag, what + ': nothing flew before the redraw in the middle');
+    if (m.left.some((n) => n) || !m.same || m.hash !== c.hash) fail(tag, what + ': a redraw in the middle of the flights leaves ' + JSON.stringify(m.left) + ' animations, .fly, copies; plain page ' + m.same + ', ' + m.hash + ' / ' + c.hash);
+  }
+  // the default page flies; ?anim=off (for tests only) does not
+  const off = await (async () => { const o = await open(); await o.pg.goto(URL + '&anim=off'); await o.pg.waitForTimeout(200); const press = (sel) => (isPhone ? o.pg.tap(sel) : o.pg.click(sel)); if (mode !== 'qidong') await press('[data-mode=' + mode + ']'); await o.pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})"); await press('[data-act=start]'); const r = await o.run(1, 'peng', 'fast', false, false); await o.ctx.close(); return r; })();
+  if (off.anims.length || off.flyNow) fail(tag, '?anim=off: ' + off.anims.length + ' animations');
+  console.log(tag, 'flights checked: ' + flights + ' on ' + N + ' seats, ' + FLY_KINDS.length + ' kinds of event, 4 speeds');
+  await fly.ctx.close(); await calm.ctx.close();
+}
+// (f) the result page comes after the flight: the real loop, real timers
+const FLY_WIN_PATCH = () => {
+  Game.prototype.playRound = async function () {
+    const W = window.__win; this.round++;
+    this.deck = Array.from({ length: 30 }, (_, i) => i % 20); this.cur = null; this.nDiscards = 0;
+    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 1; for (const t of [0, 1, 2, 4, 5, 6, 7]) pl.hand[t]++; }
+    const pl = this.players[W.p]; pl.hand = Array(20).fill(0); [10, 11, 15, 15].forEach((t) => pl.hand[t]++); this.addMeld(W.p, 'pao', 13, [13, 13, 13, 13]);
+    U.fast = true; await this.emit('deal', { dealer: this.dealer, shown: 0 });
+    this.cur = { p: W.q, c: 12, src: 'flip' }; await this.emit('flip', { p: W.q, c: 12 });
+    const h = checkHu(pl, 12, W.p === W.q ? 'self' : 'flip'); window.__t = { hu: h ? h.hu : null };
+    U.fast = W.quick; U.speed = W.speed;
+    return this.win(W.p, h, 'flip', W.q);
+  };
+  const ev = io.event, st = document.getElementById('stage');
+  io.event = (type, d) => {
+    if (type !== 'win') return ev(type, d);
+    const T = window.__t; T.ev = performance.now(); const pr = ev(type, d), fw = st.querySelector('.fw'), a = fw ? fw.getAnimations()[0] : null;
+    T.fw = !!fw; T.dur = a ? a.effect.getTiming().duration : 0; T.ovAtEvent = !!st.querySelector('.ov'); T.who = d.winner;
+    new MutationObserver((_, mo) => { if (!st.querySelector('.ov')) return; mo.disconnect(); T.ov = performance.now() - T.ev; T.fwAtOv = !!st.querySelector('.fw'); T.flown = a ? a.currentTime : null; T.done = true; }).observe(st, { childList: true });
+    return pr;
+  };
+};
+async function flyWin(browser, w, h, isPhone, mode, calm) {
+  const tag = browser.browserType().name() + ' 飞牌 胡 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode) + (calm ? ' reduced motion' : '');
+  const N = MODE_N[mode];
+  const ctx = await browser.newContext(Object.assign(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } }, calm ? { reducedMotion: 'reduce' } : {}));
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await pg.evaluate(FLY_WIN_PATCH);
+  const rounds = []; for (let p = 0; p < N; p++) rounds.push({ p, q: (p + 1) % N, speed: 'fast', quick: p % 2 === 1 }); rounds.push({ p: 1, q: 1, speed: 'mid', quick: false });
+  const gaps = [];
+  for (let i = 0; i < (calm ? 2 : rounds.length); i++) {
+    const W = rounds[i], what = 'seat ' + W.p + ' wins on seat ' + W.q + '\'s card, ' + (W.quick ? '最快' : W.speed), T = calm ? 0 : FLY_T[W.quick ? 'fastest' : W.speed];
+    await pg.evaluate((W) => { window.__win = W; if (U.next) { const n = U.next; U.next = null; n(); } }, W);
+    if (!i) await press('[data-act=start]');
+    try { await pg.waitForFunction('window.__t && window.__t.done && window.__t.who === ' + W.p, null, { timeout: 8000 }); } catch (e) { fail(tag, what + ': no result page within 8 s: ' + JSON.stringify(await pg.evaluate('window.__t'))); break; }
+    const t = await pg.evaluate("Object.assign({ page: !!document.querySelector('.ov [data-act=next]'), title: (document.querySelector('.ov h2') || {}).textContent }, window.__t)");
+    if (t.hu == null || !t.page || t.title.indexOf('胡了') < 0) { fail(tag, what + ': the round did not end in a win: ' + JSON.stringify(t)); continue; }
+    if (t.ovAtEvent) fail(tag, what + ': the result page is there when the win event has drawn');
+    if (t.fw !== !calm || t.dur !== T) fail(tag, what + ': the copy of the winning card: ' + t.fw + ', its flight ' + t.dur + ' ms, want ' + !calm + ' and ' + T);
+    if (calm ? t.ov > 150 : t.ov < T + FLY_LAND - 3 || t.ov > T + FLY_LAND + 300) fail(tag, what + ': the result page came ' + t.ov.toFixed(0) + ' ms after the win event, want ' + (calm ? 'at once' : 'the ' + T + ' ms of the flight and ' + FLY_LAND + ' more'));
+    if (!calm && !(t.flown >= T - 1)) fail(tag, what + ': the result page came ' + t.flown + ' ms into a flight of ' + T);
+    if (t.fwAtOv) fail(tag, what + ': the copy of the winning card is still on the page under the result page');
+    gaps.push(t.ov.toFixed(0));
+  }
+  console.log(tag, 'result page after the win event (ms): ' + gaps.join(' '));
+  await ctx.close();
+}
+// (g) whole rounds: the same events and the same waits as without the flights
+const FLY_SEED = () => {
+  let seed = 20261208; Math.random = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const real = window.setTimeout; window.__d = null; window.setTimeout = (f, ms, ...a) => { if (window.__d) window.__d.push(ms); return real(f, window.__instant ? 0 : ms, ...a); };
+};
+const FLY_AUTO = () => {
+  io.askHu = () => Promise.resolve(true); io.askPeng = () => Promise.resolve(true); io.askPao = () => Promise.resolve(true);
+  io.askChi = (p, c, plans) => Promise.resolve(AI.chi(G.players[p], c, plans)); io.askDiscard = (p, opts) => Promise.resolve(AI.discard(G.players[p], opts));
+  const ev = io.event, st = document.getElementById('stage'); window.__log = [];
+  io.event = (type, d) => { window.__d = []; const pr = ev(type, d), w = window.__d; window.__d = null;
+    window.__log.push([type, d.p != null ? d.p : d.winner != null ? d.winner : '', d.kind || '', d.c != null ? d.c : d.h && d.h.card != null ? d.h.card : '', w.join('/'), st.querySelectorAll('.fly, .fw').length]); return pr; };
+  window.__instant = true;
+};
+async function flyGame(browser, w, h, isPhone, mode, calm, url, tag) {
+  const ctx = await browser.newContext(Object.assign(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true } : { viewport: { width: w, height: h } }, calm ? { reducedMotion: 'reduce' } : {}));
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.addInitScript(FLY_SEED); await pg.goto(url); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await pg.evaluate(FLY_AUTO); await press('[data-act=start]');
+  for (let r = 1; r <= 3; r++) {
+    try { await pg.waitForFunction('G.round === ' + r + ' && !!U.result && !!document.querySelector(".ov [data-act=next]")', null, { timeout: 20000 }); } catch (e) { fail(tag, 'round ' + r + ' did not end: ' + JSON.stringify(await pg.evaluate('[G.round, U.pending && U.pending.type, window.__log.length]'))); break; }
+    if (r < 3) await pg.evaluate('U.next()');
+  }
+  const log = await pg.evaluate('window.__log'); await ctx.close(); return log;
+}
+async function flyGames(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 飞牌 整局 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const A = await flyGame(browser, w, h, isPhone, mode, false, URL, tag), C = await flyGame(browser, w, h, isPhone, mode, true, URL, tag + ' reduced motion');
+  const M = process.env.FLY_MAIN ? await flyGame(browser, w, h, isPhone, mode, false, 'file://' + path.resolve(process.env.FLY_MAIN, 'index.html') + '?speed=fast', tag + ' main') : null;
+  const what = (e) => e.slice(0, 4).join(' '), n = { meld: 0, drop: 0, win: 0 };
+  if (A.length < 30 || A.filter((e) => e[0] === 'deal').length !== 3) fail(tag, 'three rounds have ' + A.length + ' events and ' + A.filter((e) => e[0] === 'deal').length + ' deals');
+  for (const [name, L] of [['prefers-reduced-motion', C]].concat(M ? [['main', M]] : [])) {
+    if (L.length !== A.length) fail(tag, A.length + ' events with the flights, ' + L.length + ' on ' + name);
+    for (let i = 0; i < Math.min(A.length, L.length); i++) {
+      if (what(A[i]) !== what(L[i])) { fail(tag, 'event ' + i + ' is ' + what(A[i]) + ' with the flights and ' + what(L[i]) + ' on ' + name); break; }
+      if (A[i][0] !== 'win' && A[i][4] !== L[i][4]) fail(tag, 'event ' + i + ' (' + what(A[i]) + ') waits ' + A[i][4] + ' with the flights and ' + L[i][4] + ' on ' + name);
+      if (L[i][5]) fail(tag, 'event ' + i + ' (' + what(L[i]) + ') flew ' + L[i][5] + ' tiles on ' + name);
+      if (L[i][0] === 'win' && L[i][4] !== '0') fail(tag, 'event ' + i + ': the win waits ' + L[i][4] + ' on ' + name);
+    }
+  }
+  for (const e of A) {
+    const want = e[0] === 'drop' ? '450' : e[0] === 'huang' ? '0' : e[0] === 'win' ? (e[3] === '' ? '0' : String(FLY_T.fast + FLY_LAND)) : '800';
+    if (e[4] !== want) fail(tag, 'the event ' + what(e) + ' waits ' + e[4] + ' ms, want ' + want);
+    if (e[0] === 'meld' || e[0] === 'drop' || (e[0] === 'win' && e[3] !== '')) { n[e[0]]++; if (!e[5]) fail(tag, 'the event ' + what(e) + ' flew nothing'); }
+    else if (e[5]) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles');
+  }
+  if (!n.meld || !n.drop) fail(tag, 'the rounds have ' + n.meld + ' melds and ' + n.drop + ' drops: nothing to compare');
+  console.log(tag, A.length + ' events in 3 rounds (' + n.meld + ' melds, ' + n.drop + ' drops, ' + n.win + ' wins on a card): same events and waits with the flights, with prefers-reduced-motion' + (M ? ' and on main' : ''));
+}
+async function flyChecks(browser) {
+  const quick = !!process.env.FLY_QUICK;          // FLY_QUICK=1 ONLY=fly: one phone and the desktop on 祁东 only (to try a change; the full run is the gate)
+  for (const mode of quick ? ['qidong'] : ['qidong', 'lengjiang']) {
+    for (const [w, h] of quick ? [[375, 620]] : FLY_PHONES) await flyStep(browser, w, h, true, mode);
+    await flyStep(browser, 1280, 800, false, mode);
+    await flyWin(browser, 375, 620, true, mode, false); await flyWin(browser, 1280, 800, false, mode, false); await flyWin(browser, 375, 620, true, mode, true);
+    await flyGames(browser, 375, 620, true, mode); await flyGames(browser, 1280, 800, false, mode);
+  }
+}
+
 // ---- the focus ring on the start page (B-56) ----
 // The start page scrolls inside the panel (.spb) on a small phone, and a scroll box cuts off what is outside it. Tab brings a button into view, but only just: without
 // scroll-padding on .spb the ring (3 px outline, 2 px off the button: 5 stage px) of a button at the edge was cut. Tab goes forward through every button of the page and
@@ -2368,6 +2640,7 @@ async function arrangeChecks(browser) {
     if (part('chi')) await chiChecks(browser);
     if (part('lizhi')) await lizhiChecks(browser);
     if (part('curside')) await cursideChecks(browser);
+    if (part('fly')) await flyChecks(browser);
     if (part('arrange')) await arrangeChecks(browser);
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
