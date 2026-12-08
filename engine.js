@@ -510,6 +510,11 @@ class Game {
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
     let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };
+    return this.turns(turn);
+  }
+  // The turns of a round from `turn` on, until the round ends. playRound comes here once the cards are dealt; resumeRound (本地存档, B-76) comes here with a saved game.
+  async turns(turn) {
+    const N = this.n;
     for (;;) {
       let r; const p = turn.p, pl = this.players[p];
       if (turn.type === 'draw') {
@@ -528,5 +533,89 @@ class Game {
       turn = r;
     }
   }
+  // ---- 本地存档 (B-76): a game as plain data and back. No rule is here, and a game that is never saved plays exactly as before ----
+  // save(at): everything the game knows, as JSON-able data. at says where the game stands, which only the caller knows, and it must be one of the two points a game can be
+  // taken up from:  { type: 'discard', p }  seat p has just been asked which card to play (io.askDiscard is waiting; nothing lies on the table), or
+  //                 { type: 'end' }         playRound has returned and the next round has not begun.
+  // Every own field of the game that is a number, a string or a boolean is saved by name (so a rule switch added later is saved without a line here), then the deck in its
+  // order, the card on the table, and every field of every player (the 臭牌 / 不碰 sets as lists).
+  save(at) {
+    const flat = {}, enc = (v) => (v instanceof Set ? { set: Array.from(v) } : v);
+    for (const k of Object.keys(this)) { const v = this[k]; if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') flat[k] = v; }
+    const players = this.players.map((pl) => { const o = {}; for (const k of Object.keys(pl)) o[k] = enc(pl[k]); return o; });
+    return JSON.parse(JSON.stringify({ v: Game.SAVE_VERSION, mode: this.mode.id, at: { type: at.type, p: at.p }, flat, deck: this.deck, cur: this.cur, fines: this.fines, players }));
+  }
+  // Game.load(io, data): a new game that stands where the saved one stood. Throws on anything that is not a save this engine wrote and can go on from (another version, an unknown
+  // rule set, wrong shapes, cards that do not add up to four of each, a point the game cannot be taken up from): the caller shows such a save as unreadable. Nothing of data is
+  // trusted or kept: every value is checked and copied. Then:  at 'discard':  await game.resumeRound()  plays the round to its end, as playRound would have;  at 'end':  playRound().
+  static load(io, data) {
+    const bad = (why) => { throw new Error('存档读不了：' + why); };
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, cards = (a, max) => Array.isArray(a) && a.length <= max && a.every((t) => int(t, 0, 19));
+    if (!data || typeof data !== 'object' || data.v !== Game.SAVE_VERSION) bad('版本不对');
+    if (typeof data.mode !== 'string' || !Object.prototype.hasOwnProperty.call(MODES, data.mode)) bad('没有这种玩法');
+    const flat = data.flat, opts = { mode: data.mode };
+    if (!flat || typeof flat !== 'object' || Array.isArray(flat)) bad('flat');
+    const g0 = new Game(io, { mode: data.mode }), keys = Object.keys(g0).filter((k) => ['number', 'string', 'boolean'].indexOf(typeof g0[k]) >= 0);
+    // only the fields this engine has, each of the type it has here; a field the save does not have (it was written before the field existed) keeps the rule set's value
+    for (const k of keys) if (Object.prototype.hasOwnProperty.call(flat, k)) { if (typeof flat[k] !== typeof g0[k] || (typeof flat[k] === 'number' && !Number.isFinite(flat[k]))) bad(k); opts[k] = flat[k]; }
+    if (flat.n !== g0.n || flat.deal !== g0.deal || flat.minHu !== g0.minHu) bad('玩法的人数或张数变了');
+    if (['share', 'fangpao'].indexOf(opts.scoring) < 0) bad('scoring');
+    const g = new Game(io, opts);            // the constructor reads the switches as options, so g.mode is put together as it was
+    for (const k of keys) if (k in opts) g[k] = opts[k];
+    if (!int(g.dealer, 0, g.n - 1) || !int(g.round, 0, 1e9) || !int(g.matches, 0, 1e9) || !int(g.nDiscards, 0, 1e9)) bad('庄或局数');
+    const at = data.at; if (!at || (at.type !== 'discard' && at.type !== 'end') || (at.type === 'discard' && !int(at.p, 0, g.n - 1))) bad('at');
+    if (!cards(data.deck, 80)) bad('牌墩');
+    g.deck = data.deck.slice();
+    const c = data.cur; if (c != null && !(typeof c === 'object' && int(c.p, 0, g.n - 1) && int(c.c, 0, 19) && ['flip', 'discard'].indexOf(c.src) >= 0)) bad('桌上的牌');
+    g.cur = c == null ? null : { p: c.p, c: c.c, src: c.src };
+    // RL-30: this round's penalties per seat (a save written before they existed has none: nobody was fined)
+    if (data.fines != null && !(Array.isArray(data.fines) && data.fines.length === g.n && data.fines.every((v) => int(v, 0, 1e6)))) bad('罚分');
+    g.fines = data.fines == null ? Array(g.n).fill(0) : data.fines.slice();
+    if (!Array.isArray(data.players) || data.players.length !== g.n) bad('人数');
+    const KINDS = ['ti', 'pao', 'wei', 'peng', 'chi'], seen = Array(20).fill(0);
+    g.players = data.players.map((s) => {
+      if (!s || typeof s !== 'object') bad('玩家');
+      const pl = {};
+      for (const k of Object.keys(s)) {
+        const v = s[k];
+        if (k === 'hand') { if (!Array.isArray(v) || v.length !== 20 || !v.every((x) => int(x, 0, 4))) bad('手牌'); pl.hand = v.slice(); v.forEach((x, t) => { seen[t] += x; }); }
+        else if (k === 'discards') { if (!cards(v, 80)) bad('弃牌'); pl.discards = v.slice(); v.forEach((t) => seen[t]++); }
+        else if (k === 'melds') {
+          if (!Array.isArray(v) || v.length > 20) bad('门子');
+          pl.melds = v.map((m) => {
+            if (!m || KINDS.indexOf(m.kind) < 0 || !cards(m.cards, 4) || m.cards.length < 3 || !int(m.t, -1, 19) || !int(m.hu, 0, 12)) bad('门子');
+            if (m.kind === 'chi' ? m.cards.length !== 3 : m.t < 0 || m.cards.length !== (m.kind === 'ti' || m.kind === 'pao' ? 4 : 3) || m.cards.some((t) => t !== m.t)) bad('门子');
+            if (m.hu !== (m.kind === 'chi' ? comboHu(m.cards) : HU[m.kind][big(m.t)])) bad('门子的胡息');
+            m.cards.forEach((t) => seen[t]++);
+            return { kind: m.kind, t: m.t, cards: m.cards.slice(), hu: m.hu };
+          });
+        } else if (v && typeof v === 'object') { if (Object.keys(v).join() !== 'set' || !cards(v.set, 20)) bad(k); pl[k] = new Set(v.set); }
+        else if ((typeof v === 'number' && Number.isFinite(v)) || typeof v === 'boolean') pl[k] = v;
+        else bad(k);
+      }
+      for (const k of ['score', 'total']) if (typeof pl[k] !== 'number') bad(k);
+      for (const k of ['hand', 'melds', 'discards']) if (!pl[k]) bad(k);
+      // the fields a round gives a player: a save taken in a round has them all; one taken before the first round has none, and playRound makes them
+      if (at.type === 'discard' || g.round > 0) { if (!(pl.noChi instanceof Set) || !(pl.noPeng instanceof Set) || typeof pl.passedHu !== 'number' || typeof pl.dead !== 'boolean' || typeof pl.mingpao !== 'boolean' || !int(pl.played, 0, 80)) bad('本局的记录'); }
+      return pl;
+    });
+    g.deck.forEach((t) => seen[t]++); if (g.cur) seen[g.cur.c]++;
+    if (at.type === 'discard') {
+      // the point a round is taken up from: all 80 cards are there, nothing lies on the table, and seat p owes a card it can play
+      const pl = g.players[at.p];
+      if (seen.some((x) => x !== 4) || g.cur || g.round < 1) bad('牌不齐');
+      if (total(pl) <= target(pl, g.deal) || !discardable(pl).length) bad('没有轮到这一家打牌');
+      for (let i = 0; i < g.n; i++) if (total(g.players[i]) < target(g.players[i], g.deal)) bad('别家的张数不对');      // a 死手 keeps one card more than the others
+    } else if (seen.some((x) => x > 4)) bad('牌不齐');
+    g.at = { type: at.type, p: at.type === 'discard' ? at.p : null };
+    return g;
+  }
+  // plays on a game that load gave back at 'discard': the seat is asked again which card to play, and the round runs to its end exactly as it would have without the save
+  async resumeRound() {
+    const at = this.at; if (!at || at.type !== 'discard') throw new Error('resumeRound: 这个牌局不是停在打牌的地方');
+    this.at = null;
+    return this.turns({ type: 'discard', p: at.p });
+  }
 }
+Game.SAVE_VERSION = 1;
 if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };

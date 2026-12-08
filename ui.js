@@ -239,6 +239,143 @@ function resultHtml() {
   }
   return '<div class="ov"><div class="panel">' + body + '<div class="act"><button class="big" data-act="next">' + (U.match ? '下一盘' : '下一局') + '</button></div></div></div>';
 }
+// ---- 本地存档 (B-76, first step): the game is kept in this browser's localStorage, nowhere else ----
+// SAVE_KEY holds { v: 1, slots: [...] }; a slot is { id, name, t (ms), data: { game, ui } }: game is Game.save(at) of engine.js, ui the few things of this page that are part of what the
+// player sees (the result page of a finished round, 立直 and its 自动胡, the stacks of 手动理牌, which discard is the newest). At most SAVE_MAX slots: the one with id 'auto', which
+// the running game overwrites by itself (svAuto), and the copies the player made with 保存并退出. Speed and the 自动理牌 switch keep their own keys.
+// When: at the two points a game can be taken up from (Game.save): each time the player is asked which card to play, and when a round has ended. Loading the page again goes back to
+// the last of them: what the computers played since is played again (a tie between two cards they like equally may fall the other way), and a round that was dealt but in which the
+// player has not played yet is dealt anew. The tutorial has no Game and saves nothing.
+// Nothing read from the store is trusted: Game.load checks the game, svUi the rest (every string in it is letters, digits or Chinese characters, so nothing of it is markup), names are
+// escaped where they are drawn; a slot that fails is listed as 读不了 and can only be deleted; a store that is not ours reads as empty. localStorage that throws (private mode, full):
+// the game goes on, nothing is saved, and the table says so once (U.svNote).
+const SAVE_KEY = 'hnzp.saves.v1', SAVE_MAX = 10;
+U.sv = null; U.svNote = ''; U.svSaid = false; U.svMsg = '';
+const esc = (x) => String(x).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+function svRead() {
+  let o = null; try { o = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { /* 不可用或不是 JSON：当作没有存档 */ }
+  if (!o || typeof o !== 'object' || o.v !== 1 || !Array.isArray(o.slots)) return { v: 1, slots: [] };
+  const ids = {};
+  return { v: 1, slots: o.slots.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,24}$/.test(x.id) && !ids[x.id] && (ids[x.id] = true)).slice(0, 3 * SAVE_MAX) };
+}
+function svWrite(store) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(store)); return true; } catch (e) { return false; } }
+// a deep copy of v with nothing in it that could be markup or a trap: numbers, booleans, null, short plain strings, lists and plain objects
+function svClean(v, depth) {
+  if (v == null || typeof v === 'boolean') return v == null ? null : v;
+  if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error('number'); return v; }
+  if (typeof v === 'string') { if (!/^[0-9A-Za-z_一-鿿]{0,16}$/.test(v)) throw new Error('string'); return v; }
+  if (typeof v !== 'object' || depth > 8) throw new Error('shape');
+  if (Array.isArray(v)) { if (v.length > 120) throw new Error('long'); return v.map((x) => svClean(x, depth + 1)); }
+  const o = {}, ks = Object.keys(v); if (ks.length > 40) throw new Error('wide');
+  for (const k of ks) { if (!/^[A-Za-z]\w{0,19}$/.test(k)) throw new Error('key'); o[k] = svClean(v[k], depth + 1); }
+  return o;
+}
+// the page's part of a slot, checked against the game g it belongs to. Throws when it cannot be used.
+function svUi(raw, g) {
+  const u = raw && typeof raw === 'object' ? raw : {}, seat = (p) => Number.isInteger(p) && p >= 0 && p < g.n, out = { result: null, lizhi: null, lay: null, lastDrop: null };
+  if (g.at.type === 'end') {
+    const r = svClean(u.result, 0);
+    if (!r || (r.type !== 'win' && r.type !== 'huang') || !Array.isArray(r.pays) || r.pays.length !== g.n || r.pays.some((x) => typeof x !== 'number')) throw new Error('result');
+    if (r.type === 'win' && (!seat(r.winner) || !seat(r.from) || !r.h || !Array.isArray(r.h.groups) || (g.scoring === 'fangpao' ? !r.mingtang : !r.qd))) throw new Error('result');
+    out.result = r;
+  } else if (u.lizhi && typeof u.lizhi.sig === 'string' && /^[0-9,]{0,60}$/.test(u.lizhi.sig)) out.lizhi = { sig: u.lizhi.sig, auto: !!u.lizhi.auto };
+  // 手动理牌: any list of stacks of cards will do, layNow brings it in line with the hand (laySync)
+  if (Array.isArray(u.lay) && u.lay.length >= 1 && u.lay.length <= MAXSTACKS && u.lay.every((st) => Array.isArray(st) && st.length >= 1 && st.length <= MAXLEN && st.every((t) => Number.isInteger(t) && t >= 0 && t < 20))) out.lay = u.lay.map((st) => st.slice());
+  if (u.lastDrop && seat(u.lastDrop.p)) out.lastDrop = { p: u.lastDrop.p };
+  return out;
+}
+// a slot opened: { g, ui }, or null when it cannot be read (broken, another version, changed by something else)
+function svOpen(slot) { try { const g = Game.load(io, slot.data.game); return { g, ui: svUi(slot.data.ui, g) }; } catch (e) { return null; } }
+const svName = (slot) => (slot.id === 'auto' ? '上次的牌局（自动保存）' : typeof slot.name === 'string' && slot.name.trim() ? slot.name.trim().slice(0, 20) : '没有名字的存档');
+const svTime = (t) => { const d = new Date(typeof t === 'number' ? t : NaN), z = (n) => (n < 10 ? '0' : '') + n; return isNaN(d) ? '' : z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
+// what a slot holds, in one line: rule set, round, everybody's score (short names: 我 周 满 祁), and when it was saved
+function svLine(slot, o) {
+  const g = o.g, fp = g.scoring === 'fangpao', ava = g.n === 3 ? ['我', '周', '祁'] : ['我', '周', '满', '祁'], time = svTime(slot.t);
+  return g.mode.name + ' 第 ' + g.round + ' 局' + (g.at.type === 'end' ? '打完' : '') + (fp ? ' 第 ' + (g.matches + 1) + ' 盘' : '') + ' · ' + g.players.map((pl, i) => ava[i] + ' ' + (!fp && pl.score > 0 ? '+' : '') + pl.score).join('　') + (fp ? ' 胡' : ' 分') + (time ? ' · ' + time : '');
+}
+// the running game into the 'auto' slot. at: where the game stands (Game.save). Never throws: a game must not stop because it cannot be saved
+function svAuto(at) {
+  let ok = false;
+  try {
+    const slot = { id: 'auto', name: '', t: Date.now(), data: { gid: U.gid, game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
+    const s = svRead(); s.slots = [slot].concat(s.slots.filter((x) => x.id !== 'auto')); ok = svWrite(s);
+  } catch (e) { ok = false; }
+  if (ok) U.svUi = svUiSig();
+  if (!ok && !U.svSaid && at.type === 'discard') { U.svSaid = true;      // said where the player reads it: the result page of a finished round covers the line
+    U.svNote = '这个浏览器现在存不了牌局（隐私模式，或者空间满了）。牌照常打，只是关掉页面后接不上'; }
+  return ok;
+}
+// While the player is choosing a card the game stands still, but the page's part of the save may change (a card moved to another stack, 立直 taken off): render saves again then
+const svUiSig = () => JSON.stringify([U.lizhi ? [U.lizhi.sig, !!U.lizhi.auto] : null, !U.auto && U.lay ? U.lay : null]);
+function svTouch() { if (U.started && !U.result && U.pending && U.pending.type === 'discard' && U.svUi != null && U.svUi !== svUiSig()) { U.svUi = svUiSig(); svAuto({ type: 'discard', p: 0 }); } }
+const svNote = () => (U.svNote ? '<br><span class="mut svw" style="font-size:12px">' + U.svNote + '</span>' : '');
+// 保存并退出 (the chip beside 再点一次：换玩法): a copy of the 'auto' slot, which is the game as it stood when the player was last asked for a card, under a name of its own
+function svQuit() {
+  // gid: the 'auto' slot must be this game's, not one of a game left before 开始 was pressed (a new game is at 第 1 局 too)
+  const s = svRead(), a = s.slots.find((x) => x.id === 'auto'), o = a && svOpen(a);
+  if (!o || !G || a.data.gid !== U.gid || o.g.round !== G.round || o.g.mode.id !== G.mode.id) { U.msg = '这一局还没有能存的进度：等轮到你打牌时再存'; render(); return; }
+  if (s.slots.length >= SAVE_MAX) { U.msg = '存档已经有 ' + SAVE_MAX + ' 份，存不进新的。这一局已自动保存，可以直接换玩法；要另存，先在开局页的「存档」里删一份'; render(); return; }
+  s.slots.push({ id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), name: o.g.mode.name + ' 第 ' + o.g.round + ' 局', t: a.t, data: a.data });
+  if (!svWrite(s)) { U.msg = '这个浏览器现在存不了牌局（隐私模式，或者空间满了）'; render(); return; }
+  location.reload();
+}
+// takes up the game of a slot. false: it cannot be read, or the page could not draw it (then the start page is back and the slot is listed as 读不了)
+function svResume(slot) {
+  const o = svOpen(slot); if (!o) return false;
+  const at = o.g.at;
+  G = o.g; if (at.type === 'end') G.at = null; U.gid = typeof slot.data.gid === 'string' ? slot.data.gid : svGid(); setSeats(G.n); U.started = true; U.sv = null; U.pending = null; U.sel = null; U.chooser = false; U.pick = G.mode.id;
+  U.result = o.ui.result; U.match = at.type === 'end' && G.matchOver() ? G.settleMatch() : null;
+  U.lizhi = o.ui.lizhi; U.lzNote = 0; U.lay = U.auto ? null : o.ui.lay; U.mv = null; U.gone = null; U.lastDrop = o.ui.lastDrop; U.mc = G.players.map((pl) => pl.melds.length);
+  U.msg = '接着打：第 ' + G.round + ' 局' + (at.type === 'end' ? '已经打完' : '，轮到你打牌');
+  try { draw(); } catch (e) { G = undefined; U.started = false; U.result = null; U.match = null; U.lizhi = null; U.lay = null; U.lastDrop = null; svBad[slot.id + '/' + slot.t] = true; render(); return false; }
+  if (slot.id !== 'auto') { const s = svRead(); s.slots = [{ id: 'auto', name: '', t: Date.now(), data: slot.data }].concat(s.slots.filter((x) => x.id !== 'auto')); svWrite(s); }      // from now on this is the running game
+  render(); loop(at); return true;
+}
+const svBad = {};
+// which game a slot holds (U.gid: the running one), so that 保存并退出 never copies the 'auto' slot of a game left before this one was started
+const svGid = () => Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+U.gid = null;
+const svGood = (slot) => (svBad[slot.id + '/' + slot.t] ? null : svOpen(slot));
+// the start page: 继续上次的牌局 (only with an 'auto' slot that can be read) and the way into the list (only with any slot at all). Without a slot the start page is what it was.
+function svRow() {
+  const s = svRead(); if (!s.slots.length) return '';
+  const a = s.slots.find((x) => x.id === 'auto'), o = a && svGood(a);
+  return '<div class="svr">' + (o ? '<button class="svc" data-act="sv-cont"><b>继续上次的牌局</b><small>' + esc(svLine(a, o)) + '</small></button>' : '') +
+    '<button class="chip tog" data-act="sv-open" aria-label="存档，共 ' + s.slots.length + ' 份">存档（' + s.slots.length + '）</button></div>';
+}
+// the list: every slot with what it holds; 继续, 改名 (not the 'auto' slot), 删除 (a second tap on the same button deletes). U.sv: { ids (as drawn), arm (id whose 删除 is armed), ren (id being renamed) }
+function savesHtml() {
+  const s = svRead(), v = U.sv; v.ids = s.slots.map((x) => x.id);
+  const b = (act, i, txt, more) => '<button class="chip tog" data-act="sv-' + act + '-' + i + '"' + (more || '') + '>' + txt + '</button>';
+  const rows = s.slots.map((x, i) => {
+    const o = svGood(x), name = esc(svName(x));
+    if (v.ren === x.id) return '<div class="svi"><div class="svt"><input class="svin" type="text" maxlength="20" aria-label="存档的名字" value="' + name + '"></div><div class="sva">' + b('ok', i, '确定') + b('no', i, '取消') + '</div></div>';
+    return '<div class="svi' + (o ? '' : ' bad') + '"><div class="svt"><b>' + name + '</b><small>' + (o ? esc(svLine(x, o)) : '读不了：数据坏了，或者是别的版本存的。只能删除') + '</small></div><div class="sva">' +
+      (o ? b('go', i, '继续') + (x.id === 'auto' ? '' : b('ren', i, '改名')) : '') + b('del', i, v.arm === x.id ? '再点一次：删除' : '删除', v.arm === x.id ? ' style="background:#C8402A;color:#fff"' : '') + '</div></div>';
+  }).join('');
+  return '<div class="ov"><div class="panel sp sv" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h2 class="svh">存档</h2>' +
+    '<p class="mut" style="margin:0 0 14px;font-size:13px;line-height:1.6">存在这台设备的这个浏览器里，最多 ' + SAVE_MAX + ' 份（现在 ' + s.slots.length + ' 份）。清掉浏览器的数据，存档也一起没了。' + (s.slots.length >= SAVE_MAX ? '<b class="gold svf">已经满了，要另存新的先删一份。</b>' : '') + '</p>' +
+    (v.msg ? '<p class="gold svm" style="margin:0 0 10px;font-size:13px">' + v.msg + '</p>' : '') + (rows || '<p class="mut">还没有存档。</p>') + '</div>' +
+    '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="sv-close">返回</button></div></div></div>';
+}
+// a click in the list or on the start page's row. true: it was one of ours
+function svClick(act) {
+  if (act === 'sv-open') { U.sv = { arm: null, ren: null, msg: '' }; render(); return true; }
+  if (act === 'sv-close') { U.sv = null; render(); return true; }
+  if (act === 'sv-cont') { const a = svRead().slots.find((x) => x.id === 'auto'); if (!a || !svResume(a)) render(); return true; }
+  const m = /^sv-(go|ren|del|ok|no)-(\d+)$/.exec(act || ''), v = U.sv; if (!m || !v || !v.ids) return false;
+  const id = v.ids[+m[2]], s = svRead(), slot = s.slots.find((x) => x.id === id), arm = v.arm, inp = document.querySelector('#stage .svin');
+  v.arm = null; v.msg = '';
+  if (!slot) { v.ren = null; render(); return true; }      // gone meanwhile (another tab)
+  if (m[1] === 'go') { if (!svResume(slot)) { v.msg = '这份存档读不了'; render(); } return true; }
+  if (m[1] === 'ren') v.ren = slot.id === 'auto' ? null : id;
+  else if (m[1] === 'no') v.ren = null;
+  else if (m[1] === 'ok') { const name = inp ? inp.value.trim().slice(0, 20) : ''; if (name) { slot.name = name; if (!svWrite(s)) v.msg = '这个浏览器现在存不了'; } v.ren = null; }
+  else if (arm !== id) { v.arm = id; v.ren = null; }
+  else { s.slots = s.slots.filter((x) => x.id !== id); if (!svWrite(s)) v.msg = '这个浏览器现在删不了'; v.ren = null; }
+  render(); return true;
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && U.sv && e.target && e.target.classList && e.target.classList.contains('svin')) { const i = U.sv.ids.indexOf(U.sv.ren); if (i >= 0) { e.preventDefault(); svClick('sv-ok-' + i); } } });
 function startHtml() {
   const m = MODES[U.pick];
   const modes = Object.keys(MODES).map((id) => { const x = MODES[id]; return '<button class="mode' + (id === U.pick ? ' on' : '') + '" data-mode="' + id + '" aria-pressed="' + (id === U.pick) + '"><b>' + x.name + '</b><small>' + x.n + ' 人 · 每人 ' + x.deal + ' 张 · ' + x.minHu + ' 胡起胡</small></button>'; }).join('');
@@ -247,7 +384,7 @@ function startHtml() {
   // The buttons are not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches).
   // The sentences follow the switches. With 放炮必胡 on a discard that wins wins without a question, so the third one leaves 胡 out of what the player decides;
   // with 跑牌自动进行 off a 跑 is asked, so the third one moves 跑 from what happens by itself to what the player decides.
-  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' +
+  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' + svRow() +
     '<div class="modes">' + modes + '</div>' +
     '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '') : '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红 3 番，自摸 2 番。') + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
@@ -499,11 +636,11 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + (Date.now() - U.menuArm < 3000 ? '' : '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>') + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
-    '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
     '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' + arrBar() +
@@ -516,7 +653,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
 // Switching rule set restarts the page (scores start from zero again), so the chip needs a second tap within 3 s.
 function menuChip(h) {
   const armed = Date.now() - U.menuArm < 3000;
-  return '<button class="chip" data-act="menu" style="border:0;cursor:pointer;height:' + h + 'px' + (armed ? ';background:#C8402A;color:#fff' : '') + '">' + (armed ? '再点一次：换玩法' : '换玩法') + '</button>';
+  return (armed ? '<button class="chip" data-act="svquit" aria-label="保存并退出：把这一局另存一份，回到开局页" style="border:0;cursor:pointer;height:' + h + 'px">保存并退出</button>' : '') + '<button class="chip" data-act="menu" style="border:0;cursor:pointer;height:' + h + 'px' + (armed ? ';background:#C8402A;color:#fff' : '') + '">' + (armed ? '再点一次：换玩法' : '换玩法') + '</button>';
 }
 // Desktop seats around the table: 对家 on top (four players only), 上家 or 对家's neighbour on the left, 下家 on the right.
 function seatTop(i) {
@@ -545,7 +682,7 @@ function render() {
     key = a.dataset.act ? '[data-act="' + a.dataset.act + '"]' : a.dataset.plan != null ? '[data-plan="' + a.dataset.plan + '"]' : a.dataset.mode ? '[data-mode="' + a.dataset.mode + '"]' : a.dataset.g != null ? '.fan [data-g="' + a.dataset.g + '"][data-k="' + a.dataset.k + '"]' : null;
   }
   const sp = st.querySelector('.panel.sp .spb'), spTop = sp ? sp.scrollTop : 0;   // the start page scrolls on a small phone: a tap on a switch redraws it, so keep the place
-  draw();
+  draw(); svTouch();
   if (drag && drag.man) arrRebind(st);
   if (spTop) { const q = st.querySelector('.panel.sp .spb'); if (q) q.scrollTop = spTop; }
   if (!U.wantFocus) return;
@@ -565,7 +702,7 @@ function huWhy(p) {
 }
 function draw() {
   const st = document.getElementById('stage');
-  if (!U.started) { st.innerHTML = startHtml(); if (window.TUT) TUT.decorate(st); return; }
+  if (!U.started) { st.innerHTML = U.sv ? savesHtml() : startHtml(); if (window.TUT) TUT.decorate(st); return; }
   const P = G.players, N = G.n, me = P[0], p = U.pending, t = p ? p.type : '';
   const hu = shownHu(me), pct = Math.min(100, hu / (2 * G.minHu) * 100); // the marker at 50% is the 起胡 line
   let cur = ''; const side = curSide();
@@ -587,7 +724,7 @@ function draw() {
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
-    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
     '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + lzTag().replace('lzt"', 'lzt" style="position:absolute;left:0;top:-20px;font-size:13px"') + lzAuto('position:absolute;left:284px;top:-4px;z-index:6') + '<span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
@@ -608,11 +745,11 @@ const io = {
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
-  askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
+  askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
     if (type === 'deal') { U.lastDrop = null; U.lay = null; U.mv = null; U.gone = null; }      // a new hand is laid out afresh (手动理牌)
-    U.arrNote = '';
+    U.arrNote = ''; U.svNote = '';
     if (U.lzNote > 0) U.lzNote--;
     if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; } else lzCheck();
     if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
@@ -633,11 +770,16 @@ const io = {
     if (type === 'win' && flown) await new Promise((r) => setTimeout(r, flown + FLY_LAND)); else await sleep(wait);
   }
 };
-async function loop() {
+// at: where a saved game stands that is being taken up (svResume): { type: 'discard' } in the middle of a round, { type: 'end' } on the result page of a finished one
+async function loop(at) {
   for (;;) {
-    U.result = await G.playRound();
-    U.match = G.matchOver() ? G.settleMatch() : null;
-    render();
+    if (!at || at.type !== 'end') {
+      U.result = at ? await G.resumeRound() : await G.playRound();
+      U.match = G.matchOver() ? G.settleMatch() : null;
+      svAuto({ type: 'end' });
+      render();
+    }
+    at = null;
     await new Promise((r) => { U.next = r; });
     if (U.match) { G.newMatch(); U.match = null; }
     U.result = null;
@@ -647,13 +789,15 @@ document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
   const act = b.dataset.act, p = U.pending;
+  if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
+  if (act === 'svquit') { svQuit(); return; }
   if (b.dataset.mode) { U.pick = b.dataset.mode; Object.assign(U, swOf(U.pick)); render(); return; }
   if (act === 'fang') { U.fang = !U.fang; render(); return; }
   if (act === 'must') { U.must = !U.must; render(); return; }
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
   if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
   if (act === 'multi') { U.multi = !U.multi; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
+  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
