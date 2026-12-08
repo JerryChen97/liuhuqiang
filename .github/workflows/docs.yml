@@ -1,11 +1,11 @@
 name: docs
-# test/tutorial.js checks the lessons against README.md, so a change to README.md runs it (seconds, no browser). ci.yml does not run on documentation alone.
+# test/tutorial.js checks the lessons against README.md, and docs/*.md, so a change to them runs it (seconds, no browser). ci.yml does not run on documentation alone.
 on:
   pull_request:
-    paths: ['README.md']
+    paths: ['README.md', 'docs/**.md']
   push:
     branches: [main]
-    paths: ['README.md']
+    paths: ['README.md', 'docs/**.md']
 permissions:
   contents: read
 jobs:
