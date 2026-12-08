@@ -1181,6 +1181,13 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (m.off.length) fail(tag, what + ': outside the stage ' + m.off.join(', '));
   };
   const FOUR = [['chi', true], ['peng', true], ['pass', true], ['hu', true]];
+  // B-75: what the player reads for it is 听牌 on 冷江 and 立直 on 祁东 (lzName in ui.js). LZ is the word of this rule set; the other rule set's word must be nowhere on the table
+  // (立直 on 冷江; 听牌中 / 听牌已取消 / a 听牌 button or label on 祁东, where the word 听牌 alone is the title of the hint box of the waits).
+  const LZ = mode === 'lengjiang' ? '听牌' : '立直';
+  const words = async (what) => {
+    const bad = await pg.evaluate((lj) => { const st = document.getElementById('stage'), all = st.innerText + ' ' + [...st.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label')).join(' ') + ' ' + [...st.querySelectorAll('[data-act=lizhi], .lzt, .lzn, [data-act=lzauto]')].map((e) => e.textContent).join(' '); return ((lj ? /立直/g : /听牌(中|已取消|：不吃)/g).exec(all) || [null])[0] && all.replace(/\s+/g, ' ').slice(0, 400); }, mode === 'lengjiang');
+    if (bad) fail(tag, what + ': the table has the other rule set\'s word for it (want ' + LZ + ' only): ' + JSON.stringify(bad));
+  };
   // 1. the hand does not wait: the usual four grey buttons and no 立直; nor while a question is asked of a hand that waits
   await set({ hand: LZ_IDLE[mode] });
   const idle = await read();
@@ -1197,17 +1204,17 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     const z = off.seals[0];
     if (!near(z[3], chi[3]) || !near(z[3] + z[5], peng[3] + peng[5]) || !near(z[4], chi[4]) || !near(z[6], chi[6])) fail(tag, 'the 立直 button is at ' + JSON.stringify(z.slice(3)) + ' [left, top, width, height], want it from the left edge of 吃 ' + JSON.stringify(chi.slice(3)) + ' to the right edge of 碰 ' + JSON.stringify(peng.slice(3)) + ' and as high');
     if (JSON.stringify(off.seals.slice(1).map((s) => s.slice(3))) !== JSON.stringify(idle.seals.slice(2).map((s) => s.slice(3)))) fail(tag, '过 and 胡 moved when the 立直 button came: ' + JSON.stringify(off.seals.slice(1)) + ' vs ' + JSON.stringify(idle.seals.slice(2)));
-    if (off.pill.b !== '立直' || off.pill.small !== '不吃不碰 只等胡' || off.pill.pressed !== 'false' || off.pill.on) fail(tag, 'the 立直 button on offer reads ' + JSON.stringify(off.pill));
+    if (off.pill.b !== LZ || off.pill.small !== '不吃不碰 只等胡' || off.pill.label !== LZ + '：不吃不碰，只等胡' || off.pill.pressed !== 'false' || off.pill.on) fail(tag, 'the 立直 button on offer reads ' + JSON.stringify(off.pill));
     if (!off.pill.fits || !off.pill.hit || !off.pill.inStage) fail(tag, 'the 立直 button: its lines inside it ' + off.pill.fits + ', on top at its middle ' + off.pill.hit + ', inside the stage ' + off.pill.inStage);
   }
   if (await pg.evaluate(LZ_CHIP)) fail(tag, 'the 自动胡 switch is drawn while 立直 is off');
   if (off.lizhi !== null || off.tag) fail(tag, '立直 is on, or its mark is drawn, before the button was pressed: ' + JSON.stringify([off.lizhi, off.tag]));
-  await measure('立直 on offer');
+  await measure('立直 on offer'); await words('立直 on offer');
   await pg.screenshot({ path: path.join(OUT, 'lizhi-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-offer.png') });
   if (isPhone) await pg.tap('[data-act=lizhi]'); else { await pg.focus('[data-act=lizhi]'); await pg.keyboard.press('Enter'); }
   const on = await read();
   if (on.lizhi !== '12') fail(tag, 'after the button was pressed 立直 remembers the wait ' + JSON.stringify(on.lizhi) + ', want "12" (叁)');
-  if (JSON.stringify(acts(on)) !== JSON.stringify([['lizhi', false], ['pass', true], ['hu', true]]) || !on.pill || on.pill.b !== '立直中' || on.pill.small !== '点一下取消' || on.pill.pressed !== 'true' || !on.pill.on) fail(tag, '立直中: the bar is ' + JSON.stringify(acts(on)) + ' and the button reads ' + JSON.stringify(on.pill));
+  if (JSON.stringify(acts(on)) !== JSON.stringify([['lizhi', false], ['pass', true], ['hu', true]]) || !on.pill || on.pill.b !== LZ + '中' || on.pill.small !== '点一下取消' || on.pill.label !== LZ + '中，点一下取消' || on.pill.pressed !== 'true' || !on.pill.on) fail(tag, '立直中: the bar is ' + JSON.stringify(acts(on)) + ' and the button reads ' + JSON.stringify(on.pill));
   else if (JSON.stringify(on.seals.map((s) => s.slice(3))) !== JSON.stringify(off.seals.map((s) => s.slice(3))) || !on.pill.fits || !on.pill.hit) fail(tag, '立直中: the buttons moved or the words do not fit: ' + JSON.stringify(on.seals) + ' ' + JSON.stringify(on.pill));
   const chipCheck = async (what, want) => {
     const c = await pg.evaluate(LZ_CHIP);
@@ -1216,8 +1223,9 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (!c.inStage || !c.inBar || !c.oneLine || !(Math.min(...c.tall) >= c.fh - 1) || !c.wide || c.over.length) fail(tag, what + ': the 自动胡 switch: inside the stage ' + c.inStage + (isPhone ? ', inside the bottom bar ' + c.inBar : '') + ', on one line ' + c.oneLine + ', a finger gets ' + JSON.stringify(c.tall) + ' px of height at its middle and ends (the 速度 chip is ' + c.fh.toFixed(1) + ' high)' + ', at least as wide ' + c.wide + ', over ' + JSON.stringify(c.over));
   };
   await chipCheck('立直中', true);
-  if (!on.tag || on.tag.text !== '立直中' || on.tag.n !== 1 || !on.tag.inStage || !on.tag.seen || !on.tag.inBar || !on.tag.clear) fail(tag, '立直中: the mark beside the 胡息 is ' + JSON.stringify(on.tag) + ', want one 立直中, inside the stage' + (isPhone ? ' and the bottom bar' : '') + ', not covered, clear of the buttons');
-  await measure('立直中');
+  if (!on.tag || on.tag.text !== LZ + '中' || on.tag.n !== 1 || !on.tag.inStage || !on.tag.seen || !on.tag.inBar || !on.tag.clear) fail(tag, '立直中: the mark beside the 胡息 is ' + JSON.stringify(on.tag) + ', want one ' + LZ + '中, inside the stage' + (isPhone ? ' and the bottom bar' : '') + ', not covered, clear of the buttons');
+  await measure('立直中'); await words('立直中');
+  { const lab = await pg.evaluate("document.querySelector('#stage [data-act=lzauto]').getAttribute('aria-label')"); if (lab !== LZ + '中自动胡牌：开，点一下关掉') fail(tag, 'the 自动胡 switch is labelled ' + JSON.stringify(lab) + ', want ' + LZ + '中自动胡牌：开，点一下关掉'); }
   await pg.screenshot({ path: path.join(OUT, 'lizhi-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-on.png') });
   await press('[data-act=lizhi]');
   const back = await read();
@@ -1229,7 +1237,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   await press('[data-act=lzauto]'); await press('[data-act=lizhi]'); await press('[data-act=lizhi]'); await chipCheck('立直 pressed anew after 自动胡 was turned off', true);
   await press('[data-act=lizhi]');
   if (await pg.evaluate(LZ_CHIP)) fail(tag, 'the 自动胡 switch stays after 立直 was taken back');
-  if (back.lizhi !== null || back.tag || !back.pill || back.pill.b !== '立直' || back.pill.on) fail(tag, 'a second press does not take 立直 back: ' + JSON.stringify([back.lizhi, back.tag, back.pill]));
+  if (back.lizhi !== null || back.tag || !back.pill || back.pill.b !== LZ || back.pill.on) fail(tag, 'a second press does not take 立直 back: ' + JSON.stringify([back.lizhi, back.tag, back.pill]));
   // 3. a card to 碰, a card to 吃: answered 过 for the player, and the game is where the 过 button leaves it
   for (const cs of [{ word: '碰', type: 'peng', by: 1, c: 17 }, { word: '吃', type: 'chi', by: N - 1, c: 6 }]) {
     const what = '立直中, seat ' + cs.by + ' discards ' + CARD_NAMES[cs.c] + ' (' + cs.word + ')';
@@ -1237,9 +1245,9 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     await pg.evaluate('window.__seen=[];window.__r=G.react(' + cs.by + ',' + cs.c + ",'discard');0");
     const auto = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
     if (auto.stuck) { fail(tag, what + ': the game waits for ' + auto.stuck); continue; }
-    const said = auto.seen.filter((x) => x[0] === '立直中，不' + cs.word + ' <b>' + CARD_NAMES[cs.c] + '</b>，自动过');
+    const said = auto.seen.filter((x) => x[0] === LZ + '中，不' + cs.word + ' <b>' + CARD_NAMES[cs.c] + '</b>，自动过');
     if (auto.seen.some((x) => x[1])) fail(tag, what + ': a question was put: ' + JSON.stringify(auto.seen.filter((x) => x[1])));
-    if (!said.length) fail(tag, what + ': the table never said 立直中，不' + cs.word + ' ' + CARD_NAMES[cs.c] + '，自动过: ' + JSON.stringify(auto.seen.map((x) => x[0])));
+    if (!said.length) fail(tag, what + ': the table never said ' + LZ + '中，不' + cs.word + ' ' + CARD_NAMES[cs.c] + '，自动过: ' + JSON.stringify(auto.seen.map((x) => x[0])));
     if (auto.ms < 250) fail(tag, what + ': the card was dealt with after ' + auto.ms.toFixed(0) + ' ms, want the wait of the speed setting before the 过 (150 ms at 最快) and then the 150 ms of a card nobody wanted');
     if (auto.lizhi !== '12' || auto.pending) fail(tag, what + ': afterwards 立直 is ' + JSON.stringify(auto.lizhi) + ' and the table asks ' + auto.pending + ', want it still on and nothing asked');
     if (auto.state.res[0] !== 'draw' || auto.state.res[1] !== (cs.by + 1) % N || auto.state.discards[cs.by].join() !== String(cs.c)) fail(tag, what + ': the game did not go on (' + JSON.stringify(auto.state.res) + ', discards ' + JSON.stringify(auto.state.discards) + '), want the card in front of seat ' + cs.by + ' and the next seat to draw');
@@ -1260,7 +1268,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     const auto = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
     if (auto.stuck) { fail(tag, what + ': the game waits for ' + auto.stuck); continue; }
     if (auto.seen.some((x) => x[1])) fail(tag, what + ': a question was put: ' + JSON.stringify(auto.seen.filter((x) => x[1])));
-    if (!auto.seen.some((x) => x[0] === '立直中，自动胡 <b>叁</b>')) fail(tag, what + ': the table never said 立直中，自动胡 叁: ' + JSON.stringify(auto.seen.map((x) => x[0])));
+    if (!auto.seen.some((x) => x[0] === LZ + '中，自动胡 <b>叁</b>')) fail(tag, what + ': the table never said ' + LZ + '中，自动胡 叁: ' + JSON.stringify(auto.seen.map((x) => x[0])));
     auto.ms = await pg.evaluate('window.__t1-window.__t0');
     if (!(auto.ms >= 140)) fail(tag, what + ': the win came after ' + auto.ms.toFixed(0) + ' ms, want the wait of the speed setting before it (150 ms at 最快)');
     if (auto.state.res.join() !== 'win,0' || auto.lizhi !== null || auto.state.passedHu) fail(tag, what + ': got ' + JSON.stringify(auto.state.res) + ' with 立直 ' + JSON.stringify(auto.lizhi) + ' and 过胡 ' + auto.state.passedHu + ', want the player\'s win, 立直 over and no 过胡');
@@ -1281,7 +1289,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (!yes) {      // a passed win ends 立直 (the hand cannot win for now, so passing 吃 and 碰 would be for nothing): the 吃 of the same card is asked as always
       try { await pg.waitForFunction("U.pending && U.pending.type === 'chi'", null, { timeout: 5000 }); } catch (e) { fail(tag, what + ': the 吃 of 叁 is not asked after the passed win (立直 should be over)'); continue; }
       const st = await pg.evaluate("({lz:U.lizhi,why:U.lzWhy,note:U.lzNote,passed:!!G.players[0].passedHu,pill:!!document.querySelector('#stage [data-act=lizhi]'),tag:!!document.querySelector('#stage .lzt')})");
-      if (st.lz !== null || st.why !== '放过了胡，立直已取消' || !st.note || !st.passed || st.pill || st.tag) fail(tag, what + ': after the 过 ' + JSON.stringify(st) + ', want 立直 over with its reason, 过胡 marked, no 立直 button or mark in the 吃 question');
+      if (st.lz !== null || st.why !== '放过了胡，' + LZ + '已取消' || !st.note || !st.passed || st.pill || st.tag) fail(tag, what + ': after the 过 ' + JSON.stringify(st) + ', want 立直 over with its reason, 过胡 marked, no 立直 button or mark in the 吃 question');
       if (isPhone) await pg.tap('[data-act=pass]'); else await pg.click('[data-act=pass]');
       const r2 = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
       if (r2.stuck) fail(tag, what + ': the game waits for ' + r2.stuck);
@@ -1310,10 +1318,10 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (err) { fail(tag, what + ': ' + err); continue; }
     const end = await read();
     if (cs.stays) { if (end.lizhi !== '12' || end.note.length || !end.tag) fail(tag, what + ': the wait is the same (叁), but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note)); continue; }
-    if (end.lizhi !== null || end.tag || JSON.stringify(end.note) !== JSON.stringify([cs.say]) || !end.noteIn) fail(tag, what + ': the wait is not the same, but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note) + ' (inside its box: ' + end.noteIn + '); want it off and one line ' + cs.say);
-    await measure('the line that 立直 ended');
+    if (end.lizhi !== null || end.tag || JSON.stringify(end.note) !== JSON.stringify([cs.say.replace('立直', LZ)]) || !end.noteIn) fail(tag, what + ': the wait is not the same, but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note) + ' (inside its box: ' + end.noteIn + '); want it off and one line ' + cs.say.replace('立直', LZ));
+    await measure('the line that 立直 ended'); await words('the line that 立直 ended');
     if (cs === LZ_FORCED[1]) await pg.screenshot({ path: path.join(OUT, 'lizhi-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '-ended.png') });
-    if ((end.pill ? end.pill.b : null) !== (cs.again ? '立直' : null)) fail(tag, what + ': afterwards the button is ' + JSON.stringify(end.pill && end.pill.b) + ', want ' + (cs.again ? '立直 on offer again (the hand waits for 贰)' : 'none (the hand does not wait)'));
+    if ((end.pill ? end.pill.b : null) !== (cs.again ? LZ : null)) fail(tag, what + ': afterwards the button is ' + JSON.stringify(end.pill && end.pill.b) + ', want ' + (cs.again ? '立直 on offer again (the hand waits for 贰)' : 'none (the hand does not wait)'));
     if (cs.again) { await press('[data-act=lizhi]'); const re = await read(); if (re.lizhi !== cs.again || re.note.length) fail(tag, what + ': 立直 again remembers ' + JSON.stringify(re.lizhi) + ' and the line is ' + JSON.stringify(re.note) + ', want the new wait ' + cs.again + ' and the line gone'); continue; }
     const lines = [];
     for (let k = 0; k < 3; k++) { await pg.evaluate("G.emit('flip',{p:1,c:0})"); lines.push((await read()).note.length); }
@@ -1340,7 +1348,37 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 const LZ_PHONES = PHONES.concat([[320, 568], [390, 844]]);
+// B-75: how many cards are left is written as 剩 N 张, on both rule sets: in the phone's top bar (which said 牌墩 N) and under the desktop's deck (牌墩剩 N 张). With 9, 19 and 39 cards left:
+// the words, one line, inside the stage; in the phone's top bar it is no wider than 52 stage px with two digits (牌墩 19 was 45: the bar is to get one more chip), over no other
+// chip of the bar and the title is not cut.
+const DECK_READ = `(()=>{const st=document.getElementById('stage'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}},k=480/st.getBoundingClientRect().width;
+const e=st.querySelector('.dk'),bar=e&&e.parentElement,sib=bar?[...bar.children].filter((x)=>x!==e&&x.getBoundingClientRect().width>0):[],r=e&&R(e),s=R(st),h1=st.querySelector('h1');
+const desk=[...st.querySelectorAll('div')].filter((d)=>!d.children.length||[...d.children].every((c)=>c.tagName==='B')).map((d)=>d.textContent).filter((t)=>/剩/.test(t));
+return {phone:e&&{text:e.textContent,w:(r.r-r.l)*k,h:(r.b-r.t)*k,in:r.l>=s.l-0.6&&r.r<=s.r+0.6&&r.t>=s.t-0.6,over:sib.filter((x)=>{const y=R(x);return Math.min(r.r,y.r)-Math.max(r.l,y.l)>0.6&&Math.min(r.b,y.b)-Math.max(r.t,y.t)>0.6}).map((x)=>x.textContent),cut:!!h1&&h1.scrollWidth>h1.clientWidth+1},desk,all:st.innerText}})()`;
+async function deckWords(browser, w, h, isPhone, mode) {
+  const tag = browser.browserType().name() + ' 剩 N 张 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await pg.evaluate("io.event = () => new Promise(() => {}); U.fast = true");
+  await press('[data-act=start]'); await pg.waitForTimeout(200);
+  for (const n of [9, 19, 39]) {
+    await pg.evaluate("G.deck.length = " + n + "; while (G.deck.length < " + n + ") G.deck.push(0); render()");
+    const r = await pg.evaluate(DECK_READ), what = n + ' cards left';
+    if (isPhone) {
+      if (!r.phone) { fail(tag, what + ': the top bar has no count of the cards left (.dk)'); continue; }
+      if (r.phone.text !== '剩 ' + n + ' 张') fail(tag, what + ': the top bar says ' + JSON.stringify(r.phone.text) + ', want 剩 ' + n + ' 张');
+      if (/牌墩\s*\d/.test(r.all)) fail(tag, what + ': the table still says 牌墩 N');
+      if (r.phone.h > 26 || !r.phone.in || r.phone.over.length || r.phone.cut) fail(tag, what + ': the count in the top bar is ' + JSON.stringify(r.phone) + ', want one line inside the stage, over no other chip, the title whole');
+      if (n < 100 && r.phone.w > 52) fail(tag, what + ': the count in the top bar is ' + r.phone.w.toFixed(1) + ' stage px wide, want at most 52');
+    } else if (r.phone || r.desk.length !== 1 || r.desk[0] !== '牌墩剩 ' + n + ' 张') fail(tag, what + ': under the deck ' + JSON.stringify(r.desk) + (r.phone ? ' and a phone count' : '') + ', want one line 牌墩剩 ' + n + ' 张');
+  }
+  await ctx.close();
+}
 async function lizhiChecks(browser) {
+  for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of [[320, 568], [390, 844]]) await deckWords(browser, w, h, true, mode); await deckWords(browser, 1280, 800, false, mode); }
   for (const [w, h] of LZ_PHONES) await lizhiStep(browser, w, h, true, 'qidong');
   await lizhiStep(browser, 1280, 800, false, 'qidong');
   for (const [w, h] of PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
