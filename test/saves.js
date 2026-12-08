@@ -28,7 +28,7 @@ let ps = 7;
 const prnd = () => { ps = (ps + 0x6D2B79F5) >>> 0; let t = ps; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hash = (str, h) => { h = h == null ? 2166136261 : h; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
 // the table as a line: everything a player or the engine could tell two games apart by
-const table = (g) => g.dealer + '/' + g.round + '/' + g.matches + '/' + g.nDiscards + '/' + g.deck.join('') + '/' + (g.cur ? g.cur.p + '.' + g.cur.c + g.cur.src : '-') + '/' +
+const table = (g) => g.dealer + '/' + g.round + '/' + g.matches + '/' + g.nDiscards + '/' + (g.fines || []).join('.') + '/' + g.deck.join('') + '/' + (g.cur ? g.cur.p + '.' + g.cur.c + g.cur.src : '-') + '/' +
   g.players.map((pl) => [pl.score, pl.total, pl.hand.join(''), pl.melds.map((m) => m.kind + m.t + ':' + m.cards.join('.') + ':' + m.hu).join(','), pl.discards.join('.'),
     pl.noChi ? Array.from(pl.noChi).sort((a, b) => a - b).join('.') : '', pl.noPeng ? Array.from(pl.noPeng).sort((a, b) => a - b).join('.') : '', pl.passedHu, pl.dead, pl.mingpao, pl.played].join(';')).join('|');
 const SW = ['huDiscard', 'mustHuDiscard', 'mingPao', 'paoAuto', 'multiHu', 'dealerDoubleTiDraw'];
@@ -108,7 +108,8 @@ const BAD = {
   'a card on the table at a discard': (d) => { d.cur = { p: 0, c: d.deck.pop(), src: 'flip' }; }, 'a seat that is no seat': (d) => { d.at.p = 7; }, 'a seat that owes no card': (d) => { d.at.p = (d.at.p + 1) % d.players.length; },
   'no at': (d) => { delete d.at; }, 'an at of another kind': (d) => { d.at.type = 'chi'; }, 'a 臭牌 list that is a string': (d) => { d.players[1].noChi = 'x'; }, 'a player field that is an object': (d) => { d.players[1].passedHu = { a: 1 }; },
   'no 过胡 mark': (d) => { delete d.players[2].passedHu; }, 'a meld of an unknown kind': (d) => { d.players[0].melds.push({ kind: 'gang', t: 0, cards: [0, 0, 0], hu: 0 }); },
-  'a discard that is no card': (d) => { d.players[0].discards.push(-1); }, 'a player that is null': (d) => { d.players[1] = null; }, 'no hand': (d) => { delete d.players[0].hand; }
+  'a discard that is no card': (d) => { d.players[0].discards.push(-1); }, 'a player that is null': (d) => { d.players[1] = null; }, 'no hand': (d) => { delete d.players[0].hand; },
+  'fines that are no list': (d) => { d.fines = 'x'; }, 'fines of one seat less': (d) => { d.fines.pop(); }, 'a fine below 0': (d) => { d.fines[0] = -30; }
 };
 async function badData() {
   rs = 99; ps = 99;
@@ -130,6 +131,8 @@ async function badData() {
   // written before a switch existed: the field is missing, the rule set's value is used; fields this engine does not know are not taken
   { const d = JSON.parse(good.json); delete d.flat.multiHu; d.flat.someLaterSwitch = true; d.flat.playRound = 'x'; const g2 = E.Game.load({}, d);
     if (g2.multiHu !== E.MODES.qidong.multiHu) fail('a save without multiHu does not load with the rule set\'s value'); if ('someLaterSwitch' in g2 || typeof g2.playRound !== 'function') fail('load took a field this engine does not have'); n++; }
+  // written before RL-30: no fines, nobody fined
+  { const d = JSON.parse(good.json); delete d.fines; const g2 = E.Game.load({}, d); if (JSON.stringify(g2.fines) !== JSON.stringify(Array(g2.n).fill(0))) fail('a save without fines does not load with nobody fined: ' + JSON.stringify(g2.fines)); n++; }
   // load keeps nothing of the data: changing the data afterwards does not change the game
   { const d = JSON.parse(good.json), g2 = E.Game.load({}, d), t = table(g2); d.deck.length = 0; d.players[0].hand[0] = 4; d.players[0].discards.push(1); d.players[0].melds.length = 0; if (table(g2) !== t) fail('the loaded game shares lists with the data'); n++; }
   // resumeRound only where a round can be taken up

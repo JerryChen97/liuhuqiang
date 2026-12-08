@@ -543,7 +543,7 @@ class Game {
     const flat = {}, enc = (v) => (v instanceof Set ? { set: Array.from(v) } : v);
     for (const k of Object.keys(this)) { const v = this[k]; if (typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') flat[k] = v; }
     const players = this.players.map((pl) => { const o = {}; for (const k of Object.keys(pl)) o[k] = enc(pl[k]); return o; });
-    return JSON.parse(JSON.stringify({ v: Game.SAVE_VERSION, mode: this.mode.id, at: { type: at.type, p: at.p }, flat, deck: this.deck, cur: this.cur, players }));
+    return JSON.parse(JSON.stringify({ v: Game.SAVE_VERSION, mode: this.mode.id, at: { type: at.type, p: at.p }, flat, deck: this.deck, cur: this.cur, fines: this.fines, players }));
   }
   // Game.load(io, data): a new game that stands where the saved one stood. Throws on anything that is not a save this engine wrote and can go on from (another version, an unknown
   // rule set, wrong shapes, cards that do not add up to four of each, a point the game cannot be taken up from): the caller shows such a save as unreadable. Nothing of data is
@@ -568,6 +568,9 @@ class Game {
     g.deck = data.deck.slice();
     const c = data.cur; if (c != null && !(typeof c === 'object' && int(c.p, 0, g.n - 1) && int(c.c, 0, 19) && ['flip', 'discard'].indexOf(c.src) >= 0)) bad('桌上的牌');
     g.cur = c == null ? null : { p: c.p, c: c.c, src: c.src };
+    // RL-30: this round's penalties per seat (a save written before they existed has none: nobody was fined)
+    if (data.fines != null && !(Array.isArray(data.fines) && data.fines.length === g.n && data.fines.every((v) => int(v, 0, 1e6)))) bad('罚分');
+    g.fines = data.fines == null ? Array(g.n).fill(0) : data.fines.slice();
     if (!Array.isArray(data.players) || data.players.length !== g.n) bad('人数');
     const KINDS = ['ti', 'pao', 'wei', 'peng', 'chi'], seen = Array(20).fill(0);
     g.players = data.players.map((s) => {
