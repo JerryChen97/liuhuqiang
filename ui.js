@@ -29,6 +29,46 @@ U.speed = (() => {
 function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
+// ---- 自动理牌 (B-73): on (the default) the hand is laid out by stacksOf, as it always was. Off, the player decides which card lies in which stack ----
+// The choice is made on the start page (the 自动理牌 switch under the speed row) or with the 理牌 chip on the table, and is remembered in localStorage like the speed
+// (not available: only for this page; anything else stored there: on). Nothing in engine.js knows about it: the hand there is counts per card, the stacks are only here.
+// Off: U.lay is the layout (a list of stacks, left to right, each 1 to 4 cards: stacks.js). It starts as what stacksOf gives, on every deal and whenever the switch is turned off;
+// 整理一下 makes it that again. Cards that leave the hand leave their stacks and nothing else moves (laySync). The layout is not stored. It is drawn exactly like the automatic one
+// (stacks, fanned out from one pivot); a stack that is one legal meld has a small note above its first card (stackMeld: 坎 3, 一句话 0, 对 ...), which changes no rule.
+// Moving a card: drag it onto another stack or between two stacks: where the finger lets go decides (arrFate), and the card shows it while it is dragged (a gold ring or bar where it
+// would land; 打出 on the card once it is past the upper edge of the fan, which plays it: the old swipe, only longer); anywhere else it goes back and nothing is played;
+// or tap / click it (U.mv, the card held: it is lifted like a selected card) and press ◀ ▶; or focus it and press the left / right arrow key. Tapping also selects the card
+// for 打出 as before when it can be played, and a second click on the desktop still plays it.
+const ARR_KEY = 'hnzp.arrange.v1';
+U.auto = (() => { let raw = null; try { raw = localStorage.getItem(ARR_KEY); } catch (e) { /* 当作没选过 */ } return raw !== 'manual'; })();
+U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
+function setAuto(on) { U.auto = !!on; arrReset(); try { localStorage.setItem(ARR_KEY, U.auto ? 'auto' : 'manual'); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
+// back to what stacksOf gives (the next draw builds it); a card selected for 打出 stays selected, at its new place
+function arrReset() {
+  U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
+  if (U.sel && G) { const t = U.sel.t; U.sel = null; if (!U.auto) layNow(); (U.auto ? stacksOf(G.players[0].hand) : U.lay).some((g, gi) => g.some((x, k) => x === t && (U.sel = { g: gi, k, t }))); if (!U.auto && U.sel) U.mv = { g: U.sel.g, k: U.sel.k }; }
+}
+function layNow() {
+  const hand = G.players[0].hand;
+  if (!U.lay) { U.lay = stacksOf(hand); U.mv = null; }
+  else { const r = laySync(U.lay, hand, U.gone); if (r.changed) { U.lay = r.lay; U.mv = null; } }
+  U.gone = null;
+  return U.lay;
+}
+const fanStep = (n) => (n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0);
+// the chip of the top bar. The phone's bar is full: the chip is shorter there (自动理牌 / 手动理牌), and steps aside for the 3 s that 换玩法 asks for its second tap
+const arrChip = (h) => (U.phone && Date.now() - U.menuArm < 3000 ? '' : '<button class="chip" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开，点一下改成自己理牌' : '关，点一下改回自动') + '" style="border:0;cursor:pointer;height:' + h + 'px">' + (U.phone ? (U.auto ? '自动理牌' : '手动理牌') : '理牌：' + (U.auto ? '自动' : '手动')) + '</button>');
+const ARR_ERR = { full: '这一摞已经有 4 张了', end: '这一边没有地方可放了' };
+const arrErr = (err) => (err === 'cap' ? '已经有 ' + U.lay.length + ' 摞，不能再新开一摞' : ARR_ERR[err] || '');
+const arrNote = () => (!U.auto && U.arrNote ? '<br><span class="mut arn" style="font-size:12px">' + U.arrNote + '</span>' : '');
+// the buttons of 手动理牌: 整理一下, and ◀ ▶ which move the held card one place. Desktop: a row left of the foot of the fan. Phone: in the two corners beside the fan, above the bottom bar.
+function arrBar() {
+  if (U.auto) return '';
+  const mv = U.mv ? '' : ' disabled', b = (act, label, txt, dis) => '<button class="chip" data-act="' + act + '" aria-label="' + label + '"' + dis + '>' + txt + '</button>';
+  const tidy = b('tidy', '整理一下：按自动理牌的摆法重新摆一次', '整理一下', ''), l = b('arr-l', '把选中的牌往左挪一步', '◀', mv), r = b('arr-r', '把选中的牌往右挪一步', '▶', mv);
+  return U.phone ? '<div class="arb" style="left:4px;bottom:114px">' + tidy + l + '</div><div class="arb" style="right:4px;bottom:114px">' + r + '</div>'
+    : '<div class="arb" style="left:336px;top:676px">' + tidy + l + r + '</div>';
+}
 function S(t, o) {
   o = o || {}; const back = t == null || t < 0, cls = ['s'];
   if (back) cls.push('bk'); else if (red(t)) cls.push('r');
@@ -81,17 +121,36 @@ const stackGeo = (n, a) => {
   return [42, (320 * (1 - Math.cos(t)) - 24 * Math.sin(t) + 12.5) / Math.cos(t)];
 };
 function fanHtml() {
-  const pl = G.players[0], st = stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
+  const pl = G.players[0], man = !U.auto, st = man ? layNow() : stacksOf(pl.hand), n = st.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
   const canPick = U.pending && U.pending.type === 'discard', tg = tingOpts(), eat = chiUses(U.pending);
-  let h = '';
+  let h = ''; const marks = [];
   st.forEach((g, gi) => {
     const ang = ((gi - (n - 1) / 2) * step).toFixed(1), geo = stackGeo(g.length, Math.abs(ang));
     g.forEach((t, k) => {
-      const lock = pl.hand[t] >= 3, sel = U.sel && U.sel.g === gi && U.sel.k === k;
-      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !canPick || lock, cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : '') + (eat && eat[t] > 0 && eat[t]-- ? ' eat' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
+      const lock = pl.hand[t] >= 3, sel = (U.sel && U.sel.g === gi && U.sel.k === k) || (man && U.mv && U.mv.g === gi && U.mv.k === k);
+      // 手动理牌: every card can be taken hold of, so none is disabled; .np marks the ones that cannot be played now
+      h += S(t, { btn: true, two: true, g: gi, k: k, dis: !man && (!canPick || lock), cls: (lock ? 'lk ' : '') + (sel ? 'hl' : '') + (tg && tg[t] && tingLeft(tg[t]) ? ' tg' : '') + (eat && eat[t] > 0 && eat[t]-- ? ' eat' : '') + (man && (!canPick || U.pending.opts.indexOf(t) < 0) ? ' np' : ''), style: 'transform:rotate(' + ang + 'deg) translateY(' + (k * geo[0] - geo[1] - (sel ? 28 : 0)) + 'px)' });
     });
+    if (man) { const m = stackMeld(g); if (m && !geo[1]) marks.push({ gi, ang, m }); }
   });
-  return h;
+  return h + (man ? snHtml(marks, n, step) + '<div class="arm" aria-hidden="true"></div>' : '');
+}
+// 手动理牌: the note of a stack that is one meld (stackMeld), just above its first card and turned with the stack: 坎 3, 一句话 0, 对. Not above a card that is lifted (held or selected) nor above
+// the stacks beside it, and not above a lifted 4-card stack of the phone (no room there). Two notes side by side must not touch: where they would, both get smaller letters
+// (12, then 11, then 10 px), and if that is not enough the wider one (the right one of two alike) says only its 胡息. Widths are reckoned (a character 1 em, a digit 0.62) at the foot of the note,
+// 322 px from the pivot of the fan; test/ui.js measures the real ones. Desktop: the card the player has just played lies just above the middle of the fan (610-670 wide, turned 4 degrees: 603 to 677,
+// down to 518) and the notes of the middle stacks would lie on its foot: a note that would come within 3 px of it is not shown while that card is there.
+function snHtml(marks, n, step) {
+  const up = [U.sel, U.mv].filter((x) => x && x.k === 0).map((x) => x.g), pitch = n > 1 ? step * Math.PI / 180 * 322 : 999;
+  const own = !U.phone && G.cur && curSide() === 'me';
+  const w = (x) => (x.short ? 0.62 * String(x.m.hu).length : x.m.name.length + (x.m.hu == null ? 0 : 0.35 + 0.62 * String(x.m.hu).length)) * x.fs + 6;
+  const hit = (a, b) => b.gi === a.gi + 1 && (w(a) + w(b)) / 2 + 2 > pitch;
+  marks.forEach((x) => { x.fs = 12; x.short = false; });
+  const ms = marks.filter((x) => { const a = Math.abs(x.ang) * Math.PI / 180; return !up.some((g) => Math.abs(g - x.gi) <= 1) && !(own && 328.5 * Math.sin(a) - w(x) / 2 * Math.cos(a) - 6.5 * Math.sin(a) < 40); });
+  for (const fs of [11, 10]) for (let i = 0; i + 1 < ms.length; i++) if (hit(ms[i], ms[i + 1])) ms[i].fs = ms[i + 1].fs = fs;
+  for (let i = 0; i + 1 < ms.length; i++) if (hit(ms[i], ms[i + 1])) { const x = ms[i + 1].m.hu != null && (ms[i].m.hu == null || w(ms[i + 1]) >= w(ms[i])) ? ms[i + 1] : ms[i]; if (x.m.hu != null) x.short = true; }
+  return ms.map((x) => '<div class="sn" data-sg="' + x.gi + '" data-kind="' + x.m.kind + '"' + (x.m.hu == null ? '' : ' data-hu="' + x.m.hu + '"') + ' title="' + x.m.name + (x.m.hu == null ? '' : ' ' + x.m.hu + ' 胡息') + '" style="font-size:' + x.fs + 'px;transform:rotate(' + x.ang + 'deg) translate(-50%,-15px)">' +
+    (x.short ? '' : x.m.name + (x.m.hu == null ? '' : ' ')) + (x.m.hu == null ? '' : '<b>' + x.m.hu + '</b>') + '</div>').join('');
 }
 // ---- the 吃 question shows what the 吃 takes ----
 // A plan (chiPlans in engine.js) is a list of groups of three: the first one takes the card on the table, every further one is a 比牌 made of hand cards only.
@@ -176,6 +235,8 @@ function startHtml() {
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     // 电脑出牌速度: one of three, not a rule (choosing a rule set leaves it alone). Each button has its own data-act so that render() gives the focus back to the one that was pressed
     '<div class="spd" role="group" aria-label="电脑出牌速度"><span>电脑出牌速度</span>' + Object.keys(SPEEDS).map((k) => '<button class="chip tog" data-act="spd-' + k + '" data-speed="' + k + '" aria-pressed="' + (U.speed === k) + '">' + SPEED_NAME[k] + '</button>').join('') + '</div>' +
+    // 自动理牌 (B-73): not a rule either. Off: the player moves the hand cards between the stacks
+    '<div class="arw"><span>手牌</span><button class="chip tog" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开' : '关，自己理牌') + '">自动理牌：' + (U.auto ? '开' : '关（自己理）') + '</button></div>' +
     (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') + '</div>' +
     '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
@@ -312,7 +373,11 @@ function flySnap(type, d) {
   const st = document.getElementById('stage');
   if ((type !== 'meld' && type !== 'drop' && type !== 'win') || !st.animate || flyCalm()) return null;
   const cur = st.querySelector('.s.cur'), hand = {};
-  if (type === 'meld' && d.p === 0) for (const b of st.querySelectorAll('.fan [data-t]')) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
+  if (type === 'meld' && d.p === 0) {
+    // 手动理牌: of several copies of a card, the one that leaves its stack (laySync) is the one that flies
+    const bs = !U.auto && U.lay ? laySync(U.lay, G.players[0].hand, U.gone).left.map((x) => st.querySelector('.fan [data-g="' + x.g + '"][data-k="' + x.k + '"]')).filter(Boolean) : st.querySelectorAll('.fan [data-t]');
+    for (const b of bs) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
+  }
   return { cur: cur ? flyAt(cur) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };
 }
 // after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
@@ -407,14 +472,14 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
-    '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
-    '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' +
+    '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' + arrBar() +
     '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
     '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> ' + (lzAuto('position:absolute;right:0;top:2px;z-index:1') || '<span class="mut">/ 起胡 ' + G.minHu + '</span>') + '</div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
@@ -454,6 +519,7 @@ function render() {
   }
   const sp = st.querySelector('.panel.sp .spb'), spTop = sp ? sp.scrollTop : 0;   // the start page scrolls on a small phone: a tap on a switch redraws it, so keep the place
   draw();
+  if (drag && drag.man) arrRebind(st);
   if (spTop) { const q = st.querySelector('.panel.sp .spb'); if (q) q.scrollTop = spTop; }
   if (!U.wantFocus) return;
   let e = key && st.querySelector(key);
@@ -489,17 +555,17 @@ function draw() {
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
-    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' +
+    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
-    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
     '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + lzTag().replace('lzt"', 'lzt" style="position:absolute;left:0;top:-20px;font-size:13px"') + lzAuto('position:absolute;left:284px;top:-4px;z-index:6') + '<span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
     '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
-    '<div class="fan">' + fanHtml() + '</div>' +
+    '<div class="fan">' + fanHtml() + '</div>' + arrBar() +
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
     (t === 'pao' ? PAO_SEALS : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
@@ -514,7 +580,8 @@ const io = {
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : ask({ type: 'discard', opts }),
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
-    if (type === 'deal') U.lastDrop = null;
+    if (type === 'deal') { U.lastDrop = null; U.lay = null; U.mv = null; U.gone = null; }      // a new hand is laid out afresh (手动理牌)
+    U.arrNote = '';
     if (U.lzNote > 0) U.lzNote--;
     if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; } else lzCheck();
     if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
@@ -565,7 +632,11 @@ document.addEventListener('click', (e) => {
   if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true }; U.lzNote = 0; render(); return; }
   if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
-  if (act === 'play') { if (p && p.type === 'discard' && U.sel) p.resolve(U.sel.t); return; }
+  if (act === 'autoarr') { setAuto(!U.auto); render(); return; }
+  if (act === 'tidy') { arrReset(); render(); return; }
+  if (act === 'arr-l' || act === 'arr-r') { arrStep(act === 'arr-l' ? -1 : 1); return; }
+  if (act === 'play') { if (p && p.type === 'discard' && U.sel) { U.gone = { g: U.sel.g, k: U.sel.k }; p.resolve(U.sel.t); } return; }
+  if (b.dataset.g != null && !U.auto && U.started && b.closest('.fan')) { arrTap(b); return; }      // 手动理牌, a click that came without a pointer (keyboard)
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
   if (b.dataset.t != null && p && p.type === 'discard') { pickCard(b); return; }
   if (!p) return;
@@ -582,25 +653,124 @@ document.addEventListener('click', (e) => {
 function pickCard(b) {
   const p = U.pending, t = +b.dataset.t, g = +b.dataset.g, k = +b.dataset.k;
   if (!p || p.type !== 'discard' || p.opts.indexOf(t) < 0) return;
-  if (!U.phone && U.sel && U.sel.g === g && U.sel.k === k) p.resolve(t); else { U.sel = { g, k, t }; render(); }
+  if (!U.phone && U.sel && U.sel.g === g && U.sel.k === k) { U.gone = { g, k }; p.resolve(t); } else { U.sel = { g, k, t }; render(); }
 }
+// ---- 手动理牌: taking hold of a card and moving it (see 自动理牌 above) ----
+// A tap or click takes hold of the card (and selects it for 打出 when it can be played now, exactly as with 自动理牌 on); on a card that is held and cannot be played it lets go.
+function arrTap(b) {
+  const p = U.pending, t = +b.dataset.t, g = +b.dataset.g, k = +b.dataset.k, can = p && p.type === 'discard' && p.opts.indexOf(t) >= 0;
+  const had = U.mv && U.mv.g === g && U.mv.k === k;
+  U.arrNote = '';
+  if (can) { U.mv = { g, k }; pickCard(b); return; }
+  U.sel = null; U.mv = had ? null : { g, k }; render();
+}
+// what a move did: the layout, the held card (and the selected one, if it is the same card) at its new place, or the reason it was not done
+function arrDone(r, hold) {
+  if (r.err) { U.arrNote = arrErr(r.err); return false; }
+  const same = U.sel && U.mv && U.sel.g === U.mv.g && U.sel.k === U.mv.k;
+  U.lay = r.lay; U.arrNote = r.cap ? arrErr('cap') : '';
+  if (hold) { U.mv = { g: r.g, k: r.k }; U.sel = same ? { g: r.g, k: r.k, t: U.sel.t } : null; } else { U.mv = null; U.sel = null; }
+  return true;
+}
+// The table is redrawn while the others play. A card that is being dragged then goes on with the new button of the same card; if the hand changed under it, the drag is over.
+function arrRebind(st) {
+  const d = drag, b = st.querySelector('.fan [data-g="' + d.g + '"][data-k="' + d.k + '"]');
+  if (!b || +b.dataset.t !== d.t || !U.lay) { drag = null; return; }
+  d.el = b; d.base = b.style.transform;
+  if (d.mode === 'arr') { b.classList.add('drg'); b.style.transform = 'translate(' + (d.dx / U.k) + 'px,' + (d.dy2 / U.k) + 'px) ' + d.base; arrShow(d, d.x + d.dx, d.y + d.dy2); }
+}
+function arrStep(dir) {
+  if (U.auto || !U.mv || !U.lay) return;
+  arrDone(layStep(U.lay, U.mv.g, U.mv.k, dir), true); render();
+}
+// where a card dragged to (x, y) would go: { stack: j }, { gap: j }, { out: true } (clearly past the upper edge of the fan: the swipe that plays a card) or null (nowhere: under the fan, in
+// its pivot, or in the 12 px between the edge and "past the edge"). The fan is read as angles about its pivot: within 0.3 of a stack's place is that stack, the rest is the gap between two.
+// The cards' heads are 320 from the pivot (a lifted stack of 4 on the phone: higher by its lift), and a card can be dropped up to 12 px above them.
+function arrDropAt(x, y) {
+  const fan = document.querySelector('#stage .fan'); if (!fan || !U.lay) return null;
+  const r = fan.getBoundingClientRect(), n = U.lay.length, step = fanStep(n) || 9.5;
+  const vx = (x - r.left) / U.k - 300, vy = (U.phone ? 330 : 364) - (y - r.top) / U.k, rad = Math.hypot(vx, vy);
+  if (vy <= 0 || rad < 110) return null;
+  const f = Math.atan2(vx, vy) * 180 / Math.PI / step + (n - 1) / 2, j = Math.round(f), on = j >= 0 && j < n && Math.abs(f - j) < 0.3;
+  const edge = 332 + (on ? stackGeo(U.lay[j].length, Math.abs((j - (n - 1) / 2) * step))[1] : 0);
+  if (rad > edge) return rad >= edge + 12 ? { out: true } : null;
+  return on ? { stack: j } : { gap: Math.max(0, Math.min(n, Math.ceil(f))) };
+}
+// What letting go of the dragged card d at (x, y) does. 'tap': it hardly moved, so it is a tap, as with 自动理牌 on (and as there, nothing if it went up more than 6 px). Hardly: under 8 px
+// with a mouse; a finger slips, so under ARR_DRAG stage px for a finger that is lifted within 300 ms (held longer it is a slow, short drag: into the gap beside the card's stack, say);
+// 'move': it lies on another stack or in a gap (r: what layMove says, which may be that there is no room); 'play': it can be played now, lies past the upper edge of the fan and went
+// up 40 stage px or more; '': nothing (on its own place, between the edge and past it, off the fan). When in doubt nothing is played.
+const ARR_DRAG = 40;
+function arrFate(d, x, y) {
+  const dx = x - d.x, dy = y - d.y, p = U.pending;
+  if (Math.hypot(dx, dy) < (d.finger && performance.now() - d.t0 < 300 ? ARR_DRAG * U.k : 8)) return { act: dy < -6 ? '' : 'tap' };
+  const to = arrDropAt(x, y);
+  if (!to) return { act: '' };
+  if (to.out) return { act: -dy >= 40 * U.k && p && p.type === 'discard' && p.opts.indexOf(d.t) >= 0 ? 'play' : '' };
+  const r = layMove(U.lay, d.g, d.k, to);
+  return r.err === 'bad' || r.err === 'same' ? { act: '' } : { act: 'move', to, r };
+}
+// while a card is dragged it shows what letting go would do: the mark where it would land, or 打出 on the card itself (.ply)
+function arrShow(d, x, y) {
+  const f = arrFate(d, x, y);
+  d.el.classList.toggle('ply', f.act === 'play');
+  arrMark(d, f.act === 'move' ? f.to : null);
+}
+// the mark that shows, while a card is dragged, where it would land: a ring on the stack, or a bar between two stacks; red when it cannot go there
+function arrMark(d, to) {
+  const m = document.querySelector('#stage .fan .arm'); if (!m) return;
+  const r = to ? layMove(U.lay, d.g, d.k, to) : { err: 'bad' };
+  if (r.err === 'bad' || r.err === 'same') { m.className = 'arm'; return; }
+  const n = U.lay.length, step = fanStep(n), at = to.stack != null ? to.stack : to.gap - 0.5;
+  m.className = 'arm ' + (to.stack != null ? 'j' : 'g') + (r.err ? ' no' : '');
+  m.style.transform = 'rotate(' + ((at - (n - 1) / 2) * (step || 9.5)).toFixed(1) + 'deg)' + (to.stack != null ? ' translateY(' + (-stackGeo(U.lay[to.stack].length, Math.abs((at - (n - 1) / 2) * step))[1]) + 'px)' : '');
+}
+document.addEventListener('keydown', (e) => {
+  if (U.auto || !U.started || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey) return;
+  const a = document.activeElement; if (!a || !a.dataset || a.dataset.g == null || !a.closest('#stage .fan') || !U.lay) return;
+  e.preventDefault();
+  const g = +a.dataset.g, k = +a.dataset.k;
+  if (!(U.sel && U.sel.g === g && U.sel.k === k)) U.sel = null;
+  U.mv = { g, k }; arrStep(e.key === 'ArrowLeft' ? -1 : 1);
+  const b = U.mv && document.querySelector('#stage .fan [data-g="' + U.mv.g + '"][data-k="' + U.mv.k + '"]'); if (b) b.focus({ preventScroll: true });
+});
 // Hand cards overlap, and phone browsers retarget an imprecise tap to a nearby button, which picks the
 // wrong card. So pointer events on the fan are resolved by the exact touch point, and the browser's own
 // click on the fan is ignored. Dragging a card upwards plays it straight away.
 let drag = null, swallowUntil = 0;
 const cardAt = (x, y) => { const h = document.elementFromPoint(x, y); return h && h.closest ? h.closest('.fan button:not(:disabled)') : null; };
 document.addEventListener('pointerdown', (e) => {
+  if (!U.auto && U.started) {      // 手动理牌: every hand card can be taken hold of, at any time
+    const h = document.elementFromPoint(e.clientX, e.clientY), c = h && h.closest ? h.closest('#stage .fan button') : null;
+    drag = c && U.lay ? { man: true, el: c, t: +c.dataset.t, g: +c.dataset.g, k: +c.dataset.k, x: e.clientX, y: e.clientY, base: c.style.transform, dx: 0, dy2: 0, mode: '', finger: e.pointerType !== 'mouse', t0: performance.now() } : null;
+    return;
+  }
   const b = U.pending && U.pending.type === 'discard' ? cardAt(e.clientX, e.clientY) : null;
   drag = b ? { el: b, t: +b.dataset.t, y: e.clientY, base: b.style.transform, dy: 0 } : null;
 });
 document.addEventListener('pointermove', (e) => {
   if (!drag) return;
+  if (drag.man) {
+    // the card follows the finger once it has moved 8 px; what letting go will do is decided there and then (arrFate), and shown (arrShow)
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.mode) { if (Math.hypot(dx, dy) < 8) return; drag.mode = 'arr'; }
+    drag.dx = dx; drag.dy2 = dy; drag.el.classList.add('drg'); drag.el.style.transform = 'translate(' + (dx / U.k) + 'px,' + (dy / U.k) + 'px) ' + drag.base;
+    arrShow(drag, e.clientX, e.clientY); return;
+  }
   drag.dy = Math.min(0, e.clientY - drag.y);
   if (drag.dy < -6) { drag.el.style.transition = 'none'; drag.el.style.transform = drag.base + ' translateY(' + (drag.dy / U.k) + 'px)'; }
 });
 const endDrag = (e) => {
   if (!drag) return;
   const d = drag, p = U.pending; drag = null; swallowUntil = Date.now() + 500;
+  if (d.man) {
+    if (e.type !== 'pointerup') { render(); return; }
+    const f = arrFate(d, e.clientX, e.clientY);
+    if (f.act === 'tap') { if (d.mode) { d.el.classList.remove('drg'); d.el.style.transform = d.base; } arrTap(d.el); return; }
+    if (f.act === 'play') { U.gone = { g: d.g, k: d.k }; p.resolve(d.t); return; }
+    if (f.act === 'move') arrDone(f.r, false);
+    render(); return;
+  }
   if (e.type !== 'pointerup' || !p || p.type !== 'discard') { d.el.style.transform = d.base; return; }
   if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) p.resolve(d.t); }
   else if (d.dy < -6) d.el.style.transform = d.base;

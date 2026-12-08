@@ -103,3 +103,20 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .lza{border:0;cursor:pointer;height:32px;white-space:nowrap}
 .lza[aria-checked=true]{box-shadow:inset 0 0 0 1px #E8B84A;color:#E8B84A}
 .ph .lza{height:24px;padding-top:0;padding-bottom:0}.ph .lza::after{content:'';position:absolute;left:0;right:0;top:-2px;bottom:-8px}
+/* 自动理牌 (B-73). .arw: the switch on the start page, a row like the speed row. With the switch off (手动理牌): .sn the note above a stack that is one meld (坎 3, 一句话 0, 对), turned with its stack about the
+   pivot of the fan; .arb the buttons 整理一下 ◀ ▶ (desktop: a row left of the foot of the fan; phone: a column in each corner beside the fan); .drg the card being dragged; .arm where it would land
+   (.j a ring on a stack, .g a bar between two stacks, .no red: it cannot go there). Nothing here applies while the switch is on. */
+.arw{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;white-space:nowrap}.ph .arw{font-size:15px}
+.sn{position:absolute;left:50%;top:44px;height:13px;padding:0 3px;border-radius:5px;background:rgba(15,24,21,.72);transform-origin:0 320px;font-weight:700;line-height:13px;color:#D9E0D8;white-space:nowrap;pointer-events:none}
+.ph .sn{top:10px}.sn b{color:#E8B84A}
+.arb{position:absolute;display:flex;gap:8px}
+.arb button{border:0;cursor:pointer;height:34px;padding:0 12px;font-size:13px}
+.arb button:disabled{opacity:.4;cursor:default}
+.ph .arb{flex-direction:column;gap:6px}.ph .arb button{width:60px;height:48px;padding:0;font-size:14px;border-radius:12px}
+.fan .s.drg{z-index:9;opacity:.92;transition:none}
+.fan .s.drg.ply{opacity:1;box-shadow:0 0 0 3px #E8B84A,0 8px 22px rgba(0,0,0,.5)}
+.fan .s.drg.ply::after{content:'打出';position:absolute;left:50%;top:-24px;transform:translateX(-50%);padding:1px 7px;border-radius:9px;background:#E8B84A;font:700 13px/18px sans-serif;color:#1B2420;white-space:nowrap}
+.arm{position:absolute;display:none;top:44px;transform-origin:50% 320px;pointer-events:none;z-index:8;box-sizing:border-box}.ph .arm{top:10px}
+.arm.j{display:block;left:calc(50% - 24px);width:48px;height:62px;border-radius:8px;outline:3px solid #E8B84A;outline-offset:2px}
+.arm.g{display:block;left:calc(50% - 3px);width:6px;height:130px;border-radius:3px;background:#E8B84A}
+.arm.j.no{outline-color:#C8402A}.arm.g.no{background:#C8402A}
