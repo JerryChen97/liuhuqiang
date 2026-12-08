@@ -31,8 +31,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: [chromium, webkit]
-        # test/ui.js runs as two jobs (ui-1, ui-2: its two halves, see test/ui-1.js): in one job it had grown past the 25 minute watchdog on WebKit (2026-12-08)
-        script: [ui-1, ui-2, ui-ting, ui-tutorial, ui-notrim]
+        # test/ui.js runs as three jobs (ui-1, ui-2, ui-3: its parts, see test/ui-1.js): in one job, then in two, it had grown past the 25 minute watchdog on WebKit (2026-12-08)
+        script: [ui-1, ui-2, ui-3, ui-ting, ui-tutorial, ui-notrim]
         # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
         exclude:
           - browser: webkit
