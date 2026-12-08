@@ -95,3 +95,8 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 button.chip{background:rgba(239,234,219,.12);color:#F4EFE1;box-shadow:inset 0 0 0 1px rgba(239,234,219,.5);transition:transform .06s}
 button.chip:active{transform:translateY(1px);background:rgba(239,234,219,.22)}
 button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
+/* 自动胡 (B-74): the switch of 立直中, a button.chip as high as the 速度 chip of the desktop's top bar. On the phone it stands at the right end of the 胡息 line of the bottom bar (in place of "/ 起胡 N"),
+   so it is drawn 24 high and its ::after makes what a finger gets 34 high (down over the 胡息 bar, which takes no taps), as the phone's 速度 chip. Gold outline and words while on, as the 立直 button. */
+.lza{border:0;cursor:pointer;height:32px;white-space:nowrap}
+.lza[aria-checked=true]{box-shadow:inset 0 0 0 1px #E8B84A;color:#E8B84A}
+.ph .lza{height:24px;padding-top:0;padding-bottom:0}.ph .lza::after{content:'';position:absolute;left:0;right:0;top:-2px;bottom:-8px}
