@@ -2766,7 +2766,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     // 整理一下: stacksOf again, the switch still off; a new deal starts from stacksOf
     await press('#stage [data-act=tidy]'); r = await read(); arrCheck(tag, what('整理一下'), r, stacksOf(r.hand)); if (r.auto || r.stored !== 'manual') fail(tag, what('整理一下 turned the switch on'));
     await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay: STK.layMove(lay, 0, 0, { gap: 4 }).lay });
-    await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3})})()`); await pg.waitForTimeout(30);
+    await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3});document.getAnimations().forEach((a)=>a.finish())})()`); await pg.waitForTimeout(30);      // the deal flies (B-77): the layout is read where the cards come to rest
     r = await read(); arrCheck(tag, what('a new deal'), r, stacksOf(r.hand));
   }
   // 4b. where the card is let go decides, never where the drag began (review of #37): with a card to play,
