@@ -16,8 +16,8 @@ const eq = (name, got, want) => { checks++; if (JSON.stringify(got) !== JSON.str
 
 // ---- 1. the table of rule sets
 const MODE_WANT = {
-  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share' },
-  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
+  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
 };
 eq('the rule sets, in the order the start page lists them', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 for (const id of Object.keys(MODE_WANT)) {
@@ -30,8 +30,8 @@ for (const id of Object.keys(MODE_WANT)) {
 
 // ---- 2. the game that is made from each of them. io is not used until a round is played.
 const GAME_WANT = {
-  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false },
-  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false }
+  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false },
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false }
 };
 for (const id of Object.keys(GAME_WANT)) {
   const g = new E.Game({}, { mode: id });
@@ -39,7 +39,7 @@ for (const id of Object.keys(GAME_WANT)) {
   eq('new Game(io, { mode: ' + id + ' }) seats ' + GAME_WANT[id].n + ' players', g.players.length, GAME_WANT[id].n);
   eq('new Game(io, { mode: ' + id + ' }).mode.id', g.mode.id, id);
   // the copy of the settings kept in g.mode (the page reads G.mode.huDiscard, .mingPao, .paoAuto ...) says the same as the game
-  for (const k of ['huDiscard', 'mustHuDiscard', 'xing', 'mingPao', 'paoAuto', 'scoring']) eq('new Game(io, { mode: ' + id + ' }).mode.' + k, g.mode[k], GAME_WANT[id][k]);
+  for (const k of ['huDiscard', 'mustHuDiscard', 'xing', 'mingPao', 'paoAuto', 'multiHu', 'scoring']) eq('new Game(io, { mode: ' + id + ' }).mode.' + k, g.mode[k], GAME_WANT[id][k]);
 }
 
 // ---- 3. no options at all: the default rule set is 祁东, and the game's own two switches are off / one
@@ -54,6 +54,8 @@ const g1 = new E.Game({}, { mode: 'qidong', mingPao: false, dealerDoubleTiDraw: 
 eq('options given to one game: mingPao, dealerDoubleTiDraw, xingBonus, paoAuto', [g1.mingPao, g1.dealerDoubleTiDraw, g1.xingBonus, g1.paoAuto], [false, true, 2, false]);
 eq('options given to one game do not change MODES', [E.MODES.qidong.mingPao, E.MODES.qidong.paoAuto], [true, true]);
 eq('冷江 has no 翻醒 even when a game asks for it (放炮罚 has none)', new E.Game({}, { mode: 'lengjiang', xing: true }).xing, false);
+// 一炮多响 (RL-29): on in both rule sets (Jerry 2026-12-08: 允许一炮多响), and a game may switch it off
+eq('new Game(io).multiHu is on, in 冷江 too, and a game that says false has it off', [g0.multiHu, new E.Game({}, { mode: 'lengjiang' }).multiHu, new E.Game({}, { multiHu: false }).multiHu, new E.Game({}, { multiHu: false }).mode.multiHu], [true, true, false, false]);
 eq('a game made afterwards starts from the defaults again', [new E.Game({}).mingPao, new E.Game({}).dealerDoubleTiDraw, new E.Game({}).xingBonus, new E.Game({}).paoAuto], [true, false, 1, true]);
 
 console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'defaults: all ' + checks + ' checks passed');
