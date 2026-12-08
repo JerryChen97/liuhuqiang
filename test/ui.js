@@ -35,7 +35,7 @@ const fail = (where, what) => { fails.push(where + ': ' + what); console.log('  
 //    card's box to a fraction of a pixel): 4 px apart, and for the cards that come out under DEEP_REFINE the smaller of two 2 px grids, started one pixel apart
 //    (one grid alone moves by up to 50 px² with where it starts).
 //  - the cards of a stack are drawn exactly DEEP_STEP = 42 stage px apart along the stack, on the phone as on the desktop (a card's head character reaches 40.5 px down, so
-//    less would let the next card cover it; more is a different layout than the README and the review gates know); a card that is lifted by being selected is left out.
+//    less would let the next card cover it; more is a different layout than the docs describe); a card that is lifted by being selected is left out.
 //    stackGeo answers step 42 for every stack, and a lift of 0 for the stacks of 1 to 3 cards everywhere and for every stack on the desktop; only a 4-card stack on the phone is lifted.
 //  - on the full table (20 discards and 5 melds a seat), on the phone sizes and on the desktop, the head character of every card of a 4-card stack, taken as the box 7..41 x 13..40.5
 //    stage px of the card, is hit-tested on a grid: at most DEEP_COVER percent of it may lie under the bottom bar (or off the screen), under a tile or label of the table,

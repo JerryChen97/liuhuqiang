@@ -5,7 +5,7 @@
 // 文字里直接写的数字，必须是这一步用到的某条规则断言列出的数。
 // 第 4 课（亮出来的牌）：每种亮牌（吃、碰、偎、提、跑）的生成条件、强制还是可选、谁能吃、胡息，都用脚本化的牌局让引擎真走一步（react），
 // 看它问了谁、生成了什么；场景里“手里 ＋ 翻出 → 亮出来的”每一行也让引擎真走一遍，和画的对一遍；课文里“一对”“三张一样”“N 种”“翻出了 X”
-// 这类说法和场景对一遍；每条规则断言配“该有”“不该有”的短语；台账里不是“已裁定”的规则，这一课的小结最后一段必须有免责句。
+// 这类说法和场景对一遍；每条规则断言配“该有”“不该有”的短语；还没定下来的规则，这一课的小结最后一段必须有免责句。
 // 前三课的文字小改（术语一句话说清、谁能吃、吃碰之后从谁翻牌、四个按钮、“手里凑成的门子”）：每个说法对应一条规则断言，引擎里能验的都让引擎验，
 // 界面上的做法（按钮）读 ui.js 核对；每处改动在 STEP_PHRASES 里钉在它所在的那一步，以后有人把那句话改没了就红。
 // 第 5、6 课和第二层开关那一步的文字小改（审查 PR #14、#8、#15、#16 里没红的注入）：SPOTS 把句子钉在“哪一步的哪个字段”（正文、答对的话、点错的提示、对比卡），
@@ -20,7 +20,8 @@ const fs = require('fs'), path = require('path');
 const E = require('../engine.js');
 const { specHu, COMBOS } = require('./hucheck.js');
 const TU = require('../tutorial.js');
-const README = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+// the rules and the notes on the code live in docs/ (README.md is the short introduction); a FACT's readme quote may be in any of them
+const README = ['README.md', 'docs/rules.md', 'docs/development.md'].map((f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8')).join('\n');
 const UI = fs.readFileSync(path.join(__dirname, '..', 'ui.js'), 'utf8');
 
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';          // 这里自己写一份，不用引擎的
@@ -33,11 +34,11 @@ const fail = (where, what) => { bad++; if (!quiet) console.log('FAIL', where + '
 const eq = (where, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) fail(where, 'got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); };
 const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++); return h; };
 const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
-// 规则台账（SPM/RULES_LEDGER.md，不在仓库里）的状态，2026-12-06 抄的。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
+// 各条规则编号的状态。第二层的课讲到“不是已裁定”的规则，小结里必须有免责句。
 const LEDGER_STATUS = { 'RL-01': '出处未核对', 'RL-02': '出处未核对', 'RL-03': '出处未核对', 'RL-04': '出处未核对', 'RL-05': '出处未核对', 'RL-06': '待补出处', 'RL-07': '出处未核对', 'RL-08': '出处未核对', 'RL-09': '待补出处', 'RL-10': '出处未核对',
   'RL-11': '已裁定', 'RL-12': '已裁定', 'RL-13': '已裁定', 'RL-14': '开关', 'RL-15': '出处未核对', 'RL-16': '出处未核对', 'RL-17': '占位', 'RL-18': '缺失', 'RL-19': '缺失', 'RL-20': '缺失', 'RL-21': '出处未核对', 'RL-22': '占位', 'RL-23': '占位', 'RL-24': '转述',
-  'RL-25': '开关', 'RL-26': '暂定', 'RL-28': '暂定', 'RL-29': '暂定', 'RL-30': '暂定' };          // RL-28：祁东名堂和囤 × 番（Jerry 2026-12-07 定了名堂表和算法，含糊处是 SPM 暂定的）
-  //          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，SPM 2026-12-07 补进台账（暂定、没开关；状态抄自 B-62，台账不在仓库里）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
+  'RL-25': '开关', 'RL-26': '暂定', 'RL-28': '暂定', 'RL-29': '暂定', 'RL-30': '暂定' };          // RL-28：祁东名堂和囤 × 番（名堂表和算法已定，含糊处是暂定的）
+  //          // RL-25 是跑牌自动进行的开关（PR #16）；RL-26 是翻牌人自己必须偎或提时别人不被问胡，2026-12-07 补进规则表（暂定、没开关）。FACTS.ownfirst 的 ledger 和这里的键是同一个写法，改一处另一处要跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
@@ -106,7 +107,7 @@ function sceneGroups(s) {
 }
 const allSame = (cs) => cs.every((t) => t === cs[0]);
 const TILE = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
-// 台账里 Jerry 已裁定的三条（台账不在仓库里；状态抄自 2026-12-06 版）。别的条目都不是“已裁定”，用到它们的课，小结最后一段要有免责句
+// 规则表里已裁定的三条。别的条目都不是“已裁定”，用到它们的课，小结最后一段要有免责句
 const LEDGER_RULED = ['RL-11', 'RL-12', 'RL-13'];
 const DISCLAIMER = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';
 // 每条规则断言配“课文里该有的说法”和“不该有的说法”（短语，不是逐字比对）：用到这条断言的步骤合起来，每个 must 至少出现一次，not 一次也不能出现
@@ -1369,7 +1370,7 @@ function checkFactText() {
       if (s.type === 'press') { const pk = (s.scene || []).find((x) => x.pick), BTN = pk ? pk.pick.map((o) => o[0]) : ['chi', 'peng', 'pass', 'hu']; if (pk && s.scene.some((x) => x.acts)) fail(where, 'a press step has either the four buttons or its own options, not both'); if (BTN.indexOf(s.answer) < 0) fail(where, 'press step with answer ' + s.answer); BTN.filter((k) => k !== s.answer).forEach((k) => { if (!s.wrong || !s.wrong[k]) fail(where, 'no hint for the wrong button ' + k); }); if (s.wrong && s.wrong[s.answer]) fail(where, 'a hint for the right button'); }
     });
   }
-  // 台账状态：用到“不是已裁定”的规则断言的课，小结最后一段必须是免责句
+  // 规则状态：用到“不是已裁定”的规则断言的课，小结最后一段必须是免责句
   for (const l of L) {
     const unruled = [...new Set([].concat(...l.steps.map((s) => (s.facts || []).map((f) => TU.FACTS[f] && TU.FACTS[f].ledger).filter((x) => x && LEDGER_RULED.indexOf(x) < 0))))];
     const recap = l.steps[l.steps.length - 1];
@@ -1659,7 +1660,7 @@ function checkFactText() {
       eq('a new rule set in MODES: the count and the names in the text', [TU.fmt('{modeCount}'), TU.fmt('{modeNames}').indexOf('测试玩法') >= 0], ['3', true]);
       eq('a new rule set in MODES: its tokens', [TU.fmt('{n:zzmode}'), TU.fmt('{deal:zzmode}'), TU.fmt('{deal1:zzmode}'), TU.fmt('{minHu:zzmode}'), TU.fmt('{name:zzmode}')], ['5', '9', '10', '2', '测试玩法']); });
     eq('MODES restored: the cards and the text are what they were', [JSON.stringify(TU.modeCards()), text()], [base.cards, base.text]); }
-  // 7. 第二层的免责句：讲到台账里不是“已裁定”的规则的课，小结最后一段必须是那句话 ------------------------------
+  // 7. 第二层的免责句：讲到还没定下来的规则的课，小结最后一段必须是那句话 ------------------------------
   for (const l of TU.LESSONS2) {
     const facts = [].concat(...l.steps.map((s) => s.facts || [])), unsettled = facts.filter((f) => [].concat((TU.FACTS[f] || {}).ledger || []).some((rl) => LEDGER_STATUS[rl] !== '已裁定'));
     const recap = l.steps[l.steps.length - 1], last = recap.text[recap.text.length - 1];
@@ -1757,7 +1758,7 @@ function checkFactText() {
       const f = TU.FACTS[id], src = [];
       if (f.readme) src.push('README：“' + f.readme + '”');
       if (f.engine) src.push('引擎行为（test/tutorial.js 检查 ' + [].concat(f.engine).join('、') + '）');
-      if (f.ledger) src.push('台账 ' + f.ledger);
+      if (f.ledger) src.push('规则编号 ' + f.ledger);
       if (f.ui) src.push('界面：' + f.ui);
       if (f.common) src.push('常识（常见麻将，不是本游戏的规则）');
       if (f.research) src.push('网上规则页的整理，没有核对（' + f.research + '）');

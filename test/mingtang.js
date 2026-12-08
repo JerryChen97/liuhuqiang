@@ -276,8 +276,8 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq('冷江 2026-12-07 ' + what, t.row, [20, 1, LJ[k].hu, names, unit, pays]);
     eq('冷江 2026-12-07 ' + what + ': the scores after the round', t.g.players.map((p) => p.score), pays);
   }
-  // 胡最后一张底牌 when another seat flips it (SPEC_lengjiang_20261207, the SPM's rulings: 牌墩最后一张被翻出来胡，不论谁翻，都算海底 ×2; 别人打出的最后一张不算), through Game.react and
-  // Game.win like the ten above. These are the SPM's reading, not the friend's numbers (his examples have 海底 only with 自摸): no 自摸 on top, and nobody pays.
+  // 胡最后一张底牌 when another seat flips it (the provisional reading: 牌墩最后一张被翻出来胡，不论谁翻，都算海底 ×2; 别人打出的最后一张不算), through Game.react and
+  // Game.win like the ten above. These are a provisional reading, not the friend's numbers (his examples have 海底 only with 自摸): no 自摸 on top, and nobody pays.
   const HAIDI = [
     ['15 胡的一点珠，别人翻出最后一张：15 × 2 × 2 = 60 胡', 'A', 'flip', true, ['一点珠', '海底胡'], 60, [0, 60, 0]],
     ['20 胡卡胡，别人翻出最后一张：20 × 2 × 2 = 80 胡', 'B', 'flip', true, ['卡胡', '海底胡'], 80, [0, 80, 0]],
@@ -301,7 +301,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
       eq('冷江 ' + k + ' ' + how + (last ? ' 海底' : '') + ': nobody is below 0, the two others get exactly 0', [t.res.pays.filter((v) => v < 0).length, t.res.pays[0], t.res.pays[2], t.g.players.map((p) => p.score < 0)], [0, 0, 0, [false, false, false]]);
     }
   }
-  // 放炮的人扣的是胡牌的人这一手所得，最多 100 (RL-24, kept by the SPM): 30 -> -30, 40 -> -40, 100 -> -100, and 200 -> -100
+  // 放炮的人扣的是胡牌的人这一手所得，最多 100 (RL-24, kept): 30 -> -30, 40 -> -40, 100 -> -100, and 200 -> -100
   { const got = []; for (const k of ['A', 'B', 'C']) { const t = await play(k, 'discard', false); got.push([t.res.unit, t.res.pays[2]]); }
     eq('冷江 放炮: the discarder loses what the winner gets (30, 40, 100)', got, [[30, -30], [40, -40], [100, -100]]);
     // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D0 (一块匾 with nothing on the table) on the dealer's first discard does

@@ -1,5 +1,5 @@
 // 一炮多响 (RL-29, Game option multiHu, on by default in both rule sets) on hand-built positions, and the proof that switching it off is the game as it was.
-// Every expected value below is written out by hand from the rule (SPM's nine points of 2026-12-08), none is read from the engine:
+// Every expected value below is written out by hand from the rule (nine points), none is read from the engine:
 //   * Only a DISCARD: every seat but the discarder's that can win is asked, in seat order from the discarder's next seat on, also after somebody said yes
 //     (the fourth argument of io.askHu lists who already did). Two or more say yes: all of them win. One: the ordinary win, and the result object has no `winners`.
 //     A no leaves the 过胡 value behind as always. 放炮必胡: nobody is asked, everybody who can win wins.

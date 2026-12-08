@@ -1,4 +1,4 @@
-// RL-30 (冷江 only, provisional: SPM's reading of what a 冷江 friend said on 2026-12-07) on hand-built positions, and the proof that 祁东 is the game it was on main.
+// RL-30 (冷江 only, provisional: a reading of what a 冷江 player said on 2026-12-07) on hand-built positions, and the proof that 祁东 is the game it was on main.
 // Every expected value below is written out by hand from the rule, none is read from the engine:
 //   1. A seat that can win on a card somebody DISCARDED (起胡 line reached, not ruled out by 过胡, not a 死手) and says no loses 30 胡息 of the running match at once.
 //      Nobody gains them. The score may go below zero. A card that was FLIPPED costs nothing, whoever flipped it.

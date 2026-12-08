@@ -1,7 +1,7 @@
-// The defaults the game ships with, pinned by value (STATUS B-18). Every expected value is WRITTEN OUT BELOW; nothing here is read from
+// The defaults the game ships with, pinned by value. Every expected value is WRITTEN OUT BELOW; nothing here is read from
 // engine.js and compared with itself. Other checks (flow.js, ting.js, ui.js ...) take the settings of a game from the engine
 // (g.mingPao, g.minHu, g.n, MODES[id].huDiscard ...), so when somebody changes a default by accident they follow it and stay green:
-// this file is what goes red. Changing a default on purpose means changing the number here in the same commit, and it should be a decision (Jerry's):
+// this file is what goes red. Changing a default on purpose means changing the number here in the same commit, and it should be a decision of the maintainer's:
 // CLAUDE.md names mingPao (打明跑, on in 祁东) and dealerDoubleTiDraw (off) as switches whose defaults nobody changes on their own.
 //  1. MODES.qidong and MODES.lengjiang, field by field, and no field that is not listed here (a new option has to be pinned before it can go in).
 //  2. What `new Game(io)` and `new Game(io, { mode })` make of them: the same numbers on the game itself, plus the game's own defaults: xingBonus 1,
@@ -54,7 +54,7 @@ const g1 = new E.Game({}, { mode: 'qidong', mingPao: false, dealerDoubleTiDraw: 
 eq('options given to one game: mingPao, dealerDoubleTiDraw, xingBonus, paoAuto', [g1.mingPao, g1.dealerDoubleTiDraw, g1.xingBonus, g1.paoAuto], [false, true, 2, false]);
 eq('options given to one game do not change MODES', [E.MODES.qidong.mingPao, E.MODES.qidong.paoAuto], [true, true]);
 eq('冷江 has no 翻醒 even when a game asks for it (放炮罚 has none)', new E.Game({}, { mode: 'lengjiang', xing: true }).xing, false);
-// 一炮多响 (RL-29): on in both rule sets (Jerry 2026-12-08: 允许一炮多响), and a game may switch it off
+// 一炮多响 (RL-29): on in both rule sets, and a game may switch it off
 eq('new Game(io).multiHu is on, in 冷江 too, and a game that says false has it off', [g0.multiHu, new E.Game({}, { mode: 'lengjiang' }).multiHu, new E.Game({}, { multiHu: false }).multiHu, new E.Game({}, { multiHu: false }).mode.multiHu], [true, true, false, false]);
 // RL-30 is 冷江's: 祁东 has no penalty for a declined discard, also when a game asks for one; a 冷江 game may switch both off
 eq('passPenalty: 祁东 0 whatever is asked, 冷江 30, a 冷江 game that says 0 has 0; huangPenalty of such a game 0', [new E.Game({}, { passPenalty: 30 }).passPenalty, new E.Game({}, { mode: 'lengjiang' }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).huangPenalty, 'passPenalty' in E.MODES.qidong], [0, 30, 0, 0, false]);

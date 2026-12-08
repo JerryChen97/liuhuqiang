@@ -18,7 +18,7 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // multiHu = 一炮多响 (RL-29): a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
 // Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
 // not forced), mingPao false. Game's options of the same names override them per game.
-// RL-30 (冷江 only, as the 冷江 friend put it on 2026-12-07; SPM's reading, provisional): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
+// RL-30 (冷江 only, as a 冷江 player put it on 2026-12-07; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
 // loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
 // 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
 const MODES = {
