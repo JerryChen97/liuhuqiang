@@ -126,3 +126,21 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .mres{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
 .mw{width:100%;padding-top:14px;border-top:1px solid rgba(239,234,219,.15)}.mwh{margin-bottom:12px;font-size:20px}.mwh .mut{font-size:14px}
 .ph .mr h2{font-size:36px!important}
+/* 本地存档 (B-76). .svr: the row of the start page with 继续上次的牌局 (.svc) and the way into the list; it is there only when something is saved. Desktop: at the right of the title, where the panel is empty,
+   so the page is no taller with it; phone: a row of its own under the subtitle. .sv: the list (.svi a slot: .svt name and what it holds, .sva its buttons; .bad one that cannot be read). */
+.svr{position:absolute;right:8px;top:6px;width:324px;display:flex;align-items:flex-start;gap:8px}.svr .svc{flex:1 1 0;min-width:0}
+.panel.sp .spb{position:relative}
+.svc{display:block;width:100%;box-sizing:border-box;padding:7px 12px;border:0;border-radius:12px;background:rgba(232,184,74,.16);box-shadow:inset 0 0 0 1px rgba(232,184,74,.6);color:#F4EFE1;text-align:left;cursor:pointer;font:inherit}
+.svc b{display:block;font-size:15px;color:#E8B84A}.svc small{display:block;font-size:11px;line-height:1.45;color:#D9E0D8}
+.svc:active{transform:translateY(1px)}.svc:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
+.svr .tog{flex:none;margin-left:auto;height:32px;border:0;cursor:pointer}
+.ph .svr{position:static;width:auto;align-items:stretch;margin:-6px 0 12px}.ph .svc b{font-size:17px}.ph .svc small{font-size:13px}
+.ph .svr .tog{flex:none;height:auto;min-height:46px;padding:0 12px}
+.panel.sv .svh,.ph .panel.sv .svh{margin:0 0 8px;font:900 30px 'Noto Serif SC','Songti SC','STSong','SimSun',serif!important;letter-spacing:4px}
+.panel.sv{width:640px;box-sizing:border-box}.ph .panel.sv{width:auto;flex:1 1 auto}
+.svi{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(239,234,219,.15)}
+.svt{flex:1 1 0;min-width:0}.svt b{display:block;font-size:15px;overflow-wrap:anywhere}.svt small{display:block;font-size:12px;line-height:1.5;color:#AEB9AF}
+.svi.bad .svt small{color:#E8A090}
+.sva{flex:none;display:flex;gap:6px}.sva .tog{border:0;cursor:pointer;height:32px;padding:0 12px;white-space:nowrap}
+.svin{width:100%;box-sizing:border-box;height:36px;padding:0 10px;border:0;border-radius:8px;background:#EFEADB;color:#1E3B35;font:inherit;font-size:16px}
+.ph .svi{flex-direction:column;align-items:stretch;gap:8px}.ph .svt b{font-size:17px}.ph .svt small{font-size:13px}.ph .sva .tog{height:46px;flex:1 1 0}
