@@ -1,0 +1,21 @@
+name: docs
+# test/tutorial.js checks the lessons against README.md, so a change to README.md runs it (seconds, no browser). ci.yml does not run on documentation alone.
+on:
+  pull_request:
+    paths: ['README.md']
+  push:
+    branches: [main]
+    paths: ['README.md']
+permissions:
+  contents: read
+jobs:
+  readme:
+    name: readme (test/tutorial.js)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node test/tutorial.js

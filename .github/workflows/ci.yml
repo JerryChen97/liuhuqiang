@@ -1,8 +1,12 @@
 name: CI
 on:
+  # Changes to documentation alone (Markdown, docs/, LICENSE, pictures) do not run the game's checks: nothing they test changed.
+  # README.md is read by test/tutorial.js, so a change to it runs that one check (docs.yml) instead. main has no required checks, so a skipped run blocks nothing.
   pull_request:
+    paths-ignore: &docs ['**.md', 'docs/**', 'LICENSE', '**.png', '**.gif', '**.jpg']
   push:
     branches: [main]
+    paths-ignore: *docs
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
   contents: read
