@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, multi, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -2897,6 +2897,217 @@ async function arrangeChecks(browser) {
   // part 6 minutes of the CI's ui job; ARR_GAMES=1 ONLY=arrange runs only these
   await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
 }
+// ---- 本地存档 (B-76, ONLY=saves) ---------------------------------------------------------------------------------------------
+// The game is saved by itself into localStorage (hnzp.saves.v1) each time the player is asked for a card and when a round has ended; the start page then has 继续上次的牌局 and 存档.
+// On 320×568, 375×620 and the desktop, 祁东 and 冷江 (one of them with 手动理牌):
+//  - nothing saved: the start page has no row and no key is written by opening it;
+//  - in the middle of a round, with a card moved to another stack and 立直 on: the page is loaded again → the row is there, says the rule set and the round, lies inside the panel clear of the
+//    title, the rule sets and the buttons, can be hit, and the page scrolls no further than SV_MORE stage px more than without a save (desktop: no more at all) → 继续 → the game is
+//    what it was (every hand, meld, discard, the deck in its order, dealer, round, scores, 过胡 / 臭牌 marks, whose turn, the cards that can be played, 立直 and 自动胡, the stacks as the player
+//    laid them, the cards of the fan as drawn) → a card is played and the game goes on;
+//  - on the result page: loaded again → 继续 → the same result page, word for word → 下一局 deals the next round;
+//  - the list: ten slots (one broken, one with markup for a name): ten rows, the full note, the broken one says 读不了 and has only 删除, the markup is drawn as text; 删除 asks for a second tap
+//    (a tap elsewhere takes the question back), 改名 with the button and with Enter, 继续 from a copy; nothing is wider than the panel, 返回 is in view;
+//  - 保存并退出: with ten slots it says so and stays; with nine it makes the tenth and goes back to the start page; the armed bar of the phone stays inside its 480;
+//  - broken stores (not JSON, another version, wrong shapes, a slot whose cards do not add up, a result with markup in it): the page opens without an error and a game can be started;
+//  - localStorage that throws, and one that is full: the game is played, nothing is saved, the table says so once.
+const SV_KEY = 'hnzp.saves.v1', SV_MORE = 100;
+const SV_STATE = `(()=>{const P=G.players;return JSON.stringify({mode:G.mode.id,sw:[G.huDiscard,G.mustHuDiscard,G.mingPao,G.paoAuto,G.multiHu,G.xing,G.scoring],dealer:G.dealer,round:G.round,matches:G.matches,nDiscards:G.nDiscards,deck:G.deck,cur:G.cur,
+players:P.map((p)=>({score:p.score,total:p.total,hand:p.hand,melds:p.melds,discards:p.discards,noChi:[...p.noChi].sort(),noPeng:[...p.noPeng].sort(),passedHu:p.passedHu,dead:p.dead,mingpao:p.mingpao,played:p.played})),
+pending:U.pending&&[U.pending.type,U.pending.opts],lizhi:U.lizhi&&[U.lizhi.sig,U.lizhi.auto],auto:U.auto,lay:U.auto?null:U.lay,result:U.result&&U.result.type,
+fan:[...document.querySelectorAll('#stage .fan button')].map((b)=>b.dataset.g+'.'+b.dataset.k+'.'+b.dataset.t).join(' '),pills:[...document.querySelectorAll('#stage .pill')].map((e)=>e.textContent).join('|')})})()`;
+const SV_ROW = `(()=>{const p=document.querySelector('#stage .panel'),sb=p.querySelector('.spb'),row=p.querySelector('.svr'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+const max=sb.scrollHeight-sb.clientHeight;if(!row)return {row:false,max:max/1,k:U.k};const c=row.querySelector('.svc'),o=row.querySelector('[data-act=sv-open]'),start=p.querySelector('[data-act=start]');
+const hits=(a,b)=>a&&b&&a.l<b.r-0.5&&b.l<a.r-0.5&&a.t<b.b-0.5&&b.t<a.b-0.5;const rr=R(row),T=(e)=>{const g=document.createRange();g.selectNodeContents(e);return R(g)},others=[T(p.querySelector('h1')),T(p.querySelector('h1+p')),R(p.querySelector('.modes'))];      // the words of the title and of the line under it (their boxes are as wide as the panel), the box of the rule sets
+const hit=(e)=>{if(!e)return false;const r=e.getBoundingClientRect(),h=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return !!h&&(h===e||e.contains(h))};
+return {row:true,max,k:U.k,cont:c?c.textContent:null,open:o?o.textContent:null,inPanel:rr.l>=R(sb).l-0.5&&rr.r<=R(sb).r+0.5,over:others.filter((x)=>hits(rr,x)).length,kidsOver:hits(c&&R(c),o&&R(o)),area:[c?R(c).w*R(c).h:null,o?R(o).w*R(o).h:null],hit:[hit(c),hit(o)],
+start:(()=>{const r=R(start);return r.t>=0&&r.b<=innerHeight+0.5&&hit(start)})(),wide:[sb.scrollWidth,sb.clientWidth],doc:[document.documentElement.scrollWidth,innerWidth]}})()`;
+const SV_LIST = `(()=>{const p=document.querySelector('#stage .panel.sv');if(!p)return null;const pr=p.getBoundingClientRect(),back=p.querySelector('[data-act=sv-close]').getBoundingClientRect();
+return {rows:[...p.querySelectorAll('.svi')].map((e)=>({bad:e.classList.contains('bad'),name:(e.querySelector('.svt b')||{}).textContent,line:(e.querySelector('.svt small')||{}).textContent,acts:[...e.querySelectorAll('button')].map((b)=>b.dataset.act.replace(/-\\d+$/,'')+':'+b.textContent).join(' '),input:!!e.querySelector('input')})),
+full:!!p.querySelector('.svf'),msg:(p.querySelector('.svm')||{}).textContent||'',wide:[...p.querySelectorAll('*')].filter((e)=>{const r=e.getBoundingClientRect();return r.width&&(r.right>pr.right+0.5||r.left<pr.left-0.5)}).length,
+small:[...p.querySelectorAll('button')].filter((b)=>{const r=b.getBoundingClientRect();return r.width*r.height<1400}).length,imgs:document.querySelectorAll('#stage img, #stage script').length,xss:!!window.__xss,
+back:back.top>=0&&back.bottom<=innerHeight+0.5,inStage:pr.left>=-0.5&&pr.right<=innerWidth+0.5&&pr.top>=-0.5&&pr.bottom<=innerHeight+0.5,stored:(()=>{try{return JSON.parse(localStorage.getItem(${JSON.stringify(SV_KEY)})).slots.map((x)=>x.id+'='+x.name)}catch(e){return null}})()}})()`;
+async function savesStep(browser, w, h, isPhone, mode, manual) {
+  const name = browser.browserType().name(), tag = name + ' saves ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + ' ' + mode + (manual ? ' 手动理牌' : '');
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel)), load = async () => { await pg.reload(); await pg.waitForTimeout(250); };
+  const stored = () => pg.evaluate((k) => localStorage.getItem(k), SV_KEY), pickMode = async () => { if (mode !== 'qidong') { await press('[data-mode=' + mode + ']'); await pg.waitForTimeout(40); } };
+  // plays for the player until `until` says stop: 吃, 碰 and 跑 whenever asked (a card is only played after one of them, or as the dealer), 过 to a win, the first card that can be played; on a result page: 下一局
+  // (the computers' waits are cut to a thirtieth for it: SPEEDS is the page's own table of waits, and nothing is stored by changing it here)
+  const play = async (until) => {
+    await pg.evaluate(`U.fast=false;U.speed='fast';SPEEDS.fast=0.03`);
+    for (const t0 = Date.now(); Date.now() - t0 < 90000;) {
+      const s = await pg.evaluate(`(()=>{const p=U.pending;return {t:U.result?'result':p?p.type:'',round:G.round,played:G.players[0].played||0,melds:G.players[0].melds.length}})()`);
+      if (until(s)) return s;
+      if (s.t === 'result') await pg.evaluate('U.next()'); else if (s.t === 'discard') await pg.evaluate('U.pending.resolve(U.pending.opts[0])'); else if (s.t) await pg.evaluate(`U.pending.resolve(U.pending.type==='chi'?U.pending.plans[0]:U.pending.type!=='hu')`);
+      await pg.waitForTimeout(15);
+    }
+    fail(tag, 'the game did not get where the check wanted it'); return null;
+  };
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const row0 = await pg.evaluate(SV_ROW);
+  if (row0.row || (await stored()) !== null) fail(tag, 'a page nobody played on has the row of saves, or wrote the key: ' + JSON.stringify([row0.row, await stored()]));
+  if (manual) await pg.evaluate(`setAuto(false)`);
+  await pickMode(); await press('[data-act=start]');
+  if ((await stored()) !== null && !(await pg.evaluate(`!!(U.pending&&U.pending.type==='discard')`))) fail(tag, 'something was saved before the player was asked for a card');
+  await play((s) => s.t === 'discard' && s.melds >= 1 && s.played >= 1);
+  // the player's own doing while the card is chosen: a card into another stack (手动理牌), 立直 on with 自动胡 off
+  if (manual) await pg.evaluate(`(()=>{for(let g=0;g<U.lay.length;g++)for(const to of [{gap:0},{stack:U.lay.length-1},{gap:U.lay.length}]){const r=layMove(U.lay,g,0,to);if(!r.err){U.lay=r.lay;render();return}}})()`);
+  await pg.evaluate(`(()=>{U.lizhi={sig:'3,13',auto:false};render()})()`);
+  const before = await pg.evaluate(SV_STATE), b0 = JSON.parse(before);
+  if (manual && JSON.stringify(b0.lay) === JSON.stringify(await pg.evaluate('stacksOf(G.players[0].hand)'))) fail(tag, 'the check did not move a card to another stack');
+  // ---- loaded again in the middle of a round
+  await load();
+  const row = await pg.evaluate(SV_ROW), k = row.k;
+  await pg.screenshot({ path: path.join(OUT, name + '-saves-start-' + w + 'x' + h + '-' + mode + '.png') });
+  if (!row.row || !row.cont || row.cont.indexOf('继续上次的牌局') !== 0) fail(tag, 'after loading the page again the start page has no 继续上次的牌局: ' + JSON.stringify(row));
+  else {
+    const want = ENGINE_MODES[mode].name + ' 第 ' + b0.round + ' 局';
+    if (row.cont.indexOf(want) < 0 || !/\d\d-\d\d \d\d:\d\d/.test(row.cont) || row.cont.indexOf('我 ' + (mode === 'qidong' && b0.players[0].score > 0 ? '+' : '') + b0.players[0].score) < 0) fail(tag, '继续上次的牌局 must say the rule set, the round, the scores and the time: "' + row.cont + '", want "' + want + '"');
+    if (row.open !== '存档（1）') fail(tag, 'the way into the list reads "' + row.open + '", want 存档（1）');
+    if (!row.inPanel || row.over || row.kidsOver) fail(tag, 'the row of saves leaves the panel or lies on the title, the rule sets or itself: ' + JSON.stringify([row.inPanel, row.over, row.kidsOver]));
+    if (!row.hit[0] || !row.hit[1] || row.area.some((a) => a < 2200)) fail(tag, '继续 and 存档 must be hit and at least 2200 px² each: ' + JSON.stringify([row.hit, row.area.map(Math.round)]));
+    if (!row.start) fail(tag, 'with the row of saves the 开始 button is out of view or covered');
+    if (row.wide[0] > row.wide[1] || row.doc[0] > row.doc[1]) fail(tag, 'the start page with the row of saves scrolls sideways: ' + JSON.stringify([row.wide, row.doc]));
+    // how much further the page scrolls than without a save (same page, same hint state, the store taken away and put back)
+    await pickMode(); const withRow = (await pg.evaluate(SV_ROW)).max, keep = await stored();
+    await pg.evaluate((k2) => localStorage.removeItem(k2), SV_KEY); await load(); await pickMode(); const bare = (await pg.evaluate(SV_ROW)).max;
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, keep]); await load();
+    console.log('    ' + tag + ': the start page scrolls ' + bare + ' px without a save, ' + withRow + ' px with one (stage px)');
+    if (withRow - bare > (isPhone ? SV_MORE : 0)) fail(tag, 'the row of saves makes the start page scroll ' + (withRow - bare) + ' stage px further (' + bare + ' → ' + withRow + '), limit ' + (isPhone ? SV_MORE : 0));
+  }
+  await press('[data-act=sv-cont]'); await pg.waitForTimeout(300);
+  const after = await pg.evaluate(SV_STATE);
+  if (after !== before) { const a = JSON.parse(after), diff = Object.keys(b0).filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b0[key])); fail(tag, 'after 继续 the game is not what it was: ' + diff.map((key) => key + ' ' + JSON.stringify(b0[key]).slice(0, 160) + ' → ' + JSON.stringify(a[key]).slice(0, 160)).join('; ')); }
+  await pg.screenshot({ path: path.join(OUT, name + '-saves-resumed-' + w + 'x' + h + '-' + mode + '.png') });
+  await pg.evaluate('U.lizhi=null');
+  // ---- 保存并退出: the armed bar, a copy is made, the start page is back
+  await press('[data-act=menu]'); await pg.waitForTimeout(60);
+  const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const b=q.parentElement,st=document.getElementById('stage').getBoundingClientRect();const rs=[...b.children].map((e)=>e.getBoundingClientRect()).filter((r)=>r.width);
+return {text:q.textContent,out:rs.filter((r)=>r.left<st.left-0.5||r.right>st.right+0.5).length,over:rs.filter((r,i)=>i&&r.left<rs[i-1].right-0.5).length,area:q.getBoundingClientRect().width*q.getBoundingClientRect().height,menu:b.querySelector('[data-act=menu]').textContent}})()`);
+  if (!bar || bar.text !== '保存并退出' || bar.menu !== '再点一次：换玩法') fail(tag, 'after one tap on 换玩法 the bar must offer 保存并退出 beside 再点一次：换玩法: ' + JSON.stringify(bar));
+  else if (bar.out || bar.over) fail(tag, 'the armed top bar leaves the stage or its chips lie on each other: ' + JSON.stringify(bar));
+  if (bar) { await press('[data-act=svquit]'); await pg.waitForTimeout(350); }
+  const st1 = await pg.evaluate(`({started:U.started,row:${SV_ROW}})`), ids1 = JSON.parse(await stored()).slots.map((x) => x.name);
+  if (st1.started || st1.row.open !== '存档（2）' || ids1.length !== 2 || ids1[1] !== ENGINE_MODES[mode].name + ' 第 ' + b0.round + ' 局') fail(tag, '保存并退出 must make a named copy and go back to the start page: ' + JSON.stringify([st1.started, st1.row.open, ids1]));
+  // ---- a new game at 第 1 局 that has not asked the player for a card yet: 保存并退出 must not copy the 'auto' slot, which is still the game left before (PR #42 review)
+  { const fresh = await pg.evaluate((k2) => { const n0 = JSON.parse(localStorage.getItem(k2)).slots.length; document.querySelector('#stage [data-act=start]').click(); const asked = !!(U.pending && U.pending.type === 'discard'); svQuit();
+      return { asked, n0, n1: JSON.parse(localStorage.getItem(k2)).slots.length, msg: U.msg, started: U.started }; }, SV_KEY);
+    if (!fresh.asked && (fresh.n1 !== fresh.n0 || !fresh.started || fresh.msg !== '这一局还没有能存的进度：等轮到你打牌时再存')) fail(tag, '保存并退出 right after 开始 copied the game left before, or said nothing: ' + JSON.stringify(fresh));
+    await load(); }
+  // ---- the copy is taken up from the list, a card is played, the round is played out; on the result page the page is loaded again
+  await press('[data-act=sv-open]'); await pg.waitForTimeout(60); await press('[data-act=sv-go-1]'); await pg.waitForTimeout(300);
+  const again = JSON.parse(await pg.evaluate(SV_STATE));
+  for (const key of ['deck', 'players', 'pending', 'dealer', 'round', 'fan']) if (key !== 'fan' || !manual) if (JSON.stringify(again[key]) !== JSON.stringify(b0[key])) fail(tag, 'the copy taken up from the list differs in ' + key);
+  await play((s) => s.t === 'result');
+  const res0 = await pg.evaluate(`({text:document.querySelector('#stage .ov .panel').innerText,state:${SV_STATE}})`), endSlot = JSON.parse(await stored()).slots.find((x) => x.id === 'auto');
+  await load();
+  const rowEnd = await pg.evaluate(SV_ROW);
+  if (!rowEnd.cont || rowEnd.cont.indexOf('局打完') < 0) fail(tag, 'a save taken on the result page must say the round is over: ' + JSON.stringify(rowEnd.cont));
+  await press('[data-act=sv-cont]'); await pg.waitForTimeout(300);
+  const res1 = await pg.evaluate(`({text:(document.querySelector('#stage .ov .panel')||{}).innerText,state:${SV_STATE}})`);
+  if (res1.text !== res0.text) fail(tag, 'after 继续 the result page is not the one that was there:\n' + res0.text + '\n→\n' + res1.text);
+  if (res1.state !== res0.state) fail(tag, 'after 继续 on the result page the game is not what it was');
+  await pg.screenshot({ path: path.join(OUT, name + '-saves-result-' + w + 'x' + h + '-' + mode + '.png') });
+  const r0 = JSON.parse(res0.state).round;
+  await press('[data-act=next]'); const nx = await play((s) => s.round > r0 && (s.t === 'discard' || s.t === 'result'));
+  if (!nx) fail(tag, '下一局 after 继续 on the result page did not deal the next round');
+  // ---- the list with ten slots: one broken, one with markup for a name
+  const good = JSON.parse(await stored()).slots.find((x) => x.id === 'auto');
+  const ten = await pg.evaluate(([k2, g]) => {
+    const slots = [g]; for (let i = 1; i < 10; i++) { const c = JSON.parse(JSON.stringify(g)); c.id = 's' + i; c.name = i === 3 ? '<img src=x onerror="window.__xss=1">' : '第' + i + '份'; c.t = g.t - i * 3600000; slots.push(c); }
+    slots[5].data.game.players[0].hand[0] = 4; slots[5].data.game.players[0].hand[1] = 4; slots[5].data.game.players[0].hand[2] = 4;
+    localStorage.setItem(k2, JSON.stringify({ v: 1, slots })); return slots.length;
+  }, [SV_KEY, good]);
+  await load(); await pg.waitForTimeout(100);
+  if ((await pg.evaluate(SV_ROW)).open !== '存档（' + ten + '）') fail(tag, 'ten slots: the start page does not say 存档（10）');
+  await press('[data-act=sv-open]'); await pg.waitForTimeout(80);
+  let L = await pg.evaluate(SV_LIST);
+  await pg.screenshot({ path: path.join(OUT, name + '-saves-list-' + w + 'x' + h + '-' + mode + '.png') });
+  if (!L || L.rows.length !== 10) fail(tag, 'the list must have ten rows: ' + JSON.stringify(L && L.rows.length));
+  else {
+    if (!L.full) fail(tag, 'with ten slots the list must say it is full');
+    if (!L.rows[5].bad || L.rows[5].line.indexOf('读不了') < 0 || L.rows[5].acts !== 'sv-del:删除') fail(tag, 'a slot whose cards do not add up must read 读不了 and have only 删除: ' + JSON.stringify(L.rows[5]));
+    if (L.rows.filter((x) => x.bad).length !== 1) fail(tag, 'only the broken slot may read 读不了: ' + JSON.stringify(L.rows.map((x) => x.bad)));
+    if (L.rows[0].acts !== 'sv-go:继续 sv-del:删除' || L.rows[1].acts !== 'sv-go:继续 sv-ren:改名 sv-del:删除') fail(tag, 'the buttons of a slot: ' + JSON.stringify([L.rows[0].acts, L.rows[1].acts]));
+    if (L.rows[3].name !== '<img src=x onerror="' || L.imgs || L.xss) fail(tag, 'a name with markup must be drawn as text (20 characters of it): ' + JSON.stringify([L.rows[3].name, L.imgs, L.xss]));
+    if (L.wide || !L.back || !L.inStage || L.small) fail(tag, 'the list: ' + L.wide + ' element(s) wider than the panel, 返回 in view: ' + L.back + ', panel inside the screen: ' + L.inStage + ', buttons under 1400 px²: ' + L.small);
+    // 删除: the first tap asks, a tap on another button takes the question back, the second tap deletes
+    await press('[data-act=sv-del-5]'); await pg.waitForTimeout(40); L = await pg.evaluate(SV_LIST);
+    if (L.rows.length !== 10 || L.rows[5].acts !== 'sv-del:再点一次：删除' || L.stored.length !== 10) fail(tag, 'the first tap on 删除 must only ask: ' + JSON.stringify(L.rows[5]));
+    await press('[data-act=sv-ren-2]'); await pg.waitForTimeout(40); await press('[data-act=sv-no-2]'); await pg.waitForTimeout(40); L = await pg.evaluate(SV_LIST);
+    if (L.rows[5].acts !== 'sv-del:删除' || L.rows.length !== 10) fail(tag, 'a tap elsewhere must take the 删除 question back');
+    await press('[data-act=sv-del-5]'); await pg.waitForTimeout(40); await press('[data-act=sv-del-5]'); await pg.waitForTimeout(60); L = await pg.evaluate(SV_LIST);
+    if (L.rows.length !== 9 || L.stored.length !== 9 || L.stored.some((x) => x.indexOf('s5=') === 0) || L.full) fail(tag, 'the second tap on 删除 must delete that slot and no other: ' + JSON.stringify(L.stored));
+    // 改名: with the button, and with Enter; an empty name changes nothing
+    await press('[data-act=sv-ren-1]'); await pg.waitForTimeout(40); await pg.fill('#stage .svin', '周末那一局'); await press('[data-act=sv-ok-1]'); await pg.waitForTimeout(60);
+    await press('[data-act=sv-ren-2]'); await pg.waitForTimeout(40); await pg.fill('#stage .svin', '回车改的名'); await pg.press('#stage .svin', 'Enter'); await pg.waitForTimeout(60);
+    await press('[data-act=sv-ren-4]'); await pg.waitForTimeout(40); await pg.fill('#stage .svin', '   '); await press('[data-act=sv-ok-4]'); await pg.waitForTimeout(60);
+    L = await pg.evaluate(SV_LIST);
+    if (L.rows[1].name !== '周末那一局' || L.rows[2].name !== '回车改的名' || L.stored[1] !== 's1=周末那一局' || L.stored[2] !== 's2=回车改的名' || L.stored[4] !== 's4=第4份' || L.rows.some((x) => x.input)) fail(tag, '改名: ' + JSON.stringify([L.rows.map((x) => x.name), L.stored]));
+    await press('[data-act=sv-close]'); await pg.waitForTimeout(40);
+    if (!(await pg.evaluate(SV_ROW)).row || await pg.evaluate('!!U.sv')) fail(tag, '返回 must bring the start page back');
+  }
+  // ---- ten slots: 保存并退出 says so and stays; the game goes on
+  await pg.evaluate(([k2, g]) => { const s = JSON.parse(localStorage.getItem(k2)); while (s.slots.length < 10) { const c = JSON.parse(JSON.stringify(g)); c.id = 'x' + s.slots.length; s.slots.push(c); } localStorage.setItem(k2, JSON.stringify(s)); }, [SV_KEY, good]);
+  await load(); await press('[data-act=sv-cont]'); await pg.waitForTimeout(250); await play((s) => s.t === 'discard');
+  await press('[data-act=menu]'); await pg.waitForTimeout(40); await press('[data-act=svquit]'); await pg.waitForTimeout(300);
+  const fullMsg = await pg.evaluate(`({started:U.started,msg:U.msg,n:JSON.parse(localStorage.getItem(${JSON.stringify(SV_KEY)})).slots.length,box:[...document.querySelectorAll('#stage [aria-live]')].some((e)=>e.textContent.indexOf('10 份')>=0)})`);
+  if (!fullMsg.started || fullMsg.n !== 10 || !fullMsg.box) fail(tag, 'with ten slots 保存并退出 must say so on the table, save nothing more and stay in the game: ' + JSON.stringify(fullMsg));
+  // ---- broken stores: the page opens, says nothing, a game can be played and is saved over them
+  const BADS = ['not json', '{"v":2,"slots":[]}', '{"v":1,"slots":"x"}', '[]', 'null', '{"v":1,"slots":[null,3,{"id":"auto"},{"id":"<b>"},{"id":"auto","data":{"game":{"v":1}}}]}',
+    // a result page with markup where the name of a meld is looked up
+    (() => { const x = JSON.parse(JSON.stringify(endSlot)), r = x.data.ui.result; if (r.type === 'win') r.h.groups[0].kind = '<img src=x onerror="window.__xss=1">'; else r.type = '<img src=x onerror="window.__xss=1">'; return JSON.stringify({ v: 1, slots: [x] }); })(),
+    (() => { const x = JSON.parse(JSON.stringify(endSlot)); x.data.ui.result = null; return JSON.stringify({ v: 1, slots: [x] }); })()];
+  // (the slot those two are made from is a good one: it is the one the result page was taken up from above)
+  for (const raw of BADS) {
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, raw]); await load();
+    const r = await pg.evaluate(`({row:${SV_ROW},panel:!!document.querySelector('#stage .panel.sp [data-act=start]'),xss:!!window.__xss})`);
+    if (!r.panel || r.row.cont || r.xss) fail(tag, 'a broken store (' + raw.slice(0, 40) + ') must leave the start page as it is, without 继续: ' + JSON.stringify(r.row.cont));
+    if (r.row.row) { await press('[data-act=sv-open]'); await pg.waitForTimeout(40); const l = await pg.evaluate(SV_LIST); if (!l || l.rows.some((x) => !x.bad) || l.xss || l.imgs) fail(tag, 'a broken store (' + raw.slice(0, 40) + '): every slot must read 读不了: ' + JSON.stringify(l && l.rows)); await press('[data-act=sv-close]'); }
+  }
+  await pickMode(); await press('[data-act=start]'); await play((s) => s.t === 'discard' && s.played >= 1);
+  const healed = await pg.evaluate(`(()=>{const s=JSON.parse(localStorage.getItem(${JSON.stringify(SV_KEY)}));return [s.v,s.slots.length,s.slots[0].id,!!svOpen(s.slots[0])]})()`);
+  if (healed.join() !== '1,1,auto,true') fail(tag, 'a game played over a broken store must save itself as the one good slot: ' + healed.join());
+  const keys = await pg.evaluate('Object.keys(localStorage).sort().join()');
+  if (keys.split(',').some((key) => [SV_KEY, 'hnzp.speed.v1', 'hnzp.arrange.v1', 'hnzp.tutorial.v1'].indexOf(key) < 0)) fail(tag, 'the page wrote a key nobody knows: ' + keys);
+  await ctx.close();
+  console.log('  ' + tag + ': checked');
+}
+// localStorage that throws (private mode) and one that takes nothing (full): the game is played, nothing is saved, the table says so once
+async function savesNoStore(browser, w, h, isPhone, how) {
+  const name = browser.browserType().name(), tag = name + ' saves ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + ' ' + how;
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  await ctx.addInitScript(how === 'no localStorage' ? () => { const bad = () => { throw new Error('storage disabled'); }; Object.defineProperty(window, 'localStorage', { get: bad }); }
+    : () => { Storage.prototype.setItem = function () { throw new DOMException('full', 'QuotaExceededError'); }; });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  if ((await pg.evaluate(SV_ROW)).row) fail(tag, 'the start page has the row of saves');
+  await (isPhone ? pg.tap('[data-act=start]') : pg.click('[data-act=start]')); await pg.evaluate(`U.speed='fast';SPEEDS.fast=0.03`);
+  const notes = [];
+  for (let i = 0, turns = 0; i < 2500 && turns < 3; i++) {
+    const t = await pg.evaluate(`U.result?'result':U.pending?U.pending.type:''`);
+    if (t === 'discard') { turns++; notes.push(await pg.evaluate(`(()=>{const e=document.querySelector('#stage .svw');return e?e.textContent:''})()`)); await pg.evaluate('U.pending.resolve(U.pending.opts[0])'); }
+    else if (t === 'result') await pg.evaluate('U.next()'); else if (t) await pg.evaluate(`U.pending.resolve(U.pending.type==='chi'?null:false)`);
+    await pg.waitForTimeout(15);
+  }
+  if (notes.length !== 3 || notes[0].indexOf('存不了') < 0 || notes[1] || notes[2]) fail(tag, 'the table must say once, at the first card the player is asked for, that the game cannot be saved: ' + JSON.stringify(notes));
+  await pg.reload(); await pg.waitForTimeout(250);
+  if ((await pg.evaluate(SV_ROW)).row || !(await pg.evaluate(`!!document.querySelector('#stage [data-act=start]')`))) fail(tag, 'after loading again the start page must be there, without a save');
+  await ctx.close();
+  console.log('  ' + tag + ': checked');
+}
+async function savesChecks(browser) {
+  await savesStep(browser, 320, 568, true, 'qidong', true);
+  if (process.env.SAVES_QUICK) { await savesNoStore(browser, 375, 620, true, 'no localStorage'); return; }          // SAVES_QUICK=1: one phone only, for calibrating the checks against a broken copy of the page
+  await savesStep(browser, 375, 620, true, 'lengjiang', false);
+  await savesStep(browser, 1280, 800, false, 'lengjiang', true);
+  await savesStep(browser, 1280, 800, false, 'qidong', false);
+  await savesNoStore(browser, 375, 620, true, 'no localStorage');
+  await savesNoStore(browser, 1280, 800, false, 'a full localStorage');
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
@@ -2927,7 +3138,7 @@ async function arrangeChecks(browser) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of GEOM_PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
-  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring'], part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || (SHARD === '2') === (LATE.indexOf(k) >= 0));      // ONLY=dealer,melds: just those parts
+  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || (SHARD === '2') === (LATE.indexOf(k) >= 0));      // ONLY=dealer,melds: just those parts
   { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
     const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
     const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
@@ -2962,6 +3173,7 @@ async function arrangeChecks(browser) {
     if (part('fly')) await flyChecks(browser);
     if (part('arrange')) await arrangeChecks(browser);
     if (part('multi')) { for (const [w, h] of [[320, 568], [375, 620], [430, 932]]) await multiPages(browser, name, w, h, true); await multiPages(browser, name, 1280, 800, false); }
+    if (part('saves')) await savesChecks(browser);
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
   }
