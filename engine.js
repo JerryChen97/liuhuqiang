@@ -16,11 +16,14 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // 冷江 plays 放炮罚 as one 冷江 friend describes it (名堂, 胡息 added up to 100, 剥皮 settlement; RL-24). What he did not mention
 // follows the 娄底放炮罚 rule pages (白金岛, 多乐, 老友, 福游网络, a Zhihu write-up; RL-23): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
 // multiHu = 一炮多响 (RL-29): a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
-// Three details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
-// not forced), mingPao false, huangPenalty 0 (a drawn round costs nothing). Game's options of the same names override them per game.
+// Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
+// not forced), mingPao false. Game's options of the same names override them per game.
+// RL-30 (冷江 only, as the 冷江 friend put it on 2026-12-07; SPM's reading, provisional): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
+// loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
+// 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30 }
 };
 
 function comboHu(g) {
@@ -246,7 +249,7 @@ const AI = {
 };
 
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty / passPenalty may be overridden per game.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
@@ -268,6 +271,9 @@ class Game {
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
     this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
+    // RL-30: what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
+    this.passPenalty = this.scoring === 'fangpao' ? pick('passPenalty', base.passPenalty || 0) : 0;
+    this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
     this.players = Array.from({ length: this.n }, () => ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
     this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
@@ -368,6 +374,7 @@ class Game {
     this.dealer = f.winner; this.cur = null;
     const res = { type: 'win', winner: f.winner, h: f.h, src, from, xing: f.xing, unit: f.unit, pays, mingtang: f.mingtang, qd: f.qd };
     if (parts.length > 1) res.winners = parts;
+    if (this.fines.some((v) => v)) res.fines = this.fines.slice();
     await this.emit('win', res);
     return res;
   }
@@ -375,7 +382,8 @@ class Game {
     this.cur = null;
     const pays = Array(this.n).fill(0);
     if (this.scoring === 'fangpao' && this.huangPenalty) { pays[this.dealer] -= this.huangPenalty; this.players[this.dealer].score += pays[this.dealer]; }
-    const res = { type: 'huang', pays }; await this.emit('huang', res); return res;
+    const res = { type: 'huang', pays }; if (this.fines.some((v) => v)) res.fines = this.fines.slice();
+    await this.emit('huang', res); return res;
   }
   // 满100胡 ends a match under 'fangpao'
   matchOver() { return this.scoring === 'fangpao' && this.players.some((p) => p.score >= this.matchTarget); }
@@ -387,14 +395,25 @@ class Game {
     return { hu, a, final: a.map((v) => N * v - sum) };
   }
   newMatch() { const m = this.settleMatch(); this.players.forEach((p, i) => { p.total += m.final[i]; p.score = 0; }); this.matches++; return m; }
+  // RL-30. lastCard: the 底牌 moment, one card left in the deck, in a game that has the penalty. passFine: what saying no to the card on the table would cost a seat
+  // that can win on it right now (0: nothing; a page reads it to tell the player before the answer). forcedHu: 放炮必胡 takes the answer away, but not at the 底牌.
+  lastCard() { return this.passPenalty > 0 && this.deck.length === 1; }
+  passFine() { return this.passPenalty > 0 && !!this.cur && this.cur.src === 'discard' && !this.lastCard() ? this.passPenalty : 0; }
+  forcedHu() { return this.mustHuDiscard && !this.lastCard(); }
+  // seat p said no to the discard c it could have won on: the penalty comes off its 胡息 at once and is nobody's gain. Results of the round list it in `fines`.
+  async fine(p, c) {
+    const amount = this.passFine(); if (!amount) return;
+    this.players[p].score -= amount; this.fines[p] += amount;
+    await this.emit('penalty', { p, c, amount });
+  }
   async tryHu(p, c, src, from) {
     const pl = this.players[p];
     if (pl.dead) return null;
     const h = checkHu(pl, c, src);
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
-    if (src === 'discard' && this.mustHuDiscard) return { win: await this.win(p, h, src, from) };
+    if (src === 'discard' && this.forcedHu()) return { win: await this.win(p, h, src, from) };
     if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
-    pl.passedHu = h.hu; return null;
+    pl.passedHu = h.hu; if (src === 'discard') await this.fine(p, c); return null;
   }
   // 一炮多响 (RL-29): does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
   // also: the seats that have already said yes to this card (io.askHu's fourth argument; a page may tell the player).
@@ -403,8 +422,8 @@ class Game {
     if (pl.dead) return null;
     const h = checkHu(pl, c, 'discard');
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
-    if (this.mustHuDiscard || await this.io.askHu(p, h, c, also)) return h;
-    pl.passedHu = h.hu; return null;
+    if (this.forcedHu() || await this.io.askHu(p, h, c, also)) return h;
+    pl.passedHu = h.hu; await this.fine(p, c); return null;
   }
   async react(P, c, src) {
     const P_ = this.players, N = this.n;
@@ -475,7 +494,7 @@ class Game {
     this.round++;
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-    this.deck = deck; this.cur = null; this.nDiscards = 0;
+    this.deck = deck; this.cur = null; this.nDiscards = 0; this.fines = Array(this.n).fill(0);
     const N = this.n;
     for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; }
     for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
