@@ -15,7 +15,7 @@
 //  7. 打明跑 (the engine's mingPao, on in 祁东 and off in 冷江 as they are played, the other setting played per game below): a discard that turns
 //     someone's 偎 into a 跑 bars the discarder from 吃/碰 for the rest of the round when the switch is on and bars nobody when it is off, and a
 //     barred seat is never asked. The bar changes who holds what, never who may win on a card, so every check above has to hold in both settings.
-//  8. 跑牌自己决定 (paoAuto false, RL-25): the question whether to 跑 comes after every question about winning, so the hint is not
+//  8. 跑牌自己决定 (paoAuto false): the question whether to 跑 comes after every question about winning, so the hint is not
 //     touched by it; the variants below play with it on, with askPao answering yes or no at random, and every check above must hold as before.
 //     A flip that its flipper must 偎/提 itself is never put to anybody (not even as a 跑 question): that is checked on every such flip.
 //  9. Game.ting itself: hand-written positions with every entry written out (the left counts, the 胡息 of each way, which ways are offered, 过胡, the 起胡 line, a wait with no copy left, a 死手,
@@ -212,13 +212,13 @@ async function run(label, opts) {
       }
       if (type === 'win') {
         // a win without a question (a rule set that forces the win) must still be the first one the hint predicted
-        // 一炮多响 (RL-29): a discard may have several winners (d.winners), and seats are still asked after the first yes, so the winner is whoever said yes
+        // 一炮多响: a discard may have several winners (d.winners), and seats are still asked after the first yes, so the winner is whoever said yes
         // (T.said), not the last one asked; with several winners they are exactly the seats that said yes, in the order they were asked
         const asked = !!(T.asked && T.said.indexOf(d.winner) >= 0);
         if (d.winners) { inc('multiWin'); if (d.src !== 'discard' || !g.multiHu || (asked && d.winners.map((x) => x.winner).join() !== T.said.join())) viol('multiWinNotThoseWhoSaidYes', { label, winners: d.winners.map((x) => x.winner), said: T.said }); }
         else if (asked && T.said.length !== 1) viol('oneWinnerButSeveralSaidYes', { label, winner: d.winner, said: T.said });
         if (d.src === 'discard') { inc(g.mustHuDiscard ? 'discardWinForced' : 'discardWinAsked');
-          // RL-30 (冷江 under 放炮罚): while one card is left in the deck (底牌) 放炮必胡 does not force the win, the seat is asked (no 翻醒 there, so the deck is as it was when the card was discarded)
+          // 放炮不胡罚 (冷江 under 放炮罚): while one card is left in the deck (底牌) 放炮必胡 does not force the win, the seat is asked (no 翻醒 there, so the deck is as it was when the card was discarded)
           const dipai = g.mode.id === 'lengjiang' && g.scoring === 'fangpao' && g.deck.length === 1; if (dipai && g.mustHuDiscard) inc('discardWinAskedAtDipai');
           if (asked !== (!g.mustHuDiscard || dipai)) viol('discardWinAskedWrong', { label, mustHuDiscard: !!g.mustHuDiscard, asked, deck: g.deck.length }); }
         if (!asked) { const e = T.exp && T.exp.length ? T.exp.shift() : null; if (!e || e.p !== d.winner || e.hu !== d.h.hu) viol('winNotInHint', { label, winner: d.winner, e }); inc('winWithoutAsk'); }

@@ -1,4 +1,4 @@
-// RL-30 (冷江 only, provisional: a reading of what a 冷江 player said on 2026-12-07) on hand-built positions, and the proof that 祁东 is the game it was on main.
+// 放炮不胡罚 (冷江 only, provisional: a reading of the local 冷江 rule) on hand-built positions, and the proof that 祁东 is the game it was on main.
 // Every expected value below is written out by hand from the rule, none is read from the engine:
 //   1. A seat that can win on a card somebody DISCARDED (起胡 line reached, not ruled out by 过胡, not a 死手) and says no loses 30 胡息 of the running match at once.
 //      Nobody gains them. The score may go below zero. A card that was FLIPPED costs nothing, whoever flipped it.
@@ -188,7 +188,7 @@ const MAIN = {
 };
 const SEEDED = {
   qidong: [{ mode: 'qidong' }, 3000], 'qidong-must-pao': [{ mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 3000], 'qidong-single-nofang': [{ mode: 'qidong', multiHu: false, mingPao: false }, 3000],
-  // 冷江 with the two numbers of RL-30 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option)
+  // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option)
   'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, 600]
 };
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -223,7 +223,7 @@ async function sameAsMain() {
     if (process.env.PRINT) { console.log("  '" + name + "': '" + x.hash + "',", JSON.stringify(x)); continue; }
     eq(name + ', ' + R + ' seeded rounds: questions, events, results and scores hash as on main', x.hash, MAIN[name]);
     eq(name + ': no penalty anywhere', [x.fined, x.finedRounds], [0, 0]);
-    // the comparison saw what RL-30 is about: wins on discards that were declined, by the person's seat too (and, where the round can be drawn, drawn rounds)
+    // the comparison saw what 放炮不胡罚 is about: wins on discards that were declined, by the person's seat too (and, where the round can be drawn, drawn rounds)
     eq(name + ': declined wins on a discard came up, at seat 0 too' + (opts.mustHuDiscard ? ' (none: 放炮必胡)' : ''), [x.passedDiscard > 5, x.passedBySeat0 > 0], opts.mustHuDiscard ? [false, false] : [true, true]);
   }
   if (process.env.PRINT) return;

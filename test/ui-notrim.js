@@ -1,4 +1,4 @@
-// The geometry checks again with the squeeze of full-width punctuation off (B-55): the closest the Chromium run gets to how WebKit sets Chinese text.
+// The geometry checks again with the squeeze of full-width punctuation off: the closest the Chromium run gets to how WebKit sets Chinese text.
 // Chromium takes half an em off each of two neighbouring full-width punctuation marks (CSS text-spacing-trim), WebKit does not, so a line that just fits in Chromium can wrap in
 // WebKit: the four switches of the start page (PR #16) needed 417 stage px and had 416, and only CI's WebKit job saw it. test/notrim.js is the rule that turns the squeeze off.
 // This script:
@@ -16,7 +16,7 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 const pw = require('playwright');
-require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
+require('./offline.js');                   // no web fonts from the network, and a watchdog
 const { CSS, patch } = require('./notrim.js');
 if ((process.env.BROWSERS || 'chromium').split(',').indexOf('chromium') < 0) { console.log('no-trim run: only Chromium squeezes punctuation, nothing to run for ' + process.env.BROWSERS); process.exit(0); }
 

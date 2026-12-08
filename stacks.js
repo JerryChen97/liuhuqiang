@@ -48,7 +48,7 @@ function stacksOf(hand) {
   singles.forEach((s, si) => { if (!used.has(si)) multi.push([s]); });
   return multi;
 }
-// ---- 手动理牌 (B-73): with 自动理牌 switched off the player decides which card lies in which stack. The functions below are pure (ui.js keeps the layout and calls them);
+// ---- 手动理牌: with 自动理牌 switched off the player decides which card lies in which stack. The functions below are pure (ui.js keeps the layout and calls them);
 // a layout is a list of stacks from left to right, each a list of 1 to MAXLEN cards. Nothing here is a rule: 胡, 听 and 吃 look at the cards of the hand, never at the stacks.
 const MAXSTACKS = 10;   // the most stacks the player may make: with more, the next stack covers the head character of a stack's first card (the fan is 58 degrees wide at most)
 const _E = typeof HU === 'object' && typeof comboHu === 'function' ? { HU, big, comboHu }

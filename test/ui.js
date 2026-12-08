@@ -5,13 +5,13 @@
 //        HUANG_ONLY=1 node test/ui.js                   (only the 黄牌 sentence check)
 //        PAO_ONLY=1 node test/ui.js                     (only the 跑牌自己决定 checks: start page switch, the question 要跑 X 吗？, whole games with the switch off)
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
-//        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
-//        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
+//        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won)
+//        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab)
 //        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
-require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
+require('./offline.js');                   // no web fonts from the network, and a watchdog
 const path = require('path'), fs = require('fs');
 const URL_PLAIN = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html');          // the page as a player opens it (the speed checks)
 const URL = URL_PLAIN + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
@@ -484,7 +484,7 @@ async function zimo(browser, w, h, isPhone) {
   await ctx.close();
 }
 
-// 祁东 囤 × 番 on the result page (RL-28). 1. Every win COLLECT_WINS found: the page spells the sum out (胡息 = 囤, the 醒, each 名堂 with its 番, (囤 + 醒) × 番 = one share,
+// 祁东 囤 × 番 on the result page. 1. Every win COLLECT_WINS found: the page spells the sum out (胡息 = 囤, the 醒, each 名堂 with its 番, (囤 + 醒) × 番 = one share,
 // who pays how much), and its numbers are worked out here again from the hand (囤 from the 胡息, the 醒 from the cards, the 番 from the 名堂 table written out below), not read
 // from the result. 2. A page with everything on it at once (seven 门子, two 名堂, a 醒 that counts, a discard): the three lines word for word, the numbers from the page's own
 // engine. 3. An opening 3 提 played through the real question: the player is asked, presses 胡, and the result page has no winning card to name. Returns the pages looked at.
@@ -667,7 +667,7 @@ async function melds(browser, w, h, isPhone) {
 //    跑牌自动进行 does not depend on 放炮 and is on the page whatever the others say;
 //  - a tap flips exactly that switch, and the sentences of the page follow it (the 放炮 / 放炮必胡 sentence; the sentence on what the player decides, in four wordings: 跑 by
 //    itself or asked, and 胡 left out only with 放炮 and 放炮必胡 both on; and the 打明跑 sentence); choosing a rule set puts all four back to that rule set's values (written
-//    out below), also when the rule set is chosen again; the note under the switches (one friend's word on 放炮罚算) is on the 冷江 page and not on the 祁东 page;
+//    out below), also when the rule set is chosen again; the note under the switches (放炮罚 from a single local source) is on the 冷江 page and not on the 祁东 page;
 //  - nothing leaves the panel or the screen, no horizontal scrollbar, the margins around the panel stay as checkPanel wants them, the switches are as
 //    big as the existing 放炮 switch was (same height; wide enough), keep 4.5 px between them (side by side and between wrapped rows) and can be hit;
 //    when the page is taller than the stage it scrolls inside the panel: the buttons 新手教程 / 开始 stay in view, every switch can be scrolled to and
@@ -679,7 +679,7 @@ const SW_LABEL = { fang: '别人打出的牌也能胡（放炮）', must: '放�
 const SW_KEYS = ['fang', 'must', 'multi', 'ming', 'pao'];                                     // in the order they are on the page
 const SW_ACT = { fang: 'fang', must: 'must', multi: 'multi', ming: 'ming', pao: 'paoauto' };           // the data-act of each
 // per rule set: the switches as the rule set has them (放炮, 放炮必胡, 打明跑, 跑牌自动进行) and its 起胡 line, as shown in the sentence about 胡息
-// multi: 一炮多响 (RL-29), on in both rule sets; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
+// multi: 一炮多响, on in both rule sets; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
 const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true, multi: true }, minHu: 15 } };
 const SW_SAY = {
   multiOn: '一张打出的牌几家都能胡，就一起胡（一炮多响）。',
@@ -690,8 +690,8 @@ const SW_SAY = {
   askAuto: '偎、提、跑自动进行；吃、碰、胡由你决定。', askAutoNoHu: '偎、提、跑自动进行；吃、碰由你决定。',
   askPao: '偎、提自动进行；跑、吃、碰、胡由你决定。', askPaoNoHu: '偎、提自动进行；跑、吃、碰由你决定。'
 };
-// the note under the switches on the 冷江 page (one friend's word, not checked with anyone else): on the 冷江 page only
-const SW_NOTE = ['按一位冷江朋友说的放炮罚算', '只有他一个人说过，没有和更多人核对'];
+// the note under the switches on the 冷江 page (a single local source, not checked with anyone else): on the 冷江 page only
+const SW_NOTE = ['按当地的一种打法算放炮罚', '只有一个来源，没有和更多人核对'];
 const SW_READ = `(()=>{const p=document.querySelector('#stage .panel'),one=(a)=>{const e=p.querySelector('[data-act="'+a+'"]');return e?{role:e.getAttribute('role'),checked:e.getAttribute('aria-checked'),text:e.textContent,tag:e.tagName}:null};
 return {buttons:[...p.querySelectorAll('.togs button')].map((b)=>b.dataset.act),fang:one('fang'),must:one('must'),multi:one('multi'),ming:one('ming'),pao:one('paoauto'),mustCount:p.querySelectorAll('[data-act="must"]').length,
 lis:[...p.querySelectorAll('ul li')].map((l)=>l.textContent),text:p.textContent,
@@ -718,13 +718,13 @@ function swCheck(tag, where, mode, st, got) {
   if (got.lis[1] !== l1) fail(tag, where + ': the 胡息 sentence reads "' + got.lis[1] + '", want "' + l1 + '"');
   if (got.lis[2] !== l2) fail(tag, where + ': the sentence on what the player decides reads "' + got.lis[2] + '", want "' + l2 + '" (放炮 ' + (st.fang ? 'on' : 'off') + ', 放炮必胡 ' + (st.must ? 'on' : 'off') + ')');
   if (mode === 'lengjiang') {
-    if (got.notes.length !== 1) fail(tag, where + ': the 冷江 page has ' + got.notes.length + ' note(s) about the 放炮罚算 being one friend\'s word, want 1');
+    if (got.notes.length !== 1) fail(tag, where + ': the 冷江 page has ' + got.notes.length + ' note(s) about the 放炮罚 coming from a single local source, want 1');
     else {
       const n = got.notes[0];
       if (!n.inArea || !n.shown) fail(tag, where + ': the 冷江 note is not shown in the scrolling part of the page (' + JSON.stringify({ inArea: n.inArea, shown: n.shown }) + ')');
       for (const piece of SW_NOTE) if (n.text.indexOf(piece) < 0) fail(tag, where + ': the 冷江 note does not say "' + piece + '": "' + n.text + '"');
     }
-  } else if (got.notes.length || got.text.indexOf('冷江朋友') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
+  } else if (got.notes.length || got.text.indexOf('当地的一种打法') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
   if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
   if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
   if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi]));
@@ -808,7 +808,7 @@ async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          
   if ((await pg.evaluate('U.phone')) !== isPhone) fail(tag, 'wrong layout for this window');
   const read = () => pg.evaluate(SW_READ);
   const info = { scrolls: {}, areas: [] }; swMinGap = Infinity;
-  // the first look, before anything is tapped (B-18): the page opens on 祁东 with that rule set's own four switches, as SW_MODES writes them out. (Tapping a rule set puts
+  // the first look, before anything is tapped: the page opens on 祁东 with that rule set's own four switches, as SW_MODES writes them out. (Tapping a rule set puts
   // the four back to the rule set's values, so everything below would hide a wrong initial U.) swOf is what a tap on a rule set copies into U: it must say the same for both.
   swCheck(tag, 'first look, nothing tapped', 'qidong', Object.assign({}, SW_MODES.qidong.start), await read());
   const own = await pg.evaluate("({qidong:swOf('qidong'),lengjiang:swOf('lengjiang')})");
@@ -925,7 +925,7 @@ async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          
   console.log(tag, JSON.stringify({ scrollsBy: info.scrolls, smallestHitArea: Math.min(...info.areas), smallestGap: +swMinGap.toFixed(2), startedGames: started }));
 }
 
-// ---- 跑牌自己决定 (RL-25) ------------------------------------------------------------------------------------------------
+// ---- 跑牌自己决定 ------------------------------------------------------------------------------------------------
 // The start page has a second switch, 跑牌自动进行. It is on by default and back on whenever a rule set is picked. With it off the table asks
 // 要跑 X 吗？ when the player's 跑 comes up, instead of 跑ing by itself; the bar of that question is the bar of the 碰 question (吃 and 胡 grey,
 // 跑 where 碰 is, 过 on). 偎 and 提 stay automatic.
@@ -1099,7 +1099,7 @@ async function paoChecks(browser, name) {
   await desktop(browser, name, 'qidong', false);
 }
 
-// ---- 立直 (ONLY=lizhi, B-70): the button that answers 过 to every 吃 and 碰 for the player while the hand waits ------------------------------------------
+// ---- 立直 (ONLY=lizhi): the button that answers 过 to every 吃 and 碰 for the player while the hand waits ------------------------------------------
 // A convenience of the page, not a rule: engine.js is not touched, so what is checked is what the page does and that the engine gets the answers the 过 button gives.
 // The positions are set by hand on a game started through the real page (as the 跑 and 吃 checks do): the player holds 一二三 四五六 捌捌八 壹贰 and a 碰 (or 偎) of 拾 worth
 // the 起胡 line (冷江: also 肆伍陆 九九九), which waits for 叁 only. 捌 can be 碰ed, 七 can be 吃n (two ways), 叁 wins and could also be 吃n; a 跑 or 提 of 拾 or a 偎 of 捌
@@ -1109,7 +1109,7 @@ async function paoChecks(browser, name) {
 //     they were, its two lines inside it, nothing on the table overlapping or outside the stage; a tap turns it on (立直中, the mark beside the player's 胡息), a tap turns it off;
 //  3. 立直中, a card the player could 碰 or 吃: no question is ever put, the table says 立直中…自动过 with the card, the wait is the one of the speed setting, and the game is
 //     left exactly as the 过 button leaves it (the same position is played again without 立直 and answered with 过: result, 臭牌, 过张, discards, hand, melds);
-//  4. 立直中, a card that wins (B-74): 立直 starts with 自动胡 on, and the switch 自动胡：开 stands by the player's 胡息 (one line, inside the stage and on the phone the bottom bar, as high to the finger as the
+//  4. 立直中, a card that wins: 立直 starts with 自动胡 on, and the switch 自动胡：开 stands by the player's 胡息 (one line, inside the stage and on the phone the bottom bar, as high to the finger as the
 //     速度 chip of the top bar, on top over its whole height, clear of the buttons, the mark, the words around it and the hand (on the phone: of what the bottom bar leaves to see of the hand), also on the fullest board and with a discard owed). On: no question is put, the table says
 //     立直中，自动胡 with the card, the wait is the one of the speed setting, the player wins. A tap turns it off (自动胡：关) and on again; pressing 立直 anew starts with it on. Off: the 胡 question is asked, the bar has 立直中, 过 and 胡 and no 吃 or 碰, keyboard focus is on 胡; 过 goes on without asking the 吃 the card also
 //     allows and leaves 立直 on; 胡 wins and 立直 is over;
@@ -1141,7 +1141,7 @@ tag:tag&&{text:tag.textContent,n:document.querySelectorAll('#stage .lzt').length
 clear:seals.every((s)=>{const x=R(s),y=R(tag);return Math.min(x.r,y.r)-Math.max(x.l,y.l)<=0||Math.min(x.b,y.b)-Math.max(x.t,y.t)<=0})},
 note:[...document.querySelectorAll('#stage .lzn')].map((e)=>e.textContent),noteIn:[...document.querySelectorAll('#stage .lzn')].every((e)=>inside(R(e),R(e.closest('[aria-live]')))),
 msg:U.msg,play:!!document.querySelector('#stage [data-act=play]'),focus:a&&a.dataset?a.dataset.act||null:null}})()`;
-// the 自动胡 switch (B-74): what it says, where it is, and how high the part is that a finger gets (walked up and down from its middle, at the middle and where the round ends begin; want the height of the top bar's 速度 chip)
+// the 自动胡 switch: what it says, where it is, and how high the part is that a finger gets (walked up and down from its middle, at the middle and where the round ends begin; want the height of the top bar's 速度 chip)
 const LZ_CHIP = `(()=>{const e=document.querySelector('#stage [data-act=lzauto]');if(!e)return null;const R=(x)=>{const r=x.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}},r=R(e),st=R(document.getElementById('stage'));
 const cut=(a,b)=>Math.min(a.r,b.r)-Math.max(a.l,b.l)>0.6&&Math.min(a.b,b.b)-Math.max(a.t,b.t)>0.6,inside=(a,b)=>a.l>=b.l-0.6&&a.r<=b.r+0.6&&a.t>=b.t-0.6&&a.b<=b.b+0.6;
 const fh=document.querySelector('#stage [data-act=fast]').getBoundingClientRect().height,cx=(r.l+r.r)/2,cy=(r.t+r.b)/2,hit=(x,y)=>{const h=document.elementFromPoint(x,y);return h===e};
@@ -1181,7 +1181,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (m.off.length) fail(tag, what + ': outside the stage ' + m.off.join(', '));
   };
   const FOUR = [['chi', true], ['peng', true], ['pass', true], ['hu', true]];
-  // B-75: what the player reads for it is 听牌 on 冷江 and 立直 on 祁东 (lzName in ui.js). LZ is the word of this rule set; the other rule set's word must be nowhere on the table
+  // what the player reads for it is 听牌 on 冷江 and 立直 on 祁东 (lzName in ui.js). LZ is the word of this rule set; the other rule set's word must be nowhere on the table
   // (立直 on 冷江; 听牌中 / 听牌已取消 / a 听牌 button or label on 祁东, where the word 听牌 alone is the title of the hint box of the waits).
   const LZ = mode === 'lengjiang' ? '听牌' : '立直';
   const words = async (what) => {
@@ -1260,7 +1260,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (JSON.stringify(hand2.state) !== JSON.stringify(auto.state)) fail(tag, what + ': the game is not where the 过 button leaves it: ' + JSON.stringify(auto.state) + ' vs ' + JSON.stringify(hand2.state));
     if ((cs.type === 'peng' ? auto.state.noPeng : auto.state.noChi).join() !== String(cs.c)) fail(tag, what + ': the pass left no mark on ' + CARD_NAMES[cs.c] + ' (' + JSON.stringify([auto.state.noPeng, auto.state.noChi]) + ')');
   }
-  // 4. a card that wins, 自动胡 on (as 立直 starts, B-74): not asked, one line, the wait, the player's win. 上家 discards 叁 (a 放炮), and the player flips 叁 (自摸)
+  // 4. a card that wins, 自动胡 on (as 立直 starts): not asked, one line, the wait, the player's win. 上家 discards 叁 (a 放炮), and the player flips 叁 (自摸)
   for (const by of [N - 1, 0]) {
     const what = '立直中 with 自动胡 on, ' + (by ? 'seat ' + by + ' discards' : 'the player flips') + ' 叁 (胡)';
     await set({}); await press('[data-act=lizhi]');
@@ -1348,7 +1348,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 const LZ_PHONES = PHONES.concat([[320, 568], [390, 844]]);
-// B-75: how many cards are left is written as 剩 N 张, on both rule sets: in the phone's top bar (which said 牌墩 N) and under the desktop's deck (牌墩剩 N 张). With 9, 19 and 39 cards left:
+// how many cards are left is written as 剩 N 张, on both rule sets: in the phone's top bar (which said 牌墩 N) and under the desktop's deck (牌墩剩 N 张). With 9, 19 and 39 cards left:
 // the words, one line, inside the stage; in the phone's top bar it is no wider than 52 stage px with two digits (牌墩 19 was 45: the bar is to get one more chip), over no other
 // chip of the bar and the title is not cut.
 const DECK_READ = `(()=>{const st=document.getElementById('stage'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}},k=480/st.getBoundingClientRect().width;
@@ -1438,9 +1438,9 @@ const SPD_TIME = (expr) => `(async()=>{const t=performance.now();await ${expr};r
 // a wait that should take `want` ms: a timer never fires early, and a busy page fires it late (150 ms or a fifth are allowed: the factors themselves are compared exactly in spdCheck)
 const spdNear = (tag, where, got, want) => { if (got < want - 3 || got > want + Math.max(150, want * 0.2)) fail(tag, where + ': waited ' + got.toFixed(0) + ' ms, want ' + want.toFixed(0)); };
 // The smallest sizes, in screen px. The stage is 480 wide and scaled to the screen, so on 320×568 everything on it is two thirds of its drawn size, less than on the phones of
-// PHONES (360 wide at the least): there the three buttons are 67.1 × 30.7 px with 1968 px² to hit, the 打明跑 switch has 2112 px² and the chip is 22.7 px high (measured 2026-12-07),
+// PHONES (360 wide at the least): there the three buttons are 67.1 × 30.7 px with 1968 px² to hit, the 打明跑 switch has 2112 px² and the chip is 22.7 px high (as measured),
 // all under what the other phones are held to. The row's layout is held to the same rules on 320×568 (one line, inside the panel, SW_MINGAP apart, reachable); the sizes are held to just
-// under what they are today, so that they do not get smaller unnoticed. Whether 320 wide has to meet the 2200 px² of the other phones is a product question (PR of B-66).
+// under what they are today, so that they do not get smaller unnoticed. Whether 320 wide has to meet the 2200 px² of the other phones is a product question.
 const SPD_MIN = { h: 33.5, w: 70, hit: 2200, chipH: 23.5 }, SPD_MIN_320 = { h: 30, w: 66, hit: 1900, chipH: 22 };
 const SPD_FAST_MS = 300, SPD_FAST_MAX = SPD_FAST_MS + (SPD_FAST_MS * SPD_MULT.mid - SPD_FAST_MS) / 2, SPD_FAST_TRIES = 5;          // the U.fast wait that is timed, the most it may measure (390), and how often it is tried
 const SPD_CHIP = `(()=>{const c=document.querySelector('#stage [data-act=fast]'),bar=c.parentElement,R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height,text:e.textContent.slice(0,12)}},st=R(document.getElementById('stage'));
@@ -1583,11 +1583,11 @@ async function speedChecks(browser, name) {
   await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
 }
-// ---- why 胡 is grey (B-48) ----
+// ---- why 胡 is grey ----
 // While 吃 / 碰 is asked the 胡 button is grey. The 胡息 bar counts only the melds on the table and the 坎 in hand, so a full bar does not mean the card wins:
 // the question gets one more small line that says why (.why, written by huWhy in ui.js from the engine's read-only checkHu). The positions are built by hand around
 // 四 (card 3) and played by the real engine and the real page:
-//  - full: the bar is full (祁东 9 / 6, 冷江 15 / 15: the hand of B-48) and 四 makes a 碰 but no hand: 胡息够了，但这张凑不成牌
+//  - full: the bar is full (祁东 9 / 6, 冷江 15 / 15: the hand of the 胡-reason check) and 四 makes a 碰 but no hand: 胡息够了，但这张凑不成牌
 //  - can: the same with 玖玖九 for 陆柒玖, so 四 wins: the engine asks 胡, and no reason is on the page (nor on the 碰 question for that card, swapped in for a moment);
 //    after 过 the engine asks the 碰, and the line says 过胡了，这张胡不了
 //  - low: the bar is not full and 四 makes a 碰: 这张胡不了
@@ -1862,7 +1862,7 @@ async function chiChecks(browser) {
   await chiStep(browser, 1280, 800, false, 'lengjiang');
 }
 
-// ---- the card on the table lies toward the seat that flipped or played it (ONLY=curside, B-71) ----
+// ---- the card on the table lies toward the seat that flipped or played it (ONLY=curside) ----
 // The card that was just flipped or played (G.cur) used to lie in the middle whoever it came from. Now its place follows G.cur.p (curSide / curHtml in ui.js). On a game started
 // through the real page, with the events frozen, three tables are set by hand and the card is put on each of them for every seat in turn:
 //  - bare: no melds, no discards, nothing asked;
@@ -1991,7 +1991,7 @@ async function cursideStep(browser, w, h, isPhone, mode) {
   for (const p of seats) for (const [type, quick] of [['flip', false], ['discard', false], ['flip', true]]) {
     const what = 'the slide of seat ' + p + '\'s ' + type + (quick ? ' on 最快' : ''), s = await pg.evaluate(CS_SLIDE(p, type, quick)), dir = isPhone ? [0, p ? -1 : 1] : kk[sideOf(p)];
     if (s.bare) fail(tag, what + ': a redraw without the event has ' + s.bare + ' animation(s)');
-    // B-77: with 飞牌 on, the card on the table flies in (from the 牌墩, from the player's fan, from a computer's hand) instead of the slide of B-71; the slide is drawn only when
+    // with 飞牌 on, the card on the table flies in (from the 牌墩, from the player's fan, from a computer's hand) instead of the slide of the card on the table; the slide is drawn only when
     // nothing flies (prefers-reduced-motion, ?anim=off; the reduced-motion part below checks the card is still marked .cin). Here: one flight, of the 飞牌 length, no .cin.
     if (s.n !== 1 || s.cin || s.name || s.ms !== (quick ? 100 : s.flyMs)) { fail(tag, what + ': want one flight of ' + (quick ? 100 : s.flyMs) + ' ms and no slide, got ' + JSON.stringify([s.n, s.cin, s.name, s.ms])); continue; }
     if (Math.hypot(s.start[0] - s.rest[0], s.start[1] - s.rest[1]) < 30) fail(tag, what + ': the flight starts ' + JSON.stringify(s.start) + ', not 30 or more from where the card rests ' + JSON.stringify(s.rest));
@@ -2022,7 +2022,7 @@ async function cursideChecks(browser) {
   await cursideStep(browser, 1280, 800, false, 'lengjiang');
 }
 
-// ---- 飞牌 (ONLY=fly, B-72): 吃 碰 偎 提 跑, a card nobody wanted and the winning card fly to their places ----
+// ---- 飞牌 (ONLY=fly): 吃 碰 偎 提 跑, a card nobody wanted and the winning card fly to their places ----
 // ui.js (flySnap / flyGo) animates, on the redraw of a meld, drop or win event, the tiles of the page as it is after the redraw. Three kinds of page, on both rule sets, three
 // phones and the desktop:
 // 1. flyStep: a game started through the real page with the events frozen; the table 'mid' of the curside checks with a card on it; then, for every seat and every kind of
@@ -2182,7 +2182,7 @@ async function flyStep(browser, w, h, isPhone, mode) {
     if (!m.anims.length) fail(tag, what + ': nothing flew before the redraw in the middle');
     if (m.left.some((n) => n) || !m.same || m.hash !== c.hash) fail(tag, what + ': a redraw in the middle of the flights leaves ' + JSON.stringify(m.left) + ' animations, .fly, copies; plain page ' + m.same + ', ' + m.hash + ' / ' + c.hash);
   }
-  // 手动理牌 (B-73): the player's own 吃 of 贰叁肆 with two 肆 in the hand, one alone at the left end of the fan and one put beside the 贰 at the right end. The 贰 and the 肆 beside it
+  // 手动理牌: the player's own 吃 of 贰叁肆 with two 肆 in the hand, one alone at the left end of the fan and one put beside the 贰 at the right end. The 贰 and the 肆 beside it
   // are the cards that leave (laySync), so those two are where the tiles start, not the first 肆 of the fan; afterwards the lone 肆 is still the first stack
   { const r = await fly.run(0, 'chi', 'fast', false, false, true), tiles = r.anims.filter((a) => a.tile), rest = tiles.filter((a) => !near(a.start, r.cur0)), last = Math.max.apply(null, r.fanGK.map((f) => f[3]));
     const want = r.fanGK.filter((f) => f[3] === last), lone = r.fanGK.filter((f) => f[3] === 0);
@@ -2256,7 +2256,7 @@ const FLY_AUTO = () => {
   io.askChi = (p, c, plans) => Promise.resolve(AI.chi(G.players[p], c, plans)); io.askDiscard = (p, opts) => Promise.resolve(AI.discard(G.players[p], opts));
   const ev = io.event, st = document.getElementById('stage'); window.__log = [];
   io.event = (type, d) => { window.__d = []; const pr = ev(type, d), w = window.__d; window.__d = null;
-    // the deal (B-77): how far from the 牌墩 the farthest flying tile starts (stage px; each flight looked at where it starts, then put back)
+    // the deal: how far from the 牌墩 the farthest flying tile starts (stage px; each flight looked at where it starts, then put back)
     let far = null;
     if (type === 'deal') { const dk = st.querySelector('.dkp'), k = U.k, c = (e) => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; };
       if (dk) { const o = c(dk); far = 0; for (const e of st.querySelectorAll('.fly')) for (const a of e.getAnimations()) { const t = a.currentTime; a.currentTime = a.effect.getTiming().delay || 0; const q = c(e); far = Math.max(far, Math.hypot(q[0] - o[0], q[1] - o[1]) / k); a.currentTime = t; } } }
@@ -2294,7 +2294,7 @@ async function flyGames(browser, w, h, isPhone, mode) {
   for (const e of A) {
     const want = e[0] === 'drop' ? '450' : e[0] === 'huang' ? '0' : e[0] === 'win' ? (e[3] === '' ? '0' : String(FLY_T.fast + FLY_LAND)) : '800';
     if (e[4] !== want) fail(tag, 'the event ' + what(e) + ' waits ' + e[4] + ' ms, want ' + want);
-    // B-77: the card played, the card flipped and the deal fly, too (a discard or a flip: the one card on the table; the deal: the player's hand and, on the desktop, the computers' backs)
+    // the card played, the card flipped and the deal fly, too (a discard or a flip: the one card on the table; the deal: the player's hand and, on the desktop, the computers' backs)
     if (e[0] === 'meld' || e[0] === 'drop' || (e[0] === 'win' && e[3] !== '') || e[0] === 'discard' || e[0] === 'flip' || e[0] === 'deal') { n[e[0]]++; if (!e[5]) fail(tag, 'the event ' + what(e) + ' flew nothing'); }
     else if (e[5]) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles');
     if ((e[0] === 'discard' || e[0] === 'flip') && e[5] !== 1) fail(tag, 'the event ' + what(e) + ' flew ' + e[5] + ' tiles, want the one card on the table');
@@ -2314,7 +2314,7 @@ async function flyChecks(browser) {
   }
 }
 
-// ---- 一炮多响 (ONLY=multi, RL-29): the question, the table's line and the result page of a discard that several seats win ----
+// ---- 一炮多响 (ONLY=multi): the question, the table's line and the result page of a discard that several seats win ----
 // The positions are test/multihu.js's (the card is 三, the 醒 card 四; hands A 9 胡息, K 9 胡息 with 一点红 and two 四, B 15 胡息; 冷江 L 15 胡息, R 20 胡息 红胡 卡胡), played by the
 // page's own engine through its own io: G.react(discarder, 三, 'discard'), so the computers answer as they do in a game and the person is asked on the page.
 // Every number wanted below is written out by hand (the same sums as in test/multihu.js) and is also compared with the result object of the page's engine.
@@ -2432,7 +2432,7 @@ async function multiPages(browser, name, w, h, isPhone) {
   await page('冷江, both computers win a later discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一局', pays: [-95, 15, 80], sum: 0,
     parts: [{ unit: 15, gain: 15, loss: 15, cards: 21, lines: ['合计 15 胡息　本局 15 胡', '你 放炮，扣 15 胡息'] }, { unit: 80, gain: 80, loss: 80, cards: 21, lines: ['合计 20 胡息　名堂 红胡 ×2 卡胡 ×2　本局 80 胡', '你 放炮，扣 80 胡息'] }],
     rows: [['你', '-95', '-95'], ['老周 下局庄', '+15', '15'], ['阿祁', '+80', '80']] });
-  // ---- RL-30 (冷江, provisional): what a no to a discard costs is said under the 胡 question before the answer; the fine shows at once and on the result page ----
+  // ---- 放炮不胡罚 (冷江, provisional): what a no to a discard costs is said under the 胡 question before the answer; the fine shows at once and on the result page ----
   // 老周 discards 三; the person holds L (15 胡息) and is asked. want: the line under the question, what the engine says a no costs, the person's score after 过.
   const pfAsk = async (what, play, want) => {
     await pg.evaluate(MH_PLAY, play);
@@ -2475,7 +2475,7 @@ async function multiPages(browser, name, w, h, isPhone) {
   await ctx.close();
 }
 
-// ---- the focus ring on the start page (B-56) ----
+// ---- the focus ring on the start page ----
 // The start page scrolls inside the panel (.spb) on a small phone, and a scroll box cuts off what is outside it. Tab brings a button into view, but only just: without
 // scroll-padding on .spb the ring (3 px outline, 2 px off the button: 5 stage px) of a button at the edge was cut. Tab goes forward through every button of the page and
 // Shift+Tab back again, on both rule sets, with the switches as they start and with 放炮必胡 on the page; at every stop inside .spb the whole ring must lie inside .spb.
@@ -2511,7 +2511,7 @@ async function tabRings(browser, name, w, h, isPhone) {
   await ctx.close();
 }
 
-// ---- 自动理牌 and 手动理牌 (ONLY=arrange, B-73) ------------------------------------------------------------------------------
+// ---- 自动理牌 and 手动理牌 (ONLY=arrange) ------------------------------------------------------------------------------
 // 自动理牌 is a switch (start page, and the 理牌 chip of the table's top bar), on by default and kept in localStorage. On: the hand is laid out by stacksOf, as before. Off: the player
 // moves the cards between the stacks; ui.js keeps the layout (U.lay) with the pure functions of stacks.js (layMove, layStep, laySync, stackMeld), which test/stacks.js checks by hand.
 // Here, on four phones and the desktop, 祁东 (14 and 15 cards) and 冷江 (20 and 21):
@@ -2766,7 +2766,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     // 整理一下: stacksOf again, the switch still off; a new deal starts from stacksOf
     await press('#stage [data-act=tidy]'); r = await read(); arrCheck(tag, what('整理一下'), r, stacksOf(r.hand)); if (r.auto || r.stored !== 'manual') fail(tag, what('整理一下 turned the switch on'));
     await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay: STK.layMove(lay, 0, 0, { gap: 4 }).lay });
-    await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3});document.getAnimations().forEach((a)=>a.finish())})()`); await pg.waitForTimeout(30);      // the deal flies (B-77): the layout is read where the cards come to rest
+    await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3});document.getAnimations().forEach((a)=>a.finish())})()`); await pg.waitForTimeout(30);      // the deal flies: the layout is read where the cards come to rest
     r = await read(); arrCheck(tag, what('a new deal'), r, stacksOf(r.hand));
   }
   // 4b. where the card is let go decides, never where the drag began (review of #37): with a card to play,
@@ -2905,7 +2905,7 @@ async function arrangeChecks(browser) {
   // part 6 minutes of the CI's ui job; ARR_GAMES=1 ONLY=arrange runs only these
   await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
 }
-// ---- 本地存档 (B-76, ONLY=saves) ---------------------------------------------------------------------------------------------
+// ---- 本地存档 (ONLY=saves) ---------------------------------------------------------------------------------------------
 // The game is saved by itself into localStorage (hnzp.saves.v1) each time the player is asked for a card and when a round has ended; the start page then has 继续上次的牌局 and 存档.
 // On 320×568, 375×620 and the desktop, 祁东 and 冷江 (one of them with 手动理牌):
 //  - nothing saved: the start page has no row and no key is written by opening it;
@@ -3134,11 +3134,11 @@ async function savesChecks(browser) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await paoChecks(browser, name); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\n跑牌自己决定 checks passed'); process.exit(fails.length ? 1 : 0);
   }
-  if (process.env.HUWHY_ONLY) {            // HUWHY_ONLY=1 node test/ui.js: only the reason line under the 吃 / 碰 question (B-48)
+  if (process.env.HUWHY_ONLY) {            // HUWHY_ONLY=1 node test/ui.js: only the reason line under the 吃 / 碰 question
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); await huWhyChecks(browser); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\n胡不了的理由 checks passed'); process.exit(fails.length ? 1 : 0);
   }
-  if (process.env.RING_ONLY) {            // RING_ONLY=1 node test/ui.js: only the focus rings of the start page (B-56)
+  if (process.env.RING_ONLY) {            // RING_ONLY=1 node test/ui.js: only the focus rings of the start page
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\nstart page focus ring checks passed'); process.exit(fails.length ? 1 : 0);
   }

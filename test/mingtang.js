@@ -1,5 +1,5 @@
 // Unit checks of the 放炮罚 pieces that 冷江字牌 plays by: each 名堂 on a hand-built winning hand, how they stack, the 200 cap,
-// the boundaries of the red-card counts, the 冷江 friend's worked example (RL-24) and the Zhihu one for the match settlement,
+// the boundaries of the red-card counts, the 冷江 local rule's worked example and the rule pages' one for the match settlement,
 // and who pays what. Every expected value is written out here by hand. Exits 1 on any failure.
 const E = require('../engine.js');
 let bad = 0;
@@ -33,7 +33,7 @@ r = mt(pad([G('pair', [1, 1]), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('k
 eq('a red pair alone is not 一块匾 (sources disagree; see README)', ids(r).includes('yikuaibian'), false);
 r = mt(pad([G('seq', [0, 1, 2], 3), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [3, 4, 5]), G('pair', [8, 8])], 17));
 eq('a mixed 门子 (一二三) is 一点珠, not 一块匾', ids(r), ['yidianhong']);
-// 一块匾, which 门子 count. The rule as the 冷江 friend put it: "只有一注牌为红色" (RL-24), and he named no kind. So: every red card
+// 一块匾, which 门子 count. The local 冷江 rule says "只有一注牌为红色" and names no kind. So: every red card
 // sits in one 门子, that 门子 is red from end to end, and it is not the 将; its kind does not matter (一句话 二七十 / 贰柒拾, 绞牌,
 // 坎, 碰, 偎, 提, 跑, and a 吃 of 二七十 all count). One hand per kind, written out by hand: the other groups are black
 // (一 三 四 五 八 九 and the big ones: card 0 2 3 4 7 8 and 10 12 13 14 17 18). A hand has 21 cards, one more for every 提 or 跑 after
@@ -97,7 +97,7 @@ eq('卡胡 ×2 · 自摸 ×2 = 4 times 20', r.x, 80);
 eq('the rule sets are 祁东 and 冷江 only (放炮罚 is a way of scoring, not a third rule set)', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 const gl = new E.Game({}, { mode: 'lengjiang' });
 eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.loss, gl.huangPenalty, gl.passPenalty],
-  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 100, 10, 30]);      // RL-30: 黄牌 10, 放炮不胡 30
+  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 100, 10, 30]);      // 黄牌 10, 放炮不胡 30
 // the three unconfirmed details can be switched per game (the old 娄底放炮罚 was exactly these three on 冷江)
 const g3 = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, xing: true });
 eq('冷江 with the three details switched (and xing asked for, which 放炮罚 ignores)', [g3.n, g3.deal, g3.minHu, g3.huDiscard, g3.mustHuDiscard, g3.mingPao, g3.xing, g3.scoring, g3.huangPenalty], [3, 20, 15, true, true, true, false, 'fangpao', 10]);
@@ -106,7 +106,7 @@ const gq = new E.Game({}, { mode: 'qidong' });
 eq('qidong is unchanged', [gq.n, gq.deal, gq.minHu, gq.scoring, gq.mustHuDiscard, gq.mingPao, gq.xing, gq.huangPenalty], [4, 14, 6, 'share', false, true, true, 0]);
 gq.players[0].score = 500; eq('only 放炮罚 ends a match on 100', gq.matchOver(), false);
 
-// 名堂 as the 冷江 friend names them (RL-24), boundary by boundary. Every hand is 21 cards; red cards are 二 七 十 贰 柒 拾 (1 6 9 11 16 19).
+// 名堂 as the local 冷江 rule names them, boundary by boundary. Every hand is 21 cards; red cards are 二 七 十 贰 柒 拾 (1 6 9 11 16 19).
 // 红字 1 -> 一点珠 ×2 · 10, 11, 12 -> 红胡 ×2 · 13, 14 -> 十三红 = 100 · 0 -> 乌胡 = 100 · 自摸 ×2 · 海底 ×2 · 一块匾 ×2
 const R3 = (n) => [G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('kan', [11, 11, 11], 6)].slice(0, n);     // n red 坎: 3 red cards each
 const REDS = [1, 6, 9, 11, 16, 19], seen = {};                                  // seen: 名堂 id -> the name the engine shows, collected from the hands below
@@ -139,7 +139,7 @@ bounds('天胡 = 100', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6,
 bounds('地胡 = 100', PLAIN6, 17, { src: 'discard', di: true, deckLeft: 5 }, 6, ['di'], 100);
 bounds('大卡胡: 30 胡 counts 100', PLAIN6, 30, D, 6, ['sanshihu'], 100);
 bounds('卡胡: 20 胡 counts ×2', PLAIN6, 20, D, 6, ['kahu'], 40);
-// the names the screen shows, written out by hand (the 冷江 friend's words are 一点珠 and 大卡胡; the rule pages write 一点红 and 三十胡)
+// the names the screen shows, written out by hand (the local 冷江 words are 一点珠 and 大卡胡; the rule pages write 一点红 and 三十胡)
 eq('名堂 names', Object.entries(seen).sort(), Object.entries({ yidianhong: '一点珠', honghu: '红胡', shisanhong: '十三红', wuhu: '乌胡', haidi: '海底胡', zimo: '自摸', yikuaibian: '一块匾', tian: '天胡', di: '地胡', sanshihu: '大卡胡', kahu: '卡胡' }).sort());
 
 // 满 100 胡 ends the match
@@ -148,20 +148,20 @@ gl.players[0].score = 100; eq('100 ends a match', gl.matchOver(), true);
 gl.players.forEach((p, i) => { p.score = [40, 100, 20][i]; }); eq('any player on 100 ends it, not only the first', gl.matchOver(), true);
 
 // settlement ("剥皮"): round every 胡息 to ten, take the lowest as 0, result = own x (players - 1) - the others
-// The 冷江 friend's example (RL-24): "我 100 胡，李 30 胡，王 40 胡。我赢李 70、赢王 60，共 +130；李输我 70、输王 10，共 -80；
-// 王赢李 10、输我 60，共 -50". Written out as the pair amounts he names; the totals are added up here, not read from the engine.
+// The worked example of the local 冷江 rule: 甲 100 胡，乙 30 胡，丙 40 胡。甲赢乙 70、赢丙 60，共 +130；乙输甲 70、输丙 10，共 -80；
+// 丙赢乙 10、输甲 60，共 -50. Written out as the pair amounts it names; the totals are added up here, not read from the engine.
 const PAIRS = [[0, 1, 70], [0, 2, 60], [1, 2, -10]];   // [a, b, what a wins from b]
 const want = [0, 0, 0]; for (const [a, b, v] of PAIRS) { want[a] += v; want[b] -= v; }
-eq('the friend\'s pair amounts add up to +130 / -80 / -50', want, [130, -80, -50]);
+eq('the example\'s pair amounts add up to +130 / -80 / -50', want, [130, -80, -50]);
 gl.players.forEach((p, i) => { p.score = [100, 30, 40][i]; });
 let m = gl.settleMatch();
-eq('冷江 friend\'s example: 100 / 30 / 40 -> +130 / -80 / -50', [m.hu, m.a, m.final], [[100, 30, 40], [70, 0, 10], [130, -80, -50]]);
+eq('冷江 example: 100 / 30 / 40 -> +130 / -80 / -50', [m.hu, m.a, m.final], [[100, 30, 40], [70, 0, 10], [130, -80, -50]]);
 gl.players.forEach((p, i) => { p.score = [101, 85, 22][i]; });
 m = gl.settleMatch();
-eq('Zhihu example: 101 / 85 / 22 -> 100 / 90 / 20 -> +90 / +60 / -150', [m.a, m.final], [[80, 70, 0], [90, 60, -150]]);
+eq('rule-page example: 101 / 85 / 22 -> 100 / 90 / 20 -> +90 / +60 / -150', [m.a, m.final], [[80, 70, 0], [90, 60, -150]]);
 gl.players.forEach((p, i) => { p.score = [83, 66, 4][i]; });
 m = gl.settleMatch();
-eq('Zhihu example: 80 / 70 / 0 -> +90 / +60 / -150', [m.a, m.final], [[80, 70, 0], [90, 60, -150]]);
+eq('rule-page example: 80 / 70 / 0 -> +90 / +60 / -150', [m.a, m.final], [[80, 70, 0], [90, 60, -150]]);
 gl.players.forEach((p, i) => { p.score = [105, -10, 40][i]; });
 m = gl.settleMatch(); eq('rounds half up, negatives allowed', [m.a, m.final], [[120, 0, 50], [190, -170, -20]]);
 eq('results cancel out', m.final.reduce((a, b) => a + b, 0), 0);
@@ -199,7 +199,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.players.forEach((p) => { p.score = 0; }); w.dealer = 1;
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   const d = new E.Game({}, { mode: 'lengjiang' }); d.dealer = 1;
-  res = await d.huang(); eq('黄庄 in 冷江 as it is played now (RL-30): the dealer loses 10, nobody else', [res.pays, d.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
+  res = await d.huang(); eq('黄庄 in 冷江 as it is played now: the dealer loses 10, nobody else', [res.pays, d.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
@@ -223,16 +223,16 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq('天胡 through playRound: the dealer is asked about his opening hand (27 胡)', t.asked[0], [0, 27, c0]);
     eq('天胡 through playRound: the round ends with the dealer\'s win, 天胡 = 100, paid by nobody', [t.res.type, t.res.winner, t.res.src, t.res.unit, t.res.pays], ['win', 0, 'self', 100, [100, 0, 0]]);
     eq('天胡 through playRound: the 名堂 shown are 天胡 only (no 自摸 on top)', t.res.mingtang.names.map((n) => n.name), ['天胡']); }
-  // The 冷江 friend's ten worked examples of 2026-12-07 (RL-27), each on a real hand: seat 1 holds 20 cards (hand and 碰 on the table), the
+  // The ten worked examples of the local 冷江 rule, each on a real hand: seat 1 holds 20 cards (hand and 碰 on the table), the
   // 21st arrives through Game.react (a discard of seat 2, a flip of seat 2, or seat 1's own flip), checkHu recognises the win and
   // Game.win books it. Nothing here hands mingtang a made-up hand. Red cards are 二 七 十 贰 柒 拾 (1 6 9 11 16 19).
   //   A  15 胡 一点珠: 一二三 (3) 壹壹壹 (6) 叁叁叁 (6) 四五+六 肆伍陆 八八捌 九九玖: the only red card is the 二
   //   B  20 胡 卡胡: 壹壹壹 叁叁叁 肆肆肆 (6 + 6 + 6), 碰 四四四 and 碰 五五五 (1 + 1), 六七八, 陆柒+捌: two red cards in two mixed 门子
   //   C  30 胡 大卡胡: 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 四四四 (3) 一二三 (3) 六七+八: two red cards in two mixed 门子
-  //   D  28 胡 一块匾: 二二二 (3) 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 碰 八八八 (1) 三四+五: the 二二二 is the only red 门子. (Until B-66 the 碰 was 四四四 with a
+  //   D  28 胡 一块匾: 二二二 (3) 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (24) 碰 八八八 (1) 三四+五: the 二二二 is the only red 门子. (Until an earlier fix the 碰 was 四四四 with a
   //      fourth 四 in the hand, which no game gets to: three 四 in hand are a 坎, which cannot 碰, and a card never joins the hand after the deal.)
   //   D0 27 胡 一块匾 with nothing on the table: 二二二 壹壹壹 叁叁叁 肆肆肆 伍伍伍 (27) 三四+五 四五六. Only for the win on the dealer's first discard below, where
-  //      nobody can have a 碰 yet. It is none of the friend's examples.
+  //      nobody can have a 碰 yet. It is none of the ten examples.
   const cnt = (cards) => { const h = Array(20).fill(0); cards.forEach((t) => { h[t]++; }); return h; };
   const three = (...ts) => [].concat(...ts.map((t) => [t, t, t]));
   const peng = (t) => ({ kind: 'peng', t, cards: [t, t, t], hu: E.HU.peng[E.big(t)] });
@@ -258,7 +258,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     const out = await g.react(how === 'self' ? 1 : 2, LJ[k].card, how === 'discard' ? 'discard' : 'flip'), res = out && out.win;
     return { g, res, size, asked, row: res ? [size, res.winner, res.h.hu, res.mingtang.names.map((n) => n.name), res.unit, res.pays] : [size, null] };
   };
-  // [hand, how the card arrives, last card of the deck, 名堂 shown, 胡 of the round, what each seat gets]; the numbers are the friend's
+  // [hand, how the card arrives, last card of the deck, 名堂 shown, 胡 of the round, what each seat gets]; the numbers are the examples'
   const TEN = [
     ['15 胡的一点珠，接炮：30 胡', 'A', 'discard', false, ['一点珠'], 30, [0, 30, -30]],
     ['15 胡的一点珠，没自摸（别人翻出的牌）：30 胡', 'A', 'flip', false, ['一点珠'], 30, [0, 30, 0]],
@@ -273,11 +273,11 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   ];
   for (const [what, k, how, last, names, unit, pays] of TEN) {
     const t = await play(k, how, last);
-    eq('冷江 2026-12-07 ' + what, t.row, [20, 1, LJ[k].hu, names, unit, pays]);
-    eq('冷江 2026-12-07 ' + what + ': the scores after the round', t.g.players.map((p) => p.score), pays);
+    eq('冷江 example ' + what, t.row, [20, 1, LJ[k].hu, names, unit, pays]);
+    eq('冷江 example ' + what + ': the scores after the round', t.g.players.map((p) => p.score), pays);
   }
   // 胡最后一张底牌 when another seat flips it (the provisional reading: 牌墩最后一张被翻出来胡，不论谁翻，都算海底 ×2; 别人打出的最后一张不算), through Game.react and
-  // Game.win like the ten above. These are a provisional reading, not the friend's numbers (his examples have 海底 only with 自摸): no 自摸 on top, and nobody pays.
+  // Game.win like the ten above. These are a provisional reading, not the examples' numbers (they have 海底 only with 自摸): no 自摸 on top, and nobody pays.
   const HAIDI = [
     ['15 胡的一点珠，别人翻出最后一张：15 × 2 × 2 = 60 胡', 'A', 'flip', true, ['一点珠', '海底胡'], 60, [0, 60, 0]],
     ['20 胡卡胡，别人翻出最后一张：20 × 2 × 2 = 80 胡', 'B', 'flip', true, ['卡胡', '海底胡'], 80, [0, 80, 0]],
@@ -301,11 +301,11 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
       eq('冷江 ' + k + ' ' + how + (last ? ' 海底' : '') + ': nobody is below 0, the two others get exactly 0', [t.res.pays.filter((v) => v < 0).length, t.res.pays[0], t.res.pays[2], t.g.players.map((p) => p.score < 0)], [0, 0, 0, [false, false, false]]);
     }
   }
-  // 放炮的人扣的是胡牌的人这一手所得，最多 100 (RL-24, kept): 30 -> -30, 40 -> -40, 100 -> -100, and 200 -> -100
+  // 放炮的人扣的是胡牌的人这一手所得，最多 100 (kept): 30 -> -30, 40 -> -40, 100 -> -100, and 200 -> -100
   { const got = []; for (const k of ['A', 'B', 'C']) { const t = await play(k, 'discard', false); got.push([t.res.unit, t.res.pays[2]]); }
     eq('冷江 放炮: the discarder loses what the winner gets (30, 40, 100)', got, [[30, -30], [40, -40], [100, -100]]);
     // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D0 (一块匾 with nothing on the table) on the dealer's first discard does
-    // (地胡 100 × 一块匾 2 = 200; 地胡 is the rule pages' 名堂, RL-23)
+    // (地胡 100 × 一块匾 2 = 200; 地胡 is the rule pages' 名堂)
     const g = new E.Game({ askHu: async () => true, askPeng: async () => false, askChi: async () => null, event: async () => {} }, { mode: 'lengjiang' });
     g.dealer = 2; g.nDiscards = 1; g.deck = [0, 0, 0, 0, 0]; g.players.forEach((p) => { p.passedHu = 0; p.noChi = new Set(); p.noPeng = new Set(); p.score = 0; });
     g.players[1].hand = cnt(D0.hand); g.players[1].melds = [];

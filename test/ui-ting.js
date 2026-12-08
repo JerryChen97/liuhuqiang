@@ -25,7 +25,7 @@
 //                                                            stops the run with exit code 1 before anything is started)
 // Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
 const pw = require('playwright');
-require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
+require('./offline.js');                   // no web fonts from the network, and a watchdog
 const path = require('path'), fs = require('fs');
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html') + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
 const OUT = path.resolve(__dirname, '..', 'test-output');
@@ -329,7 +329,7 @@ async function play(browser, name, w, h, phone, mode, sw) {
     }
     else if (st === 'hu') {
       const info = await pg.evaluate("({c:U.pending.c,onTable:!!G.cur,src:G.cur&&G.cur.src,p:G.cur&&G.cur.p,last:G.lastCard()})");
-      // RL-30 (冷江): at the 底牌 (one card left in the deck) 放炮必胡 does not force the win, so the player is asked there (G.forcedHu)
+      // 放炮不胡罚 (冷江): at the 底牌 (one card left in the deck) 放炮必胡 does not force the win, so the player is asked there (G.forcedHu)
       if (must && info.src === 'discard' && info.p !== 0 && !info.last) fail(tag, 'asked to win on seat ' + info.p + "'s discard of card " + info.c + ' while 放炮必胡 is on');
       if (info.onTable) { n.winsOffered++; const b = await pg.evaluate(BOX); if (b && b.cells.some((c) => c.c === info.c && c.now)) n.ringed++; else fail(tag, 'offered a win on card ' + info.c + ' that the box does not ring: ' + JSON.stringify(b && b.cells)); }
       if (phone) await pg.tap('[data-act=hu]'); else await pg.click('[data-act=hu]');

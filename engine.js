@@ -8,17 +8,17 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // huDiscard = a card discarded by another player may be won on (放炮); mustHuDiscard = then the player must win;
 // xing = 翻醒 after a win; mingPao = 打明跑 (禁张) bars the discarder from 吃/碰;
 // paoAuto = a 跑 happens by itself, as the 偎 and the 提 always do (true); false: io.askPao asks the seat whether to 跑, and a no leaves
-// the card as if that seat had not wanted it (RL-25: the rule pages disagree on whether a 跑 is forced; Game's option of the same name overrides it).
-// scoring 'share': 囤 × 番 (RL-28, see qidongScore below), every other player pays one share (the discarder pays all of them).
+// the card as if that seat had not wanted it (the rule pages disagree on whether a 跑 is forced; Game's option of the same name overrides it).
+// scoring 'share': 囤 × 番 (see qidongScore below), every other player pays one share (the discarder pays all of them).
 // scoring 'fangpao': 放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
 // 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
 // and the match is settled once somebody reaches `matchTarget`.
-// 冷江 plays 放炮罚 as one 冷江 friend describes it (名堂, 胡息 added up to 100, 剥皮 settlement; RL-24). What he did not mention
-// follows the 娄底放炮罚 rule pages (白金岛, 多乐, 老友, 福游网络, a Zhihu write-up; RL-23): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
-// multiHu = 一炮多响 (RL-29): a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
+// 冷江 plays 放炮罚 as one local source describes it (名堂, 胡息 added up to 100, 剥皮 settlement; single source, provisional). What it does not mention
+// follows the 娄底放炮罚 rule pages (see docs/rules.md): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
+// multiHu = 一炮多响: a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
 // Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
 // not forced), mingPao false. Game's options of the same names override them per game.
-// RL-30 (冷江 only, as a 冷江 player put it on 2026-12-07; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
+// 放炮不胡罚 (冷江 only, from the same local source; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
 // loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
 // 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
 const MODES = {
@@ -186,7 +186,7 @@ function mingtang(h, ctx, cap) {
   for (const n of names) if (n.kind === 'x2') x *= 2;
   return { names, reds, base: h.hu, x: Math.min(x, cap) };
 }
-// 祁东 (scoring 'share') 名堂 and 囤 × 番 (RL-28). h: a winning hand as checkHu returns it. ctx: src of the winning card, tian (an opening
+// 祁东 (scoring 'share') 名堂 and 囤 × 番. h: a winning hand as checkHu returns it. ctx: src of the winning card, tian (an opening
 // win: the dealer's opening hand, or 3 提 / 5 坎 dealt to anybody), di (the winner is not the dealer and has not discarded a card yet),
 // xing (cards of the hand that match the 醒 card), xingBonus (囤 added per such card).
 // 囤 = floor((胡息 - 3) / 3); 番 add up (1 without any 名堂); one share = (囤 + 醒 囤) × 番. Red cards are counted over the whole hand, as mingtang does.
@@ -262,7 +262,7 @@ class Game {
     this.mingPao = !!pick('mingPao', base.mingPao);
     // 跑: true = automatic (the way main has always played); false = ask the seat through io.askPao(p, c, kind), kind 'wei' | 'peng' | 'kan', true = 跑
     this.paoAuto = !!pick('paoAuto', base.paoAuto !== false);
-    // 一炮多响 (RL-29): everybody who can win on a discard is asked, and all who say yes win it (see react and winAll). false = only the first in seat order, as before
+    // 一炮多响: everybody who can win on a discard is asked, and all who say yes win it (see react and winAll). false = only the first in seat order, as before
     this.multiHu = !!pick('multiHu', base.multiHu);
     this.huDiscard = !!pick('huDiscard', base.huDiscard);
     this.mustHuDiscard = !!pick('mustHuDiscard', base.mustHuDiscard);
@@ -271,7 +271,7 @@ class Game {
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
     this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
-    // RL-30: what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
+    // what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
     this.passPenalty = this.scoring === 'fangpao' ? pick('passPenalty', base.passPenalty || 0) : 0;
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
@@ -340,7 +340,7 @@ class Game {
     return total(pl) > target(pl, this.deal) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % this.n };
   }
   win(w, h, src, from, extra) { return this.winAll([{ p: w, h }], src, from, extra); }
-  // ws: [{ p, h }], the winners of one card. More than one only for 一炮多响 (RL-29: a discard, multiHu on), in seat order from the discarder's next seat on.
+  // ws: [{ p, h }], the winners of one card. More than one only for 一炮多响 (a discard, multiHu on), in seat order from the discarder's next seat on.
   // Every winner is scored on its own hand: its own 名堂, 囤 and 番, its own count of the one 醒 card that is turned. Under 囤 × 番 the discarder pays each winner
   // all N - 1 shares of that winner's win; under 放炮罚 each winner gains its own 胡息 and the discarder loses each of them (each at most `loss`).
   // The next dealer is the first of them. The result of one winner is what it always was; with several, winner / h / xing / unit / mingtang / qd are the first
@@ -387,7 +387,7 @@ class Game {
   }
   // 满100胡 ends a match under 'fangpao'
   matchOver() { return this.scoring === 'fangpao' && this.players.some((p) => p.score >= this.matchTarget); }
-  // Settlement (the method written up on Zhihu): every player's 胡息 rounded to tens, minus the lowest one, then
+  // Settlement (the method of the 娄底放炮罚 rule pages): every player's 胡息 rounded to tens, minus the lowest one, then
   // result = players x own - everybody's sum, so the results cancel out.
   settleMatch() {
     const N = this.n, r10 = (v) => Math.floor(v / 10 + 0.5) * 10, hu = this.players.map((p) => p.score);
@@ -395,7 +395,7 @@ class Game {
     return { hu, a, final: a.map((v) => N * v - sum) };
   }
   newMatch() { const m = this.settleMatch(); this.players.forEach((p, i) => { p.total += m.final[i]; p.score = 0; }); this.matches++; return m; }
-  // RL-30. lastCard: the 底牌 moment, one card left in the deck, in a game that has the penalty. passFine: what saying no to the card on the table would cost a seat
+  // 放炮不胡罚. lastCard: the 底牌 moment, one card left in the deck, in a game that has the penalty. passFine: what saying no to the card on the table would cost a seat
   // that can win on it right now (0: nothing; a page reads it to tell the player before the answer). forcedHu: 放炮必胡 takes the answer away, but not at the 底牌.
   lastCard() { return this.passPenalty > 0 && this.deck.length === 1; }
   passFine() { return this.passPenalty > 0 && !!this.cur && this.cur.src === 'discard' && !this.lastCard() ? this.passPenalty : 0; }
@@ -415,7 +415,7 @@ class Game {
     if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
     pl.passedHu = h.hu; if (src === 'discard') await this.fine(p, c); return null;
   }
-  // 一炮多响 (RL-29): does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
+  // 一炮多响: does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
   // also: the seats that have already said yes to this card (io.askHu's fourth argument; a page may tell the player).
   async wantsHu(p, c, also) {
     const pl = this.players[p];
@@ -512,7 +512,7 @@ class Game {
     let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };
     return this.turns(turn);
   }
-  // The turns of a round from `turn` on, until the round ends. playRound comes here once the cards are dealt; resumeRound (本地存档, B-76) comes here with a saved game.
+  // The turns of a round from `turn` on, until the round ends. playRound comes here once the cards are dealt; resumeRound (本地存档) comes here with a saved game.
   async turns(turn) {
     const N = this.n;
     for (;;) {
@@ -533,7 +533,7 @@ class Game {
       turn = r;
     }
   }
-  // ---- 本地存档 (B-76): a game as plain data and back. No rule is here, and a game that is never saved plays exactly as before ----
+  // ---- 本地存档: a game as plain data and back. No rule is here, and a game that is never saved plays exactly as before ----
   // save(at): everything the game knows, as JSON-able data. at says where the game stands, which only the caller knows, and it must be one of the two points a game can be
   // taken up from:  { type: 'discard', p }  seat p has just been asked which card to play (io.askDiscard is waiting; nothing lies on the table), or
   //                 { type: 'end' }         playRound has returned and the next round has not begun.
@@ -568,7 +568,7 @@ class Game {
     g.deck = data.deck.slice();
     const c = data.cur; if (c != null && !(typeof c === 'object' && int(c.p, 0, g.n - 1) && int(c.c, 0, 19) && ['flip', 'discard'].indexOf(c.src) >= 0)) bad('桌上的牌');
     g.cur = c == null ? null : { p: c.p, c: c.c, src: c.src };
-    // RL-30: this round's penalties per seat (a save written before they existed has none: nobody was fined)
+    // this round's penalties per seat (a save written before they existed has none: nobody was fined)
     if (data.fines != null && !(Array.isArray(data.fines) && data.fines.length === g.n && data.fines.every((v) => int(v, 0, 1e6)))) bad('罚分');
     g.fines = data.fines == null ? Array(g.n).fill(0) : data.fines.slice();
     if (!Array.isArray(data.players) || data.players.length !== g.n) bad('人数');
