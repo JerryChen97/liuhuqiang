@@ -3138,7 +3138,8 @@ async function savesChecks(browser) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of GEOM_PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
-  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || (SHARD === '2') === (LATE.indexOf(k) >= 0));      // ONLY=dealer,melds: just those parts
+  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], LAST = ['arrange', 'multi', 'ring', 'saves'],
+    shardOf = (k) => (LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js, ui-2.js, ui-3.js (CI jobs)      // ONLY=dealer,melds: just those parts
   { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
     const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
     const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
