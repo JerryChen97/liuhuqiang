@@ -79,3 +79,13 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .cp{display:flex;gap:8px;margin-top:4px}.cpg{display:flex;align-items:center}.cpg .lab2{margin:0 3px 0 0}
 .cp .t{width:24px;height:22px;font-size:17px;line-height:22px}.cp .t.in{box-shadow:0 0 0 2px #E8B84A;position:relative}
 .fan .s.eat{box-shadow:0 0 0 3px #E8B84A,-3px 2px 8px rgba(0,0,0,.35)}
+/* 立直 (B-70): one button where 吃 and 碰 are, as wide as the two and as high as one; gold outline on offer, gold fill while on. .lzt: the 立直中 mark beside the player's 胡息 */
+.seal.lz{width:142px;border-radius:999px;border-color:#E8B84A;color:#E8B84A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;line-height:1}
+.seal.lz b{font-size:22px;letter-spacing:2px}.seal.lz small{font:500 11px 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;white-space:nowrap}
+.seal.lz.on{background:#E8B84A;color:#1B1B1B}
+.ph .seal.lz{width:120px}.ph .seal.lz b{font-size:20px}
+.lzt{white-space:nowrap}
+/* the card on the table slides in from the side of whoever flipped or played it (B-71): only on the redraw of that event (ui.js, curHtml), from --cx / --cy to where it lies; 最快 (.q) half as long */
+@keyframes curin{from{opacity:.25;transform:translate(var(--cx,0),var(--cy,0)) rotate(-4deg)}}
+.s.cin{animation:curin .18s ease-out}.s.cin.q{animation-duration:.09s}
+@media (prefers-reduced-motion:reduce){.s.cin{animation:none}}
