@@ -98,3 +98,8 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 /* 飞牌 (B-72): a tile that flies to its place (ui.js, flyGo) is above the table and takes no taps while it flies; .fw is the copy of the winning card that flies to the winner, ringed like the card on the table */
 .fly,.s.fw{z-index:40;pointer-events:none}
 .s.fw{box-shadow:0 0 0 3px #E8B84A,-3px 2px 8px rgba(0,0,0,.35)}
+/* 自动胡 (B-74): the switch of 立直中, a button.chip as high as the 速度 chip of the desktop's top bar. On the phone it stands at the right end of the 胡息 line of the bottom bar (in place of "/ 起胡 N"),
+   so it is drawn 24 high and its ::after makes what a finger gets 34 high (down over the 胡息 bar, which takes no taps), as the phone's 速度 chip. Gold outline and words while on, as the 立直 button. */
+.lza{border:0;cursor:pointer;height:32px;white-space:nowrap}
+.lza[aria-checked=true]{box-shadow:inset 0 0 0 1px #E8B84A;color:#E8B84A}
+.ph .lza{height:24px;padding-top:0;padding-bottom:0}.ph .lza::after{content:'';position:absolute;left:0;right:0;top:-2px;bottom:-8px}
