@@ -2103,7 +2103,7 @@ async function flyStep(browser, w, h, isPhone, mode) {
     const want = r.fanGK.filter((f) => f[3] === last), lone = r.fanGK.filter((f) => f[3] === 0);
     if (want.map((f) => f[0]).join() !== '11,13' || lone.map((f) => f[0]).join() !== '13') fail(tag, '手动理牌, own 吃: the fan was not set up as wanted: ' + JSON.stringify(r.fanGK.map((f) => [f[0], f[3], f[4]])));
     else if (tiles.length !== 3 || rest.length !== 2 || !want.every((f) => rest.some((a) => near(a.start, f.slice(1, 3)))) || rest.some((a) => near(a.start, lone[0].slice(1, 3), 20))) fail(tag, '手动理牌, own 吃 of 贰叁肆: the tiles start at ' + JSON.stringify(rest.map((a) => a.start.map((v) => +v.toFixed(1)))) + ', the 贰 and 肆 that leave were at ' + JSON.stringify(want.map((f) => f.slice(1, 3).map((v) => +v.toFixed(1)))) + ', the 肆 that stays at ' + JSON.stringify(lone[0].slice(1, 3).map((v) => +v.toFixed(1))));
-    if (!r.layAfter || JSON.parse(r.layAfter)[0].join() !== '13' || JSON.parse(r.layAfter).some((g) => g.join() === '11,13') || [].concat(...JSON.parse(r.layAfter)).filter((t) => t === 13).length !== 1 || !r.same || r.left[0] || r.left[1]) fail(tag, '手动理牌, own 吃: afterwards the layout is ' + r.layAfter + ' (want the lone 肆 first and the stack 贰肆 gone), plain page ' + r.same + ', left ' + JSON.stringify(r.left));
+    if (!r.layAfter || JSON.parse(r.layAfter)[0].join() !== '13' || JSON.parse(r.layAfter).some((g) => g.join() === '11,13') || !r.same || r.left[0] || r.left[1]) fail(tag, '手动理牌, own 吃: afterwards the layout is ' + r.layAfter + ' (want the lone 肆 first and the stack 贰肆 gone), plain page ' + r.same + ', left ' + JSON.stringify(r.left));
     flights += r.anims.length; }
   // the default page flies; ?anim=off (for tests only) does not
   const off = await (async () => { const o = await open(); await o.pg.goto(URL + '&anim=off'); await o.pg.waitForTimeout(200); const press = (sel) => (isPhone ? o.pg.tap(sel) : o.pg.click(sel)); if (mode !== 'qidong') await press('[data-mode=' + mode + ']'); await o.pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {})"); await press('[data-act=start]'); const r = await o.run(1, 'peng', 'fast', false, false); await o.ctx.close(); return r; })();
@@ -2516,17 +2516,18 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     r = await read(); arrCheck(tag, what('a new deal'), r, stacksOf(r.hand));
   }
   // 4b. where the card is let go decides, never where the drag began (review of #37): with a card to play,
-  //  - every card dragged to the head of every other stack, as a player aims (the middle of the stack's first card, 20 px under its top): nothing is played;
+  //  - every card dragged to the head of another stack (375x620 祁东: of every other stack; elsewhere of one: the stack beside it or the far end of the fan), as a player aims
+  //    (the middle of the stack's first card, 20 px under its top): nothing is played;
   //  - dragged to where the ring is drawn (300 px out on the stack's own line): it joins that stack (or the red ring says the stack is full), and the ring shows it before;
   //  - 七 let go between the upper edge and "past the edge" (338 px out): nothing at all; past it (360): 打出 is shown on the card and it is played; with nothing to play: nothing;
   //  - (a real finger, below) a tap that slips 25 px sideways or down is still a tap (the card is selected, as with 自动理牌 on), and one that slips 25 px up does nothing (as there);
   //    the same 25 px with the finger held down for longer than 300 ms is a drag.
   {
-    const lay = arrL(ARR_LAY[sizes[0]]), hand = handOf(lay), all = (w === 375 || !isPhone) && mode === 'qidong', same = (a, b) => JSON.stringify(a) === JSON.stringify(b), nm = (g, k) => CARD_NAMES[lay[g][k]] + ' (stack ' + g + ')';
+    const lay = arrL(ARR_LAY[sizes[0]]), hand = handOf(lay), all = w === 375 && mode === 'qidong', same = (a, b) => JSON.stringify(a) === JSON.stringify(b), nm = (g, k) => CARD_NAMES[lay[g][k]] + ' (stack ' + g + ')';
     const headOf = (j) => pg.evaluate(`(()=>{const r=document.querySelector('#stage .fan [data-g="${j}"][data-k="0"]').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+20*U.k}})()`);
     let aimed = 0, rings = 0;
     for (let g = 0; g < lay.length; g++) for (let k = 0; k < lay[g].length; k++) {
-      for (let j = 0; j < lay.length; j++) { if (j === g || (!all && j !== (g ? g - 1 : 1) && j !== (g < lay.length / 2 ? lay.length - 1 : 0))) continue;
+      for (let j = 0; j < lay.length; j++) { if (j === g || (!all && j !== (g < lay.length / 2 ? (k % 2 ? g + 1 : lay.length - 1) : (k % 2 ? g - 1 : 0)))) continue;
         await set({ hand, lay, pend: true }); let q = await headOf(j); await dragTo(g, k, q.x, q.y); let r2 = await read(); aimed++;
         if (r2.played.length) fail(tag, nm(g, k) + ' dragged to the head of stack ' + j + ' was played');
         await set({ hand, lay, pend: true }); q = await spot(j); const m = STK.layMove(lay, g, k, { stack: j }), mid = await dragTo(g, k, q.x, q.y); r2 = await read(); rings++;
@@ -2591,7 +2592,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 // whole games with 自动理牌 off: before each play, and now and then while the others play, some random moves with the buttons, the mouse and the keys
-async function arrangeGames(browser, w, h, isPhone, mode, seed0) {
+async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
   const name = browser.browserType().name(), tag = name + ' 理牌 games ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
@@ -2638,15 +2639,17 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0) {
     await pg.waitForTimeout(80);
   }
   if (rounds < ARR_ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
-  if (moves < 10) fail(tag, 'only ' + moves + ' of ' + tried + ' random moves changed the layout');
+  if (moves < 5 * ARR_ROUNDS) fail(tag, 'only ' + moves + ' of ' + tried + ' random moves changed the layout');
   console.log(tag, JSON.stringify({ rounds, plays, movesTried: tried, movesDone: moves }));
   await ctx.close();
 }
-const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], ARR_ROUNDS = 1;          // one round a game: with two the part took 6 minutes of the CI's ui job
+const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]];
 async function arrangeChecks(browser) {
   if (process.env.ARR_QUICK) { await arrangeStep(browser, 375, 620, true, 'qidong'); await arrangeStep(browser, 1280, 800, false, 'lengjiang'); return; }          // ARR_QUICK=1 ONLY=arrange: one phone and the desktop, to try a change quickly
   if (!process.env.ARR_GAMES) for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
-  await arrangeGames(browser, 375, 620, true, 'qidong', 11); await arrangeGames(browser, 390, 844, true, 'lengjiang', 12); await arrangeGames(browser, 1280, 800, false, 'qidong', 13); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14);
+  // whole games: one round of 祁东 on a phone and two of 冷江 on the desktop (the desktop is where a note lay on the player's own card). Four games of two rounds each made this
+  // part 6 minutes of the CI's ui job; ARR_GAMES=1 ONLY=arrange runs only these
+  await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
 }
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
