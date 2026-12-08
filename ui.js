@@ -325,7 +325,7 @@ function flyGo(type, d, snap, wait) {
     if (!el || !from) return;
     const to = flyAt(el), s = from.w ? from.w / to.w : 0.5;
     const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) scale(' + s.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: FLY_EASE });
-    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); n++;
+    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++;      // the promise too: WebKit can be late with the finish event
   };
   if (type === 'meld') {
     const pl = G.players[d.p], len = pl.melds.length, add = Math.max(0, Math.min(3, len, len - (snap.had == null ? len - 1 : snap.had)));

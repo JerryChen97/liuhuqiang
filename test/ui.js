@@ -2011,7 +2011,7 @@ async function flyEvent({ p, kind, speed, quick, halfway }) {
   }
   if (halfway) { render(); out.left = [live().length, st.querySelectorAll('.fly').length, st.querySelectorAll('.fw').length]; }
   else {
-    await new Promise((ok) => oST(ok, 40));          // the finish events take the .fly class off
+    for (let i = 0; i < 40 && st.querySelector('.fly'); i++) await new Promise((ok) => oST(ok, 25));          // the finish events (WebKit: late) take the .fly class off
     out.left = [live().filter((a) => a.playState !== 'finished').length, st.querySelectorAll('.fly').length, 0];
     const fw = st.querySelector('.fw'); out.fwLast = !!fw && fw === st.lastElementChild && fw.getAttribute('aria-hidden') === 'true'; if (fw) fw.remove();
   }
