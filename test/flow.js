@@ -5,12 +5,12 @@
 // (`huang`, written out per variant), every match settlement (written out again in this file), and, in the variants that
 // switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with the three unconfirmed details switched
 // on (放炮必胡, 打明跑, 10 胡 for a drawn round): what the 娄底放炮罚 rule pages describe.
-// The '-pao-choice' variants play with paoAuto false (跑牌自己决定, RL-25): the seat that can 跑 is asked (askPao answers yes or no at random)
+// The '-pao-choice' variants play with paoAuto false (跑牌自己决定): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
-// 一炮多响 (RL-29, on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
+// 一炮多响 (on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
 // on its own and the changes of the round are their sum. The '-single' variants switch it off: one winner, the first who says yes, nobody asked after him.
-// RL-30 (冷江 under 放炮罚 only, provisional; `fine` and `huang` are written out per variant): a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while
+// 放炮不胡罚 (冷江 under 放炮罚 only, provisional; `fine` and `huang` are written out per variant): a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while
 // exactly one card is left in the deck (底牌); at that moment 放炮必胡 does not force the win either, the seat is asked. A drawn round costs the dealer 10. The scores of a round
 // change by the win's payments (or the dealer's 10) less the fines this file counted from its own answers, so they may fall; the settlement must still cancel out.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
@@ -20,7 +20,7 @@ const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
-  // 一炮多响 switched off (RL-29): the first who says 胡 to a discard wins alone, as on main
+  // 一炮多响 switched off: the first who says 胡 to a discard wins alone, as on main
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false } },
   { name: 'qidong-must-single', opts: { mode: 'qidong', multiHu: false, mustHuDiscard: true } },
   { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30 },
@@ -55,7 +55,7 @@ function specFangpao(r, x) {
   if (reds >= 13) h100('shisanhong'); else if (reds >= 10) x2('honghu');
   if (reds === 0) h100('wuhu');
   if (reds === 1) x2('yidianhong');
-  // 一块匾 (the 冷江 friend: 只有一注牌为红色): all the red cards lie in one 门子, that 门子 has no black card in it, and it is not the 将.
+  // 一块匾 (冷江's local rule: 只有一注牌为红色): all the red cards lie in one 门子, that 门子 has no black card in it, and it is not the 将.
   // Written from that sentence and not from engine.js: the 将 is told apart by its size (the only group of two cards), not by the
   // engine's kind label, and every kind of 门子 counts (一句话, 绞牌, 坎, 碰, 偎, 提, 跑, 吃). `kind` is only used for the counters.
   const homes = new Set(); r.h.groups.forEach((gr, gi) => gr.cards.forEach((c) => { if (isRed(c)) homes.add(gi); }));
@@ -66,7 +66,7 @@ function specFangpao(r, x) {
   if (r.src === 'self' && !x.tian) x2('zimo');
   return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
 }
-// 祁东 囤 × 番 (RL-28), written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
+// 祁东 囤 × 番, written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
 // di (the winner is not the dealer and has not discarded a card), xing (cards of the hand that match the 醒 card).
 function specQidong(r, x) {
   const reds = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []).filter(isRed).length, ids = [];
@@ -81,7 +81,7 @@ function specQidong(r, x) {
   return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
 }
 let VAR;      // the variant being played (its `fine`)
-// RL-30, from the rule: the 底牌 moment of a variant that has the fine
+// 放炮不胡罚, from the rule: the 底牌 moment of a variant that has the fine
 const lastCard = () => !!VAR.fine && g.deck.length === 1;
 let V, stat, g, T; // V: violations, stat: counters, T: per-round trackers
 const viol = (k, d) => { V[k] = (V[k] || 0) + 1; if (V[k] <= 2) console.log('VIOL', k, JSON.stringify(d)); };
@@ -116,7 +116,7 @@ const io = {
     // 祁东 起手 3 提 / 5 坎: asked before anything is flipped or discarded, and a no leaves no 过胡 value behind
     if (h.opening) { inc('askOpeningHu'); if (T.dealDone || g.scoring !== 'share') viol('openingHuAsk', { p, dealDone: T.dealDone, scoring: g.scoring }); return Math.random() > PASS; }
     const yes = Math.random() > PASS;
-    // RL-30: a no to a discard is fined, unless this is the 底牌 moment
+    // a no to a discard is fined, unless this is the 底牌 moment
     if (!yes && g.cur && g.cur.src === 'discard') { if (VAR.fine && !lastCard()) { T.fine[p] += VAR.fine; inc('fine'); } else if (VAR.fine) inc('lastCardNoFine'); }
     if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
   },
@@ -207,7 +207,7 @@ const io = {
       T.expectHu = exp; T.huTaken = false; T.huYes = []; T.canHu = exp.slice(); T.lastOut = { P, c, type }; T.deckAt = g.deck.length;
       // 放炮必胡: no prompt; the first player in seat order who can win on the discard wins at once
       // (undefined: not a forced situation, null: forced but nobody can win)
-      T.forced = type === 'discard' && g.mustHuDiscard && !lastCard() ? (exp.length ? exp[0] : null) : undefined;      // RL-30: not at the 底牌, there everybody who can win is asked
+      T.forced = type === 'discard' && g.mustHuDiscard && !lastCard() ? (exp.length ? exp[0] : null) : undefined;      // not at the 底牌, there everybody who can win is asked
       if (T.forced !== undefined) T.expectHu = [];
       // forced-claim expectations. A 跑 is forced when paoAuto is on or the seat is a 死手; otherwise the seat is expected to be asked (T.expPao)
       T.expClaim = null; T.expPao = null; T.paoAnswer = null; T.declined = null;
@@ -219,7 +219,7 @@ const io = {
         if (how) { if (g.paoAuto || pl.dead) T.expClaim = { p, kind: 'pao' }; else T.expPao = { p, kind: how }; break; }
       }
     }
-    // 一炮多响 (RL-29). On: a discard is won by everybody who said yes, and nobody who could win was left unasked (放炮必胡: by everybody who can win, unasked).
+    // 一炮多响. On: a discard is won by everybody who said yes, and nobody who could win was left unasked (放炮必胡: by everybody who can win, unasked).
     // Off, or a flipped card: one winner, the first who said yes (the asking stops there, which huOrder and the checks at the next event see).
     if (type === 'win' && T && T.lastOut && T.dealDone) {
       const got = (d.winners || [d]).map((x) => x.winner), multi = g.multiHu && T.lastOut.type === 'discard';
@@ -263,7 +263,7 @@ const io = {
       T.dropped[d.p].add(d.c); T.everOut[d.p].add(d.c); T.next = (d.p + 1) % N; T.expectHu = null;
       const dd = g.players[d.p].discards; if (dd[dd.length - 1] !== d.c) viol('dropPile', {});
     }
-    // RL-30: the engine announces a fine when it takes it: only where the rule has one, for the card on the table, a discard, of the right amount, and the score has moved already
+    // the engine announces a fine when it takes it: only where the rule has one, for the card on the table, a discard, of the right amount, and the score has moved already
     if (type === 'penalty') { T.fineEv[d.p] += d.amount; if (!VAR.fine || d.amount !== VAR.fine || !g.cur || g.cur.src !== 'discard' || g.cur.c !== d.c || g.cur.p === d.p || lastCard() || T.fineEv[d.p] !== T.fine[d.p]) viol('penaltyEvent', { d, fine: VAR.fine, cur: g.cur, deck: g.deck.length }); }
     if (type === 'flip') T.dealDone = true; if (type === 'discard') T.dealDone = true;
   }
@@ -278,7 +278,7 @@ async function run(variant, R) {
     const before = g.players.map(p => p.score);
     const r = await g.playRound();
     inc('res:' + r.type);
-    // RL-30: the fines of the round, as this file counted them; the engine's events and the result's `fines` say the same, and a round without any has no `fines`
+    // the fines of the round, as this file counted them; the engine's events and the result's `fines` say the same, and a round without any has no `fines`
     const fine = T.fine;
     if (fine.join() !== T.fineEv.join() || (fine.some((v) => v) ? !r.fines || r.fines.join() !== fine.join() : 'fines' in r)) viol('fines', { fine, ev: T.fineEv, res: r.fines });
     if (g.players.some((p) => p.score < 0) && g.scoring === 'fangpao') inc('scoreBelowZero');
@@ -305,7 +305,7 @@ async function run(variant, R) {
       const pairs = r.h.groups.filter(x => x.kind === 'pair').length; if (pairs !== (q >= 1 ? 1 : 0)) viol('pairRule', { pairs, q });
       }
       const delta = g.players.map((p, k) => p.score - before[k]);
-      // every winner on its own (一炮多响, RL-29: several winners of one discard; otherwise the result is its own part): 醒, 囤 × 番 or 放炮罚, and what it is paid; the changes of the round are their sum
+      // every winner on its own (一炮多响: several winners of one discard; otherwise the result is its own part): 醒, 囤 × 番 or 放炮罚, and what it is paid; the changes of the round are their sum
       const exp = Array(N).fill(0), parts = r.winners || [r];
       if (r.winners && (r.winner !== r.winners[0].winner || r.h !== r.winners[0].h || r.unit !== r.winners[0].unit || r.winners.some((w) => w.xing && (w.xing.card !== r.xing.card)))) viol('multiWinFirst', {});
       if (r.winners && r.pays.join() !== delta.map((v, k) => v + fine[k]).join()) viol('multiWinPays', { pays: r.pays, delta, fine });
@@ -332,7 +332,7 @@ async function run(variant, R) {
         else for (let k = 0; k < N; k++) if (k !== w.winner) { exp[k] -= unit; exp[w.winner] += unit; }
       }
       if (r.pays.join() !== exp.join()) viol('winPays', { pays: r.pays, exp });
-      for (let k = 0; k < N; k++) exp[k] -= fine[k];      // RL-30
+      for (let k = 0; k < N; k++) exp[k] -= fine[k];      // 放炮不胡罚
       if (exp.join() !== delta.join()) viol('score', { exp, delta });
       if (r.src === 'discard' && r.from === r.winner) viol('paoSelf', {});
       if (r.src === 'discard' && !g.huDiscard) viol('discardWinWhereOff', {});
@@ -367,14 +367,14 @@ async function run(variant, R) {
   console.log(stat); console.log('violations', V);
   return Object.keys(V).length;
 }
-let FINE = 0, LAST = 0, LASTMUST = 0;      // RL-30 over all runs: fines, declined discards at the 底牌 (free), questions at the 底牌 under 放炮必胡
+let FINE = 0, LAST = 0, LASTMUST = 0;      // 放炮不胡罚 over all runs: fines, declined discards at the 底牌 (free), questions at the 底牌 under 放炮必胡
 let MULTI = 0;      // rounds with several winners, over all runs
 (async () => {
   const R = +process.argv[3] || 2000, only = process.argv[4]; let bad = 0;
   for (const v of VARIANTS) if (!only || only === v.name) bad += await run(v, R);
   if (!only && R >= 2000 && !MULTI) { console.log('VIOL noCoverage:multiWin: no round with several winners in any run'); bad++; }
-  // RL-30: over all runs together (the 底牌 moment is rare in one run; built positions pin it in test/lj-penalty.js)
-  if (!only) console.log('RL-30 over all runs: fines', FINE, '| free at the 底牌', LAST, '| asked at the 底牌 under 放炮必胡', LASTMUST);
-  if (!only && R >= 2000 && !(FINE && LAST && LASTMUST)) { console.log('VIOL noCoverage:RL-30', JSON.stringify({ FINE, LAST, LASTMUST })); bad++; }
+  // over all runs together (the 底牌 moment is rare in one run; built positions pin it in test/lj-penalty.js)
+  if (!only) console.log('放炮不胡罚 over all runs: fines', FINE, '| free at the 底牌', LAST, '| asked at the 底牌 under 放炮必胡', LASTMUST);
+  if (!only && R >= 2000 && !(FINE && LAST && LASTMUST)) { console.log('VIOL noCoverage:fine', JSON.stringify({ FINE, LAST, LASTMUST })); bad++; }
   if (bad) process.exit(1);
 })();

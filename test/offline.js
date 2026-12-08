@@ -1,4 +1,4 @@
-// What the four browser scripts share so that a run does not depend on the network and cannot hang without a word (B-65). One line in each: require('./offline.js').
+// What the four browser scripts share so that a run does not depend on the network and cannot hang without a word. One line in each: require('./offline.js').
 //
 // 1. No web fonts. index.html asks fonts.googleapis.com for Noto Sans SC and Noto Serif SC, and every browser context of a run fetched the style sheet and some twenty font files
 //    from fonts.gstatic.com again (a context has its own cache; a run opens a few hundred). The pages are opened as file://, so a font answer without its CORS header is a console

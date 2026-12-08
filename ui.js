@@ -8,8 +8,8 @@ const KIND = { ti: '提', pao: '跑', wei: '偎', peng: '碰', chi: '吃', kan: 
 // pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮)
 // match: the settlement of a finished 放炮罚 match, shown with the result of the hand that ended it
 const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0, lizhi: null, lzNote: 0, lzWhy: '' };
-// The start page's five switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself, RL-25), 一炮多响 (multi: a discard that several
-// players can win on is won by all of them, RL-29). Each starts at the value the chosen rule set has in MODES, and choosing a rule set puts all five back to that rule set's values.
+// The start page's five switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself), 一炮多响 (multi: a discard that several
+// players can win on is won by all of them). Each starts at the value the chosen rule set has in MODES, and choosing a rule set puts all five back to that rule set's values.
 const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto, multi: !!MODES[id].multiHu });
 Object.assign(U, swOf(U.pick));
 let G;
@@ -29,7 +29,7 @@ U.speed = (() => {
 function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
-// ---- 自动理牌 (B-73): on (the default) the hand is laid out by stacksOf, as it always was. Off, the player decides which card lies in which stack ----
+// ---- 自动理牌: on (the default) the hand is laid out by stacksOf, as it always was. Off, the player decides which card lies in which stack ----
 // The choice is made on the start page (the 自动理牌 switch under the speed row) or with the 理牌 chip on the table, and is remembered in localStorage like the speed
 // (not available: only for this page; anything else stored there: on). Nothing in engine.js knows about it: the hand there is counts per card, the stacks are only here.
 // Off: U.lay is the layout (a list of stacks, left to right, each 1 to 4 cards: stacks.js). It starts as what stacksOf gives, on every deal and whenever the switch is turned off;
@@ -173,7 +173,7 @@ function groupsHtml(groups, mark) {
 }
 const SERIF = "'Noto Serif SC','Songti SC','STSong','SimSun',serif";
 // 放炮罚: the hands of one match add up; this table is the running 胡息 and, once somebody reaches 100, the settlement
-// RL-30: a round in which somebody was fined (r.fines) shows each seat's whole change of the round in 本局 (the win's payments less the fine) and says under the table who was fined (.pfl)
+// a round in which somebody was fined (r.fines) shows each seat's whole change of the round in 本局 (the win's payments less the fine) and says under the table who was fined (.pfl)
 function fpTable(r) {
   const m = U.match, w = r.type === 'win' ? r.winner : -1;
   if (r.fines) { const pays = r.pays.map((v, i) => v - r.fines[i]);
@@ -195,7 +195,7 @@ function fpPart(x, r) {
     '　本局 <b class="gold" style="font-size:26px">' + x.unit + '</b> 胡' + (x.unit >= G.cap ? '（封顶）' : '') + '</div>' +
     '<div class="mut" style="margin-top:4px;font-size:13px">' + (r.src === 'discard' ? NAMES[r.from] + ' 放炮，扣 ' + Math.min(x.unit, G.loss) + ' 胡息' : '另外' + cn + '家不扣胡息') + '</div></div>';
 }
-// 祁东 囤 × 番 (RL-28), spelled out: 胡息 = 囤, the 醒 adds 囤, each 名堂 with its 番, then (囤 + 醒) × 番 = one share and who pays it.
+// 祁东 囤 × 番, spelled out: 胡息 = 囤, the 醒 adds 囤, each 名堂 with its 番, then (囤 + 醒) × 番 = one share and who pays it.
 // The numbers are the engine's (qd); the data- attributes carry them for test/ui.js. An opening 3 提 / 5 坎 has no winning card.
 function qdPart(x, r) {
   const q = x.qd, N = G.n;
@@ -208,7 +208,7 @@ function qdPart(x, r) {
 }
 const qdTable = (r) => '<table style="border-collapse:collapse;min-width:260px"><thead><tr><th>玩家</th><th>本局</th><th>累计</th></tr></thead><tbody>' +
   G.players.map((_, i) => '<tr><td>' + NAMES[i] + (i === r.winner ? ' <span class="zh">下局庄</span>' : '') + '</td><td' + (r.pays[i] > 0 ? ' class="gold"' : '') + '>' + (r.pays[i] > 0 ? '+' : '') + r.pays[i] + '</td><td>' + G.players[i].score + '</td></tr>').join('') + '</tbody></table>';
-// 一炮多响 (RL-29): several players won the same discard (r.winners, in seat order from the discarder's next seat; the first is the next dealer). One table with everybody's
+// 一炮多响: several players won the same discard (r.winners, in seat order from the discarder's next seat; the first is the next dealer). One table with everybody's
 // change for the round on top (it is what the round comes to, so it is in view without scrolling), then every winner's hand and sum, one under the other: .mw, with the
 // winner's seat, share and gain in data- attributes for test/ui.js. The hands do not all fit on a phone, so .mrb scrolls inside the panel and the button stays under it.
 function multiHtml(r) {
@@ -239,7 +239,7 @@ function resultHtml() {
   }
   return '<div class="ov"><div class="panel">' + body + '<div class="act"><button class="big" data-act="next">' + (U.match ? '下一盘' : '下一局') + '</button></div></div></div>';
 }
-// ---- 本地存档 (B-76, first step): the game is kept in this browser's localStorage, nowhere else ----
+// ---- 本地存档 (first step): the game is kept in this browser's localStorage, nowhere else ----
 // SAVE_KEY holds { v: 1, slots: [...] }; a slot is { id, name, t (ms), data: { game, ui } }: game is Game.save(at) of engine.js, ui the few things of this page that are part of what the
 // player sees (the result page of a finished round, 立直 and its 自动胡, the stacks of 手动理牌, which discard is the newest). At most SAVE_MAX slots: the one with id 'auto', which
 // the running game overwrites by itself (svAuto), and the copies the player made with 保存并退出. Speed and the 自动理牌 switch keep their own keys.
@@ -390,16 +390,16 @@ function startHtml() {
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
     // 放炮必胡 means something only while 放炮 is on: with 放炮 off the switch is not drawn at all (it keeps its value for when 放炮 is turned on again)
     (U.fang ? '<button class="chip tog" data-act="must" role="switch" aria-checked="' + U.must + '">放炮必胡：' + (U.must ? '开' : '关') + '</button>' : '') +
-    // 一炮多响 (RL-29) is about discards that are won on, so like 放炮必胡 it is drawn only while 放炮 is on (and keeps its value)
+    // 一炮多响 is about discards that are won on, so like 放炮必胡 it is drawn only while 放炮 is on (and keeps its value)
     (U.fang ? '<button class="chip tog" data-act="multi" role="switch" aria-checked="' + U.multi + '">一炮多响：' + (U.multi ? '开' : '关') + '</button>' : '') +
     '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button>' +
     // 跑牌自动进行 does not depend on 放炮: it is on the page whatever the other switches say
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     // 电脑出牌速度: one of three, not a rule (choosing a rule set leaves it alone). Each button has its own data-act so that render() gives the focus back to the one that was pressed
     '<div class="spd" role="group" aria-label="电脑出牌速度"><span>电脑出牌速度</span>' + Object.keys(SPEEDS).map((k) => '<button class="chip tog" data-act="spd-' + k + '" data-speed="' + k + '" aria-pressed="' + (U.speed === k) + '">' + SPEED_NAME[k] + '</button>').join('') + '</div>' +
-    // 自动理牌 (B-73): not a rule either. Off: the player moves the hand cards between the stacks
+    // 自动理牌: not a rule either. Off: the player moves the hand cards between the stacks
     '<div class="arw"><span>手牌</span><button class="chip tog" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开' : '关，自己理牌') + '">自动理牌：' + (U.auto ? '开' : '关（自己理）') + '</button></div>' +
-    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按一位冷江朋友说的放炮罚算，只有他一个人说过，没有和更多人核对；他没说到的先按暂定的做。</p>' : '') + '</div>' +
+    (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按当地的一种打法算放炮罚，只有一个来源，没有和更多人核对；没说到的先按暂定的做。</p>' : '') + '</div>' +
     '<div class="stk" style="padding-top:14px;text-align:right"><button class="big" data-act="start">开始</button></div></div></div>';
 }
 function chooserHtml() {
@@ -459,15 +459,15 @@ function tingBox(style, cols, other) {
   const h = tingHtml(cols);
   return h ? '<div class="tgp" style="' + style + '" aria-live="polite">' + h + '</div>' : other;
 }
-// ---- 立直 (B-70): a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is not stored ----
+// ---- 立直: a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is not stored ----
 // While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
 // 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
-// and a short wait), a 胡 question is answered 胡 for the player while 自动胡 is on (B-74, see lzHu) and asked as always once it is turned off (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
+// and a short wait), a 胡 question is answered 胡 for the player while 自动胡 is on (see lzHu) and asked as always once it is turned off (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
 // U.lizhi.sig is the wait as it was when the button was pressed (tingSig). After every event of the game at which the hand is at its waiting size (so after a 偎 only once the
 // discard is made) the wait is read again: the same cards, 立直 stays; other cards or none, it ends and the table says so (U.lzNote: for that event and the next two).
 // tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. Passing a win oneself ends 立直 at the 过 button (see the click handler), not here.
 // A new deal, the end of a hand and a new game (the page is loaded again to change rule set) start without it.
-// What the player reads for it (B-75): 冷江 players call it 听牌, so every word on the table for it is 听牌 there (button, mark, lines, labels); 祁东 keeps 立直. The code and its comments say 立直 throughout.
+// What the player reads for it: 冷江 players call it 听牌, so every word on the table for it is 听牌 there (button, mark, lines, labels); 祁东 keeps 立直. The code and its comments say 立直 throughout.
 const lzName = () => (G && G.mode && G.mode.id === 'lengjiang' ? '听牌' : '立直');
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
 function lzCan() {
@@ -480,7 +480,7 @@ function lzCheck() {
   const sig = tingSig(ws);
   if (sig !== U.lizhi.sig) { U.lizhi = null; U.lzNote = 3; U.lzWhy = (sig ? '听的牌变了，' : '不再听牌，') + lzName() + '已取消'; }
 }
-// 自动胡 (B-74): 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
+// 自动胡: 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
 // the wait of lzPass, then the answer of the 胡 button (io.askHu). Off, the question is asked as before. It lives and dies with U.lizhi, so every new 立直 starts with it on again.
 // Where the switch is: on the desktop right of the 胡息 row; on the phone at the right end of the 胡息 line, where "/ 起胡 N" is otherwise (the tick on the bar under it still marks 起胡).
 async function lzHu(c, h, also) { U.msg = lzName() + '中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c, also }); }      // 自动胡 or 立直 taken off during the wait: asked as always
@@ -496,7 +496,7 @@ function lzSeals(t) {
     : '<button class="seal lz" data-act="lizhi" aria-pressed="false" aria-label="' + lzName() + '：不吃不碰，只等胡"><b>' + lzName() + '</b><small>不吃不碰 只等胡</small></button>') +
     '<button class="seal" data-act="pass"' + (t === 'hu' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
 }
-// ---- the card on the table lies toward the seat that flipped or played it (B-71) ----
+// ---- the card on the table lies toward the seat that flipped or played it ----
 // G.cur.p is that seat. curSide: 'me', 'right' (下家), 'left' (上家) or 'top' (对家, four players only); '' with no card on the table.
 // Desktop (draw): the card leaves the middle (610, 292) for 上家 at the left end of the free middle of the table, 下家 at its right end, 对家 up under its discards, the player's own
 // lower, just above the hand. The middle has no room for the 牌墩, the message and a card at either end at once, so the 牌墩 steps right for 上家's card and the message steps left
@@ -512,7 +512,7 @@ function curHtml(x, y, size) {
   const side = curSide(), slide = U.curIn === G.cur, f = U.phone ? [0, side === 'me' ? 40 : -40] : CUR_FROM[side];
   return S(G.cur.c, { two: true, cls: 'hl cur' + (slide ? ' cin' + (U.fast ? ' q' : '') : ''), style: 'left:' + x + 'px;top:' + y + 'px;' + size + 'transform:rotate(-4deg)' + (slide ? ';--cx:' + f[0] + 'px;--cy:' + f[1] + 'px' : '') });
 }
-// ---- 飞牌 (B-72, first step): 吃 碰 偎 提 跑, a card nobody wanted, and the card that wins ----
+// ---- 飞牌 (first step): 吃 碰 偎 提 跑, a card nobody wanted, and the card that wins ----
 // Every event redraws the whole stage, so a card used to be at its new place at once. Now, on the redraw of a meld, drop or win event (io.event):
 //  - meld: the tiles of the meld(s) just shown start where they came from and fly to where they lie. The card on the table (the .cur card of the page before the redraw)
 //    becomes the tile it is in the meld (吃: the first tile of that card in the first group; 碰 偎 提 跑: the last tile); every other new tile comes from that seat's hand:
@@ -539,7 +539,7 @@ function flySnap(type, d) {
   if (['meld', 'drop', 'win', 'discard', 'flip', 'deal'].indexOf(type) < 0 || !st.animate || flyCalm()) return null;
   const cur = st.querySelector('.s.cur'), hand = {}, dk = flyDeck(st);
   if (type === 'discard' || type === 'flip' || type === 'deal') {
-    // B-77: the player's own card leaves from where it was in the fan (the one played: U.gone; not found: a card of that kind; then the fan's upper middle); a flip from the 牌墩
+    // the player's own card leaves from where it was in the fan (the one played: U.gone; not found: a card of that kind; then the fan's upper middle); a flip from the 牌墩
     const own = type === 'discard' && d.p === 0 ? (U.gone && st.querySelector('.fan [data-g="' + U.gone.g + '"][data-k="' + U.gone.k + '"]')) || st.querySelector('.fan [data-t="' + d.c + '"]') : null;
     return { step2: true, own: own ? flyAt(own) : null, dk: dk ? flyAt(dk) : null };
   }
@@ -590,9 +590,9 @@ function flyGo(type, d, snap, wait) {
   }
   return n ? ms : 0;
 }
-// ---- 飞牌, second step (B-77): the card that is played, the card that is flipped, the deal; 翻醒 on the result page ----
+// ---- 飞牌, second step: the card that is played, the card that is flipped, the deal; 翻醒 on the result page ----
 //  - discard: the card on the table (.cur) flies from where it left: the player's own from its place in the fan (dragged: from where it was let go), a computer's from its
-//    fan of card backs (phone: its name pill). It replaces the short slide of B-71 (.cin), which is drawn only when nothing flies.
+//    fan of card backs (phone: its name pill). It replaces the short slide of the card on the table (.cin), which is drawn only when nothing flies.
 //  - flip: the card on the table flies out of the 牌墩 (.dkp; on the phone while the 听牌 box takes its place, out of 剩 N 张 in the top bar).
 //  - deal: every card of the player's fan flies out of the 牌墩, one after another; on the desktop each computer's fan of card backs comes out of it, too (the phone has none).
 //    The whole deal is over within the wait of the event: the last card starts at most DEAL_SPREAD ms after the first, and less when the wait is short.
@@ -738,7 +738,7 @@ function render() {
   for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled):not(.lz)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
 }
-// Why 胡 is grey while 吃 / 碰 / 跑 is asked (B-48): the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
+// Why 胡 is grey while 吃 / 碰 / 跑 is asked: the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
 // the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win.
 function huWhy(p) {
   const me = G.players[0], cur = G.cur; if (!cur || cur.c !== p.c) return '';
@@ -783,7 +783,7 @@ function draw() {
     (t === 'pao' ? PAO_SEALS : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
     chooserHtml() + resultHtml();
 }
-// RL-30 (冷江): what saying no to the card on the table costs, said under the 胡 question before the answer (.pfn, data-fine for test/ui.js): 30 胡 for a card
+// 放炮不胡罚 (冷江): what saying no to the card on the table costs, said under the 胡 question before the answer (.pfn, data-fine for test/ui.js): 30 胡 for a card
 // somebody discarded, nothing while one card is left in the deck (底牌). Nothing is said about a flipped card or in 祁东 (the engine answers 0 and false there).
 const pfNote = () => (G.passFine() ? '<br><span class="cpn pfn" data-fine="' + G.passFine() + '">不胡罚 ' + G.passFine() + ' 胡</span>' : G.lastCard() && G.cur && G.cur.src === 'discard' ? '<br><span class="cpn pfn" data-fine="0">底牌，不胡不罚</span>' : '');
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
@@ -807,13 +807,13 @@ const io = {
     else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + cname(d.c) + '</b>，落到' + n + '的弃牌'; }
     else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : cname(d.h.card));
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
-    else if (type === 'penalty') U.msg = n + '不胡 <b>' + cname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // RL-30: the score beside the name has dropped already
+    else if (type === 'penalty') U.msg = n + '不胡 <b>' + cname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d);
-    if ((type === 'flip' || type === 'discard') && !snap) U.curIn = G.cur;      // this redraw slides the card in from its owner's side (B-71); with 飞牌 on, the card flies instead (B-77)
+    if ((type === 'flip' || type === 'discard') && !snap) U.curIn = G.cur;      // this redraw slides the card in from its owner's side; with 飞牌 on, the card flies instead
     render(); U.curIn = null;
     const flown = flyGo(type, d, snap, U.fast ? wait / 3 : wait * SPEEDS[U.speed]); U.mc = G.players.map((pl) => pl.melds.length);
-    // the result page comes when the winning card has flown (B-72): the one wait that is not main's. It is the flight's own length, so sleep, which scales, is not used
+    // the result page comes when the winning card has flown: the one wait that is not main's. It is the flight's own length, so sleep, which scales, is not used
     if (type === 'win' && flown) await new Promise((r) => setTimeout(r, flown + FLY_LAND)); else await sleep(wait);
   }
 };
@@ -832,7 +832,7 @@ async function loop(at) {
     U.result = null;
   }
 }
-// Tab / Shift+Tab on the start page (B-56): the button that takes the focus is brought fully into the scrolling part, its focus ring (3 px outline 2 px off: 5 stage px) and
+// Tab / Shift+Tab on the start page: the button that takes the focus is brought fully into the scrolling part, its focus ring (3 px outline 2 px off: 5 stage px) and
 // 1 px more included. scroll-padding asks the same of the browser, but WebKit scrolls only a button that is out of view altogether and leaves one cut at the edge (CI, 414×760
 // and 375×620, Shift+Tab back to a rule set at the top). Done at once and again on the next frame, after the browser's own scroll.
 function ringIn(el) {
@@ -1006,7 +1006,7 @@ const endDrag = (e) => {
     render(); return;
   }
   if (e.type !== 'pointerup' || !p || p.type !== 'discard') { d.el.style.transform = d.base; return; }
-  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) { U.gone = { g: +d.el.dataset.g, k: +d.el.dataset.k }; p.resolve(d.t); } }      // U.gone: the card that flies to the table leaves from here (B-77)
+  if (d.dy < -40 * U.k) { if (p.opts.indexOf(d.t) >= 0) { U.gone = { g: +d.el.dataset.g, k: +d.el.dataset.k }; p.resolve(d.t); } }      // U.gone: the card that flies to the table leaves from here
   else if (d.dy < -6) d.el.style.transform = d.base;
   else pickCard(d.el);
 };

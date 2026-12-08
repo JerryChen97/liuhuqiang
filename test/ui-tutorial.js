@@ -19,7 +19,7 @@
 // Usage: node test/ui-tutorial.js            (Chromium only)
 //        BROWSERS=chromium,webkit node test/ui-tutorial.js
 const pw = require('playwright');
-require('./offline.js');                   // no web fonts from the network, and a watchdog (B-65)
+require('./offline.js');                   // no web fonts from the network, and a watchdog
 const path = require('path'), fs = require('fs');
 const TU = require('../tutorial.js');          // only for RESEARCH (what the table on the page must show); the page itself is what is tested
 const URL = 'file://' + path.resolve(process.env.SITE_DIR || path.join(__dirname, '..'), 'index.html') + '?speed=fast';          // ?speed=fast: the computers' moves wait as long as they did when these tests were timed (a page nobody chose a speed on waits 1.6 times as long)
@@ -35,7 +35,7 @@ const MINS = {};          // smallest text on screen per page, over every screen
 const SCENE_MIN = {};          // smallest scene tile per kind and page, over every screen that was checked (see TILE_FLOOR)
 const minsOf = (tag) => { const m = MINS[tag], t = SCENE_MIN[tag]; return m ? ' (smallest text on screen: sentences ' + (Math.round(m.sentence * 10) / 10) + ' px, labels ' + (Math.round(m.label * 10) / 10) + ' px' + (t ? '; smallest scene tiles: ' + Object.keys(t).sort().map((k) => k + ' ' + t[k] + ' px').join(', ') : '') + ')' : ''; };
 // The lowest screen height a tile in the scene may have (the hand is checked by tap area instead). Basis: the smallest heights measured over every step
-// of the six lessons and the second layer on 2026-12-06 (printed at the end of each page's run), minus about 10% for rounding and small layout changes.
+// of the six lessons and the second layer when this was written (printed at the end of each page's run), minus about 10% for rounding and small layout changes.
 // A scene whose tiles are scaled to 0.7 (review PR #13, U06) falls under every one of these. Tiles are one size on a page, so each kind has one floor per page.
 // smallest measured (center, group, meld) in px -> floor = 90% of it, rounded down:
 //   390x700: 98.5, 35.3, 35.3   375x620: 90, 32.3, 32.3   360x640: 91, 32.6, 32.6   414x760: 104.7, 37.5, 37.5   430x932: 108.7, 39, 39   desktop: 153.3, 57.6, 112

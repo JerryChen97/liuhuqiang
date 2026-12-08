@@ -79,17 +79,17 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .cp{display:flex;gap:8px;margin-top:4px}.cpg{display:flex;align-items:center}.cpg .lab2{margin:0 3px 0 0}
 .cp .t{width:24px;height:22px;font-size:17px;line-height:22px}.cp .t.in{box-shadow:0 0 0 2px #E8B84A;position:relative}
 .fan .s.eat{box-shadow:0 0 0 3px #E8B84A,-3px 2px 8px rgba(0,0,0,.35)}
-/* 立直 (B-70): one button where 吃 and 碰 are, as wide as the two and as high as one; gold outline on offer, gold fill while on. .lzt: the 立直中 mark beside the player's 胡息 */
+/* 立直: one button where 吃 and 碰 are, as wide as the two and as high as one; gold outline on offer, gold fill while on. .lzt: the 立直中 mark beside the player's 胡息 */
 .seal.lz{width:142px;border-radius:999px;border-color:#E8B84A;color:#E8B84A;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;line-height:1}
 .seal.lz b{font-size:22px;letter-spacing:2px}.seal.lz small{font:500 11px 'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;white-space:nowrap}
 .seal.lz.on{background:#E8B84A;color:#1B1B1B}
 .ph .seal.lz{width:120px}.ph .seal.lz b{font-size:20px}
 .lzt{white-space:nowrap}
-/* the card on the table slides in from the side of whoever flipped or played it (B-71): only on the redraw of that event (ui.js, curHtml), from --cx / --cy to where it lies; 最快 (.q) half as long */
+/* the card on the table slides in from the side of whoever flipped or played it: only on the redraw of that event (ui.js, curHtml), from --cx / --cy to where it lies; 最快 (.q) half as long */
 @keyframes curin{from{opacity:.25;transform:translate(var(--cx,0),var(--cy,0)) rotate(-4deg)}}
 .s.cin{animation:curin .18s ease-out}.s.cin.q{animation-duration:.09s}
 @media (prefers-reduced-motion:reduce){.s.cin{animation:none}}
-/* 翻醒 (B-77): the 醒 card turns over, then 中 N 张 shows */
+/* 翻醒: the 醒 card turns over, then 中 N 张 shows */
 .xf{display:inline-block;animation:xflip .5s ease-out .2s backwards}.xf2{animation:xshow .3s ease-out .7s backwards}
 @keyframes xflip{from{transform:rotateY(90deg);opacity:0}}@keyframes xshow{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.xf,.xf2{animation:none}}.anim-off .xf,.anim-off .xf2{animation:none}
@@ -99,15 +99,15 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 button.chip{background:rgba(239,234,219,.12);color:#F4EFE1;box-shadow:inset 0 0 0 1px rgba(239,234,219,.5);transition:transform .06s}
 button.chip:active{transform:translateY(1px);background:rgba(239,234,219,.22)}
 button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
-/* 飞牌 (B-72): a tile that flies to its place (ui.js, flyGo) is above the table and takes no taps while it flies; .fw is the copy of the winning card that flies to the winner, ringed like the card on the table */
+/* 飞牌: a tile that flies to its place (ui.js, flyGo) is above the table and takes no taps while it flies; .fw is the copy of the winning card that flies to the winner, ringed like the card on the table */
 .fly,.s.fw{z-index:40;pointer-events:none}
 .s.fw{box-shadow:0 0 0 3px #E8B84A,-3px 2px 8px rgba(0,0,0,.35)}
-/* 自动胡 (B-74): the switch of 立直中, a button.chip as high as the 速度 chip of the desktop's top bar. On the phone it stands at the right end of the 胡息 line of the bottom bar (in place of "/ 起胡 N"),
+/* 自动胡: the switch of 立直中, a button.chip as high as the 速度 chip of the desktop's top bar. On the phone it stands at the right end of the 胡息 line of the bottom bar (in place of "/ 起胡 N"),
    so it is drawn 24 high and its ::after makes what a finger gets 34 high (down over the 胡息 bar, which takes no taps), as the phone's 速度 chip. Gold outline and words while on, as the 立直 button. */
 .lza{border:0;cursor:pointer;height:32px;white-space:nowrap}
 .lza[aria-checked=true]{box-shadow:inset 0 0 0 1px #E8B84A;color:#E8B84A}
 .ph .lza{height:24px;padding-top:0;padding-bottom:0}.ph .lza::after{content:'';position:absolute;left:0;right:0;top:-2px;bottom:-8px}
-/* 自动理牌 (B-73). .arw: the switch on the start page, a row like the speed row. With the switch off (手动理牌): .sn the note above a stack that is one meld (坎 3, 一句话 0, 对), turned with its stack about the
+/* 自动理牌. .arw: the switch on the start page, a row like the speed row. With the switch off (手动理牌): .sn the note above a stack that is one meld (坎 3, 一句话 0, 对), turned with its stack about the
    pivot of the fan; .arb the buttons 整理一下 ◀ ▶ (desktop: a row left of the foot of the fan; phone: a column in each corner beside the fan); .drg the card being dragged; .arm where it would land
    (.j a ring on a stack, .g a bar between two stacks, .no red: it cannot go there). Nothing here applies while the switch is on. */
 .arw{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:14px;white-space:nowrap}.ph .arw{font-size:15px}
@@ -124,13 +124,13 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .arm.j{display:block;left:calc(50% - 24px);width:48px;height:62px;border-radius:8px;outline:3px solid #E8B84A;outline-offset:2px}
 .arm.g{display:block;left:calc(50% - 3px);width:6px;height:130px;border-radius:3px;background:#E8B84A}
 .arm.j.no{outline-color:#C8402A}.arm.g.no{background:#C8402A}
-/* 一炮多响 result page (RL-29): the panel is a column, .mrb (the table and every winner's hand) scrolls inside it and the button stays under it, as on the start page */
+/* 一炮多响 result page: the panel is a column, .mrb (the table and every winner's hand) scrolls inside it and the button stays under it, as on the start page */
 .panel.mr,.ph .panel.mr{display:flex;flex-direction:column;overflow:hidden}
 .mrb{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.mr .act{flex:none}
 .mres{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
 .mw{width:100%;padding-top:14px;border-top:1px solid rgba(239,234,219,.15)}.mwh{margin-bottom:12px;font-size:20px}.mwh .mut{font-size:14px}
 .ph .mr h2{font-size:36px!important}
-/* 本地存档 (B-76). .svr: the row of the start page with 继续上次的牌局 (.svc) and the way into the list; it is there only when something is saved. Desktop: at the right of the title, where the panel is empty,
+/* 本地存档. .svr: the row of the start page with 继续上次的牌局 (.svc) and the way into the list; it is there only when something is saved. Desktop: at the right of the title, where the panel is empty,
    so the page is no taller with it; phone: a row of its own under the subtitle. .sv: the list (.svi a slot: .svt name and what it holds, .sva its buttons; .bad one that cannot be read). */
 .svr{position:absolute;right:8px;top:6px;width:324px;display:flex;align-items:flex-start;gap:8px}.svr .svc{flex:1 1 0;min-width:0}
 .panel.sp .spb{position:relative}

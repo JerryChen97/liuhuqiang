@@ -1,4 +1,4 @@
-// 本地存档 (B-76): Game.save / Game.load / resumeRound of engine.js, and the store of ui.js is not here (test/ui.js, part saves).
+// 本地存档: Game.save / Game.load / resumeRound of engine.js, and the store of ui.js is not here (test/ui.js, part saves).
 // 1. Same continuation. A seeded game (all seats played by the computers' own choices, with seeded yes / no answers so that 过胡 and 不碰 marks come up) is played for a few rounds
 //    and everything that happens is written down: every question with its answer, every event, the table after each of them, every result and every settlement. At random stable
 //    points (a seat is asked which card to play; a round has ended) the game is saved, sent through JSON.stringify / JSON.parse, loaded into a NEW Game and played on from there with
@@ -131,7 +131,7 @@ async function badData() {
   // written before a switch existed: the field is missing, the rule set's value is used; fields this engine does not know are not taken
   { const d = JSON.parse(good.json); delete d.flat.multiHu; d.flat.someLaterSwitch = true; d.flat.playRound = 'x'; const g2 = E.Game.load({}, d);
     if (g2.multiHu !== E.MODES.qidong.multiHu) fail('a save without multiHu does not load with the rule set\'s value'); if ('someLaterSwitch' in g2 || typeof g2.playRound !== 'function') fail('load took a field this engine does not have'); n++; }
-  // written before RL-30: no fines, nobody fined
+  // written before 放炮不胡罚: no fines, nobody fined
   { const d = JSON.parse(good.json); delete d.fines; const g2 = E.Game.load({}, d); if (JSON.stringify(g2.fines) !== JSON.stringify(Array(g2.n).fill(0))) fail('a save without fines does not load with nobody fined: ' + JSON.stringify(g2.fines)); n++; }
   // load keeps nothing of the data: changing the data afterwards does not change the game
   { const d = JSON.parse(good.json), g2 = E.Game.load({}, d), t = table(g2); d.deck.length = 0; d.players[0].hand[0] = 4; d.players[0].discards.push(1); d.players[0].melds.length = 0; if (table(g2) !== t) fail('the loaded game shares lists with the data'); n++; }

@@ -1,4 +1,4 @@
-// Turns Chromium's squeeze of full-width punctuation off, so that its text is set the way WebKit sets it (B-55).
+// Turns Chromium's squeeze of full-width punctuation off, so that its text is set the way WebKit sets it.
 //
 // CSS text-spacing-trim: Chromium's default ("normal") takes half an em off each of two full-width punctuation marks that stand next to each other (，“ 。” （放 ...),
 // WebKit leaves them at a full em. A line of Chinese with a few such pairs is 0.5 to 1.5 em shorter in Chromium than in WebKit, so a row that just fits here wraps there:

@@ -1,4 +1,4 @@
-// 跑牌自己决定 (paoAuto false, RL-25) on hand-built positions. Every expected value below is written out by hand from the rule, none is read
+// 跑牌自己决定 (paoAuto false) on hand-built positions. Every expected value below is written out by hand from the rule, none is read
 // from the engine: who is asked, in which order, what the table looks like afterwards, and which marks a "no" must leave alone.
 //   * Only the 跑 becomes a question: a 偎 (own flip onto a pair) and a 提 (own flip onto three, or onto a 偎 on the table) are never asked.
 //   * Asked (askPao(p, c, kind), true = 跑): a 偎 on the table whose fourth card is flipped or discarded by somebody else, a 碰 on the table whose

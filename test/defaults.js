@@ -17,7 +17,7 @@ const eq = (name, got, want) => { checks++; if (JSON.stringify(got) !== JSON.str
 // ---- 1. the table of rule sets
 const MODE_WANT = {
   qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30 }      // RL-30 (provisional): a drawn round costs the dealer 10, saying no to a discard that wins costs 30
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30 }      // 放炮不胡罚 (provisional): a drawn round costs the dealer 10, saying no to a discard that wins costs 30
 };
 eq('the rule sets, in the order the start page lists them', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 for (const id of Object.keys(MODE_WANT)) {
@@ -54,9 +54,9 @@ const g1 = new E.Game({}, { mode: 'qidong', mingPao: false, dealerDoubleTiDraw: 
 eq('options given to one game: mingPao, dealerDoubleTiDraw, xingBonus, paoAuto', [g1.mingPao, g1.dealerDoubleTiDraw, g1.xingBonus, g1.paoAuto], [false, true, 2, false]);
 eq('options given to one game do not change MODES', [E.MODES.qidong.mingPao, E.MODES.qidong.paoAuto], [true, true]);
 eq('冷江 has no 翻醒 even when a game asks for it (放炮罚 has none)', new E.Game({}, { mode: 'lengjiang', xing: true }).xing, false);
-// 一炮多响 (RL-29): on in both rule sets, and a game may switch it off
+// 一炮多响: on in both rule sets, and a game may switch it off
 eq('new Game(io).multiHu is on, in 冷江 too, and a game that says false has it off', [g0.multiHu, new E.Game({}, { mode: 'lengjiang' }).multiHu, new E.Game({}, { multiHu: false }).multiHu, new E.Game({}, { multiHu: false }).mode.multiHu], [true, true, false, false]);
-// RL-30 is 冷江's: 祁东 has no penalty for a declined discard, also when a game asks for one; a 冷江 game may switch both off
+// 放炮不胡罚 is 冷江's: 祁东 has no penalty for a declined discard, also when a game asks for one; a 冷江 game may switch both off
 eq('passPenalty: 祁东 0 whatever is asked, 冷江 30, a 冷江 game that says 0 has 0; huangPenalty of such a game 0', [new E.Game({}, { passPenalty: 30 }).passPenalty, new E.Game({}, { mode: 'lengjiang' }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).huangPenalty, 'passPenalty' in E.MODES.qidong], [0, 30, 0, 0, false]);
 eq('a game made afterwards starts from the defaults again', [new E.Game({}).mingPao, new E.Game({}).dealerDoubleTiDraw, new E.Game({}).xingBonus, new E.Game({}).paoAuto], [true, false, 1, true]);
 

@@ -86,7 +86,7 @@ for (const k of [14, 15, 20, 21]) for (let it = 0; it < N;) {
   if (st.findIndex((g) => g.length === 1) >= 0 && st.slice(st.findIndex((g) => g.length === 1)).some((g) => g.length > 1)) fail('a loose card is not last: ' + tag);
   for (let i = 1; i < lone.length; i++) if (lone[i] < lone[i - 1]) fail('loose cards out of order: ' + tag);
 }
-// ---- 3. 手动理牌 (B-73): the pure functions ui.js keeps the player's own layout with. Expected values are written out by hand or come from hucheck.js COMBOS and engine.js HU.
+// ---- 3. 手动理牌: the pure functions ui.js keeps the player's own layout with. Expected values are written out by hand or come from hucheck.js COMBOS and engine.js HU.
 const { stackMeld, layMove, layStep, laySync, MAXLEN, MAXSTACKS } = require('../stacks.js');
 const { HU } = require('../engine.js');
 const L = (s) => s.split(' ').map((g) => [...g].map((c) => NAMES.indexOf(c)));
