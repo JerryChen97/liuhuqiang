@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, arrange, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -1973,6 +1973,339 @@ async function tabRings(browser, name, w, h, isPhone) {
   await ctx.close();
 }
 
+// ---- 自动理牌 and 手动理牌 (ONLY=arrange, B-73) ------------------------------------------------------------------------------
+// 自动理牌 is a switch (start page, and the 理牌 chip of the table's top bar), on by default and kept in localStorage. On: the hand is laid out by stacksOf, as before. Off: the player
+// moves the cards between the stacks; ui.js keeps the layout (U.lay) with the pure functions of stacks.js (layMove, layStep, laySync, stackMeld), which test/stacks.js checks by hand.
+// Here, on four phones and the desktop, 祁东 (14 and 15 cards) and 冷江 (20 and 21):
+//  - a new player's page has the switch on: no button, note or mark of 手动理牌 is on the table, and the fan is the buttons of stacksOf, disabled as before;
+//  - the switch: start page and chip say the same, a tap flips it, it is stored and survives loading the page again; the top bar keeps every chip inside the stage and clear of the
+//    others in every state (自动 / 手动, 最快, 再点一次：换玩法);
+//  - off: the fan starts as stacksOf; a card goes to another stack and out into a stack of its own by tap + ◀ ▶, by dragging (mouse, and a real touch in Chromium) and with the arrow
+//    keys; a stack of 4 takes no more and 10 stacks (MAXSTACKS) cannot become 11 (each with its line of words); an emptied stack is gone; after every step the table is the model's layout;
+//  - a card played by 打出 / second click / swipe is the one that leaves, a 吃 takes its cards, and every other card stays where it was; 整理一下 gives stacksOf again with the switch
+//    still off; a new deal starts from stacksOf;
+//  - the notes: a stack that is one meld has its name and 胡息 above it, as COMBOS (test/hucheck.js) and engine.js HU say, nothing else has one; notes stay inside the stage, off the
+//    tiles of the table and off each other;
+//  - 听牌 marks, the 吃 rings and the 立直 button are the same with the switch on and off;
+//  - any layout (random hands, random moves, up to the fullest): the fan is stacks fanned out about one pivot (one angle a stack, the angles a constant step apart, cards 42 apart
+//    along a stack), every card can be hit: 600 px², the bar of the deep stack gate, on the phones that gate knows (360 px wide and more); on 320x568, which it does not know, 440 px²
+//    (464 was measured on the fullest fan, 10 stacks with one of 4 cards; 600 scaled to that screen would be 474), the buttons of 手动理牌 lie on no card, on no other button and inside the stage;
+//  - whole games from a fixed seed with random moves between the plays: the cards on the table are always the cards of the hand, nothing throws.
+const ARR_KEY = 'hnzp.arrange.v1';          // ARR_KEY in ui.js
+const STK = require('../stacks.js'), ENG = require('../engine.js'), ARR_COMBOS = require('./hucheck.js').COMBOS;
+const ARR_LAY = { 14: '一二三 五五 七 八 九九九 壹贰 肆 陆', 15: '一二三 五五 七 八 九九九 壹贰 肆 陆 拾', 20: '一二三 五五 七 八 九九九 壹贰 肆陆 柒柒捌 拾拾玖', 21: '一二三 五五 七 八 九九九 壹贰 肆陆 柒柒捌 玖拾拾四' };
+const arrL = (s) => s.split(' ').map((g) => [...g].map((c) => CARD_NAMES.indexOf(c))), arrS = (lay) => lay.map((g) => g.map((t) => CARD_NAMES[t]).join('')).join(' ');
+// what the note of a stack must say, from COMBOS and HU (not from stacks.js): [the full note, the short one a crowded fan may show instead]
+function arrWant(cards) {
+  const n = cards.length, same = cards.every((t) => t === cards[0]), big = cards[0] >= 10 ? 1 : 0, s = cards.slice().sort((a, b) => a - b);
+  if (n === 2) return same ? ['对', '对'] : null;
+  if (n === 4) return same ? ['提 ' + ENG.HU.ti[big], '' + ENG.HU.ti[big]] : null;
+  if (n !== 3) return null;
+  if (same) return ['坎 ' + ENG.HU.kan[big], '' + ENG.HU.kan[big]];
+  const c = ARR_COMBOS.find((x) => x.g.slice().sort((a, b) => a - b).join() === s.join()); if (!c) return null;
+  return [((s[0] < 10) !== (s[2] < 10) ? '绞牌' : s.every((t) => [1, 6, 9].indexOf(t % 10) >= 0) ? '二七十' : '一句话') + ' ' + c.hu, '' + c.hu];
+}
+// the table set up for a check: the player's hand, nothing on the table, the computers out of the way; pend: a discard is asked (played cards go to window.__played)
+function arrSetup({ hand, pend, lay }) {
+  G.deck = Array.from({ length: 40 }, (_, i) => i % 20); G.cur = null;
+  for (const pl of G.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; }
+  const me = G.players[0]; for (const t of hand) me.hand[t]++;
+  U.result = null; U.match = null; U.chooser = false; U.sel = null; U.msg = ''; U.lizhi = null; U.lzNote = 0; U.lay = lay ? lay.map((g) => g.slice()) : null; U.mv = null; U.gone = null; U.arrNote = '';
+  window.__played = [];
+  U.pending = pend ? { type: 'discard', opts: discardable(me), resolve(t) { window.__played.push(t); me.hand[t]--; me.discards.push(t); U.sel = null; this.opts = discardable(me); this.ting = null; render(); } } : null;
+  render();
+}
+const ARR_READ = `(()=>{const st=document.getElementById('stage'),sb=st.getBoundingClientRect(),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}};
+let stored='(threw)';try{stored=localStorage.getItem(${JSON.stringify(ARR_KEY)})}catch(e){}
+const top=(e)=>{const r=e.getBoundingClientRect();let n=0,all=0,card=0;for(let x=r.left+2;x<r.right;x+=5)for(let y=r.top+2;y<r.bottom;y+=5){all++;const hs=document.elementsFromPoint(x,y);if(hs[0]&&(hs[0]===e||e.contains(hs[0])||hs[0].contains(e)))n++;if(hs.some((h)=>h.closest&&h.closest('.fan .s')))card++}return {all,n,card}};
+const btn=[...document.querySelectorAll('#stage .fan button')].map((b)=>({g:+b.dataset.g,k:+b.dataset.k,t:+b.dataset.t,cls:b.className,dis:b.disabled,tf:b.style.transform,box:R(b)}));
+const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
+const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
+const bar=st.firstElementChild,tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].map(R);
+return {ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
+topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
+notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
+tiles,arm:document.querySelectorAll('#stage .arm').length,armOn:[...document.querySelectorAll('#stage .arm')].filter((e)=>getComputedStyle(e).display!=='none').map((e)=>e.className),
+tools:[...document.querySelectorAll('#stage .arb button')].map((e)=>({act:e.dataset.act,text:e.textContent,label:e.getAttribute('aria-label'),dis:e.disabled,box:R(e),hit:top(e)})),
+others:[...document.querySelectorAll('#stage .seal, #stage .big, #stage [role=img], #stage .tgp, #stage [role=group]')].map(R),
+tg:btn.filter((b)=>/\\btg\\b/.test(b.cls)).map((b)=>b.t).sort(),eat:btn.filter((b)=>/\\beat\\b/.test(b.cls)).map((b)=>b.t).sort(),lz:document.querySelectorAll('#stage [data-act=lizhi]').length,
+arn:arn?arn.textContent:'',arnIn:!arn||(()=>{const x=R(arn),y=R(arn.closest('[aria-live]'));return x.l>=y.l-0.6&&x.r<=y.r+0.6&&x.t>=y.t-0.6&&x.b<=y.b+0.6})(),
+focus:a&&a.dataset?(a.dataset.g!=null?{g:+a.dataset.g,k:+a.dataset.k,t:+a.dataset.t}:a.dataset.act||null):null}})()`;
+const arrOv = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
+const arrIn = (a, b) => a.l >= b.l - 0.6 && a.r <= b.r + 0.6 && a.t >= b.t - 0.6 && a.b <= b.b + 0.6;
+// everything that must hold of the table whatever was done; want: the layout the model has (手动理牌), or null
+function arrCheck(tag, what, r, want) {
+  const say = (x) => fail(tag, what + ': ' + x);
+  const cnt = Array(20).fill(0); r.lay.forEach((g) => g.forEach((t) => cnt[t]++));
+  if (cnt.join() !== r.hand.join()) say('the cards of the fan are not the cards of the hand: ' + arrS(r.lay));
+  if (r.lay.some((g) => !g || !g.length || g.length > 4 || g.some((t) => t == null))) say('an empty stack or one of more than 4 cards: ' + JSON.stringify(r.lay));
+  if (r.auto) {
+    if (JSON.stringify(r.lay) !== JSON.stringify(stacksOf(r.hand))) say('自动理牌 on, but the fan is ' + arrS(r.lay) + ', stacksOf says ' + arrS(stacksOf(r.hand)));
+    if (r.notes.length || r.tools.length || r.arm || r.arn || r.btn.some((b) => /\bnp\b|\bdrg\b/.test(b.cls))) say('自动理牌 on, but the table has ' + r.notes.length + ' note(s), ' + r.tools.length + ' button(s), ' + r.arm + ' mark(s) of 手动理牌');
+    for (const b of r.btn) if (b.dis !== !(r.pending === 'discard' && r.hand[b.t] < 3)) say('自动理牌 on: card ' + CARD_NAMES[b.t] + ' is ' + (b.dis ? 'disabled' : 'enabled'));
+  } else {
+    if (JSON.stringify(r.lay) !== JSON.stringify(r.layU)) say('the fan is ' + arrS(r.lay) + ' but the layout kept is ' + arrS(r.layU || []));
+    if (want && JSON.stringify(r.lay) !== JSON.stringify(want)) say('the fan is ' + arrS(r.lay) + ', want ' + arrS(want));
+    if (r.btn.some((b) => b.dis)) say('手动理牌: a card is disabled, so it cannot be taken hold of');
+    if (r.tools.map((t) => t.act).join() !== 'tidy,arr-l,arr-r') say('the buttons are ' + r.tools.map((t) => t.act).join() + ', want 整理一下 ◀ ▶');
+    for (const t of r.tools) {
+      if (t.dis !== (t.act !== 'tidy' && !r.mv)) say('button ' + t.text + ' is ' + (t.dis ? 'off' : 'on') + ' with ' + (r.mv ? 'a' : 'no') + ' card held');
+      if (!arrIn(t.box, r.stage)) say('button ' + t.text + ' is outside the stage');
+      if (t.hit.n < t.hit.all) say('button ' + t.text + ': only ' + t.hit.n + ' of ' + t.hit.all + ' points of it can be hit');
+      if (t.hit.card) say('button ' + t.text + ' lies over a hand card (' + t.hit.card + ' of ' + t.hit.all + ' points)');
+      if ((t.box.r - t.box.l) < 30 || (t.box.b - t.box.t) < (r.phone ? 30 : 24)) say('button ' + t.text + ' is only ' + Math.round(t.box.r - t.box.l) + ' x ' + Math.round(t.box.b - t.box.t) + ' px');
+      for (const o of r.others) if (arrOv(t.box, o) > 1) say('button ' + t.text + ' overlaps another control or the 胡息 bar');
+      for (const o of r.tiles) if (arrOv(t.box, o) > 1) say('button ' + t.text + ' overlaps a tile of the table');
+    }
+    r.tools.forEach((a, i) => r.tools.forEach((b, j) => { if (i < j && arrOv(a.box, b.box) > 1) say('buttons ' + a.text + ' and ' + b.text + ' overlap'); }));
+    // the notes
+    const n = r.lay.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0, up = [r.sel, r.mv].filter((x) => x && x.k === 0).map((x) => x.g);
+    const by = {}; for (const x of r.notes) { if (by[x.sg]) say('two notes on stack ' + x.sg); by[x.sg] = x; }
+    r.lay.forEach((g, gi) => {
+      const w = arrWant(g), got = by[gi], hidden = up.some((u) => Math.abs(u - gi) <= 1) || (r.phone && g.length === 4);
+      if (!w || hidden) { if (got) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want none'); return; }
+      if (!got) return say('stack ' + arrS([g]) + ' has no note, want ' + w[0]);
+      const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
+      if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
+      if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
+      if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage');
+      for (const o of r.tiles) if (arrOv(got.box, o) > 1) say('the note ' + got.text + ' lies over a tile of the table');
+      const nx = by[gi + 1]; if (nx && (got.w + nx.w) / 2 > 2 * 322 * Math.sin(step * Math.PI / 360)) say('the notes ' + got.text + ' and ' + nx.text + ' touch (' + got.w + ' and ' + nx.w + ' px wide, the stacks ' + (2 * 322 * Math.sin(step * Math.PI / 360)).toFixed(1) + ' apart)');
+      if (Math.abs(parseFloat(got.tf.slice(7)) - (gi - (n - 1) / 2) * step) > 0.051 || got.tf.indexOf('rotate(') !== 0) say('the note ' + got.text + ' is not turned with its stack: ' + got.tf);
+    });
+  }
+  // stacks, fanned out about one pivot: not a grid, not a row
+  const n = r.lay.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0, held = (b) => [r.sel, r.auto ? null : r.mv].some((x) => x && x.g === b.g && x.k === b.k);
+  const y0 = {};
+  for (const b of r.btn) {
+    const m = /^rotate\((-?[\d.]+)deg\) translateY\((-?[\d.]+)px\)$/.exec(b.tf);
+    if (!m) { say('card ' + CARD_NAMES[b.t] + ' is not placed as a card of the fan: ' + b.tf); continue; }
+    if (Math.abs(m[1] - (b.g - (n - 1) / 2) * step) > 0.051) say('card ' + CARD_NAMES[b.t] + ' of stack ' + b.g + ' stands at ' + m[1] + ' degrees, want ' + ((b.g - (n - 1) / 2) * step).toFixed(1));
+    const y = +m[2] + (held(b) ? 28 : 0) - b.k * 42; if (y0[b.g] == null) y0[b.g] = y;
+    if (Math.abs(y - y0[b.g]) > 0.01 || y > 0.01 || (y < -0.01 && !(r.phone && r.lay[b.g].length === 4))) say('card ' + CARD_NAMES[b.t] + ' (stack ' + b.g + ', card ' + b.k + ') is not 42 px under the card before it: ' + b.tf);
+    if (!held(b) && !/\bdrg\b/.test(b.cls) && Math.abs((b.box.r - b.box.l) / r.k - (48 * Math.cos(m[1] * Math.PI / 180) + 200 * Math.abs(Math.sin(m[1] * Math.PI / 180)))) > 1.5) say('card ' + CARD_NAMES[b.t] + ' is not drawn as a 48 x 200 strip turned ' + m[1] + ' degrees');
+  }
+  if (n > 1 && !(step >= 58 / (n - 1) - 1e-9 || step === 9.5)) say('the fan is not spread');
+  if (r.arnIn === false) say('the line of words about 理牌 leaves the message box');
+}
+const arrTopCheck = (tag, what, r) => {
+  r.topbar.forEach((a, i) => { if (!arrIn(a.box, r.stage)) fail(tag, what + ': "' + a.text + '" of the top bar is outside the stage'); r.topbar.forEach((b, j) => { if (i < j && arrOv(a.box, b.box) > 0.5) fail(tag, what + ': "' + a.text + '" and "' + b.text + '" of the top bar overlap'); }); });
+  if (!r.chip || r.chip.tag !== 'BUTTON' || r.chip.role !== 'switch' || r.chip.text !== (r.phone ? (r.auto ? '自动理牌' : '手动理牌') : '理牌：' + (r.auto ? '自动' : '手动')) || r.chip.checked !== String(r.auto) || r.chip.hit.n < r.chip.hit.all) fail(tag, what + ': the 理牌 chip is ' + JSON.stringify(r.chip) + ' with 自动理牌 ' + (r.auto ? 'on' : 'off'));
+};
+async function arrangeStep(browser, w, h, isPhone, mode) {
+  const name = browser.browserType().name(), tag = name + ' 理牌 ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel)), read = () => pg.evaluate(ARR_READ), sizes = mode === 'qidong' ? [14, 15] : [20, 21], ARR_MIN = w >= 360 ? 600 : 440;
+  const open = async () => { await pg.goto(URL); await pg.waitForTimeout(300); if (mode !== 'qidong') await press('[data-mode=' + mode + ']'); };
+  const start = async () => { await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {}); U.fast = true"); await press('[data-act=start]'); await pg.evaluate('render()'); };
+  const set = (o) => pg.evaluate(arrSetup, o), handOf = (lay) => [].concat(...lay);
+  // a point of a card that is the card's own (not under another card)
+  const ptOf = (g, k) => pg.evaluate(VIS(`document.querySelector('#stage .fan [data-g="${g}"][data-k="${k}"]')`));
+  const tapCard = async (g, k) => { const p = await ptOf(g, k); if (isPhone) await pg.touchscreen.tap(p.x, p.y); else await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(20); };
+  const dragTo = async (g, k, x, y) => { const p = await ptOf(g, k); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move((p.x + x) / 2, (p.y + y) / 2 + 6, { steps: 4 }); await pg.mouse.move(x, y, { steps: 4 }); const mid = await read(); await pg.mouse.up(); await pg.waitForTimeout(20); return mid; };
+  // where a stack / the gap in front of stack j is, on the screen: 300 px out from the pivot of the fan
+  const spot = (at) => pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),n=U.lay.length,a=(${at}-(n-1)/2)*(fanStep(n)||9.5)*Math.PI/180;return {x:f.left+(300+300*Math.sin(a))*U.k,y:f.top+((U.phone?330:364)-300*Math.cos(a))*U.k}})()`);
+
+  // 1. a new player's page: the switch is on, on the start page and on the table
+  await open();
+  let r = await read();
+  if (r.auto !== true || r.stored !== null || !r.chip || !r.chip.start || r.chip.text !== '自动理牌：开' || r.chip.checked !== 'true' || r.chip.role !== 'switch') fail(tag, 'a new page: 自动理牌 is ' + r.auto + ', stored ' + r.stored + ', the switch ' + JSON.stringify(r.chip));
+  await start();
+  for (const size of sizes) { await set({ hand: handOf(arrL(ARR_LAY[size])) }); r = await read(); arrCheck(tag, 'switch on, ' + size + ' cards', r); arrTopCheck(tag, 'switch on', r); if (r.btn.length !== size) fail(tag, size + ' cards dealt, ' + r.btn.length + ' drawn'); }
+  await set({ hand: handOf(arrL(ARR_LAY[sizes[0]])), pend: true }); arrCheck(tag, 'switch on, a discard asked', await read());
+  const names = await pg.evaluate('[KIND.ti,KIND.kan,KIND.seq,KIND.jiao].join()'); if (names !== '提,坎,一句话,绞牌') fail(tag, 'the names of the melds in ui.js are ' + names + ': the notes are written for 提,坎,一句话,绞牌');
+  // 听牌 marks, 吃 rings and the 立直 button with the switch on, to compare with below
+  const ASKS = { tg: `U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render()`, eat: `U.pending={type:'chi',c:3,plans:[[[3,4,5]]],resolve(){}};render()`, lz: `U.pending=null;render()` };
+  const LZ = mode === 'qidong' ? [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 7, 17] : [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 13, 13, 13, 5, 5, 5, 7, 17], hints = {};
+  const hint = async () => { const o = {}; await set({ hand: LZ.concat([9]), pend: false }); await pg.evaluate(ASKS.tg); o.tg = (await read()).tg; await set({ hand: [3, 4, 5, 4, 5, 8, 8, 9, 12, 12, 14, 15, 17, 18], pend: false }); await pg.evaluate(ASKS.eat); o.eat = (await read()).eat; await set({ hand: LZ, pend: false }); o.lz = (await read()).lz; return o; };
+  const on = await hint();
+  if (!on.tg.length || on.eat.join() !== '4,5' || on.lz !== 1) fail(tag, 'switch on: the hands of the hint check show ' + JSON.stringify(on) + ', want some 听牌 marks, 吃 rings on 五 六 and the 立直 button');
+
+  // 2. the chip turns it off; the top bar holds in every state; the choice is stored and survives loading the page again
+  await set({ hand: handOf(arrL(ARR_LAY[sizes[1]])) });
+  await press('#stage [data-act=autoarr]'); r = await read();
+  if (r.auto !== false || r.stored !== 'manual') fail(tag, 'the chip was pressed: 自动理牌 is ' + r.auto + ', stored ' + r.stored);
+  arrTopCheck(tag, 'switch off', r); arrCheck(tag, 'switch just turned off', r, stacksOf(r.hand));
+  // (the phone's bar has no room for the chip beside 再点一次：换玩法: it steps aside for those 3 s)
+  for (const auto of [false, true]) {
+    await pg.evaluate("U.auto=" + auto + ";U.fast=true;U.speed='fast';G.round=128;G.deck.length=80;U.menuArm=0;render()"); arrTopCheck(tag, (auto ? 'on' : 'off') + ', 最快, 第 128 局', await read());
+    await pg.evaluate("U.menuArm=Date.now();render()"); r = await read();
+    if (isPhone) { if (r.chip) fail(tag, '换玩法 armed on the phone: the 理牌 chip is still in the bar'); r.chip = null; r.topbar.forEach((a, i) => { if (!arrIn(a.box, r.stage)) fail(tag, '换玩法 armed: "' + a.text + '" of the top bar is outside the stage'); r.topbar.forEach((b, j) => { if (i < j && arrOv(a.box, b.box) > 0.5) fail(tag, '换玩法 armed: "' + a.text + '" and "' + b.text + '" overlap'); }); }); }
+    else arrTopCheck(tag, (auto ? 'on' : 'off') + ', 最快, 第 128 局, 换玩法 armed', r);
+  }
+  await pg.evaluate("U.auto=false;U.menuArm=0;G.round=1;G.deck.length=40;render()");
+  const off = await hint();
+  if (JSON.stringify(off) !== JSON.stringify(on)) fail(tag, '听牌 marks / 吃 rings / 立直 with the switch off are ' + JSON.stringify(off) + ', with it on ' + JSON.stringify(on));
+  await open(); r = await read();
+  if (r.auto !== false || !r.chip || r.chip.text !== '自动理牌：关（自己理）' || r.chip.checked !== 'false') fail(tag, 'loaded again after turning it off: 自动理牌 is ' + r.auto + ', the switch ' + JSON.stringify(r.chip));
+  await press('[data-act=autoarr]'); r = await read(); if (r.auto !== true || r.stored !== 'auto' || r.chip.text !== '自动理牌：开') fail(tag, 'the switch of the start page turned it on: ' + r.auto + ', stored ' + r.stored + ', says ' + r.chip.text);
+  await checkPanel(pg, tag, 'start page with the 自动理牌 switch');
+  await press('[data-act=autoarr]'); r = await read(); if (r.auto !== false || r.stored !== 'manual' || r.chip.hit.n < r.chip.hit.all) fail(tag, 'the switch of the start page turned it off: ' + r.auto + ', stored ' + r.stored + ', hit ' + JSON.stringify(r.chip.hit));
+  await pg.evaluate("localStorage.setItem('hnzp.arrange.v1','rubbish')"); await open(); if ((await read()).auto !== true) fail(tag, 'rubbish stored: 自动理牌 must be on');
+  await pg.evaluate("localStorage.setItem('hnzp.arrange.v1','manual')"); await open(); await start();
+  r = await read(); if (r.auto !== false || !r.chip || r.chip.text !== (isPhone ? '手动理牌' : '理牌：手动')) fail(tag, 'started with the switch off: the chip says ' + (r.chip && r.chip.text));
+
+  // 3. moving cards. The model is stacks.js (checked by hand in test/stacks.js); the table must show it after every step
+  for (const size of sizes) {
+    let lay = arrL(ARR_LAY[size]); const what = (x) => size + ' cards, ' + x;
+    const step = async (x, m, opts) => { r = await read(); if (!m.err) lay = m.lay; arrCheck(tag, what(x), r, lay); if (opts && opts.say !== undefined && r.arn !== opts.say) fail(tag, what(x) + ': the table says "' + r.arn + '", want "' + opts.say + '"'); return r; };
+    await set({ hand: handOf(lay), lay }); await step('set up', { lay });
+    if (r.notes.map((x) => x.sg + x.text).join() !== (size < 20 ? '0一句话 3,1对,4坎 3' : '0一句话 3,1对,4坎 3')) fail(tag, what('the notes are ' + r.notes.map((x) => x.sg + x.text).join()));
+    // tap + ▶ ◀: 七 joins 八, comes out again, goes left past and into the stacks
+    await tapCard(2, 0); r = await read(); if (!r.mv || r.mv.g !== 2 || r.mv.k !== 0 || !/\bhl\b/.test(r.btn.find((b) => b.g === 2).cls)) fail(tag, what('七 was tapped: held is ' + JSON.stringify(r.mv)));
+    arrCheck(tag, what('七 held'), r, lay);
+    let at = { g: 2, k: 0 };
+    for (const dir of [1, -1, -1, -1, -1, -1, -1, 1, 1]) {
+      const m = STK.layStep(lay, at.g, at.k, dir); await press('#stage [data-act=arr-' + (dir > 0 ? 'r' : 'l') + ']'); await step('七 one place ' + (dir > 0 ? 'right' : 'left'), m, { say: m.err === 'end' ? '这一边没有地方可放了' : '' });
+      if (!m.err) at = { g: m.g, k: m.k };
+      if (!r.mv || r.mv.g !== at.g || r.mv.k !== at.k || r.lay[at.g][at.k] !== 6) fail(tag, what('七 moved: held is ' + JSON.stringify(r.mv) + ', 七 is at ' + JSON.stringify(at)));
+      if (r.focus !== 'arr-' + (dir > 0 ? 'r' : 'l') && !isPhone) fail(tag, what('the focus left the button: ' + JSON.stringify(r.focus)));
+    }
+    if (arrS(lay).indexOf('七 一二三') !== 0 && arrS(lay).indexOf('一 七') < 0 && arrS(lay).indexOf('七') < 0) fail(tag, 'model');
+    // a tap on the held card that cannot be played lets go
+    await tapCard(at.g, at.k); r = await read(); if (r.mv) fail(tag, what('a second tap on the held card: still held'));
+    // dragging: 八 onto 一二三 (now a stack of 4), then 肆 onto that full stack: refused with words; out into the gap at the far right; a lone card to the far left
+    await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay });
+    let s = await spot(0), m = STK.layMove(lay, 3, 0, { stack: 0 }), mid = await dragTo(3, 0, s.x, s.y);
+    if (mid.armOn.join() !== 'arm j' || !mid.btn.some((b) => /\bdrg\b/.test(b.cls))) fail(tag, what('八 dragged over 一二三: the mark is ' + JSON.stringify(mid.armOn)));
+    await step('八 dragged onto 一二三', m, { say: '' }); if (r.mv || r.sel) fail(tag, what('after a drag a card is held'));
+    const i4 = lay.findIndex((g) => g.indexOf(13) >= 0); m = STK.layMove(lay, i4, lay[i4].indexOf(13), { stack: 0 });
+    mid = await dragTo(i4, lay[i4].indexOf(13), s.x, s.y); if (mid.armOn.join() !== 'arm j no') fail(tag, what('肆 dragged over a stack of 4: the mark is ' + JSON.stringify(mid.armOn) + ', want the red ring'));
+    if (m.err !== 'full') fail(tag, 'model: ' + JSON.stringify(m)); await step('肆 dragged onto a stack of 4', m, { say: '这一摞已经有 4 张了' });
+    s = await spot('U.lay.length-0.4'); m = STK.layMove(lay, 0, 1, { gap: lay.length }); mid = await dragTo(0, 1, s.x, s.y);
+    if (m.err ? mid.armOn.join() !== 'arm g no' : mid.armOn.join() !== 'arm g') fail(tag, what('二 dragged past the right end: the mark is ' + JSON.stringify(mid.armOn)));
+    await step('二 dragged out to the right end', m, { say: m.err === 'cap' ? '已经有 ' + STK.MAXSTACKS + ' 摞，不能再新开一摞' : '' });
+    s = await spot(-0.6); const last = lay.length - 1, lone = lay[last].length === 1; m = STK.layMove(lay, last, 0, { gap: 0 }); await dragTo(last, 0, s.x, s.y); await step('the last card dragged to the left end', m);
+    // up to 10 stacks, and not one more: cards come out of the stacks one by one
+    for (let guard = 0; guard < 12; guard++) {
+      const gi = lay.findIndex((g) => g.length > 1); if (gi < 0) break;
+      m = STK.layMove(lay, gi, 0, { gap: gi + 1 }); s = await spot(gi + 0.5); await dragTo(gi, 0, s.x, s.y);
+      await step('a card of stack ' + gi + ' dragged out, ' + lay.length + ' stacks', m, { say: m.err === 'cap' ? '已经有 ' + STK.MAXSTACKS + ' 摞，不能再新开一摞' : '' });
+      if (m.err) { if (m.err !== 'cap' || lay.length !== STK.MAXSTACKS) fail(tag, 'model: ' + JSON.stringify(m)); break; }
+    }
+    if (lay.length !== STK.MAXSTACKS) fail(tag, what('wanted to reach ' + STK.MAXSTACKS + ' stacks, reached ' + lay.length));
+    { const gi = lay.findIndex((g) => g.length > 1), m2 = STK.layStep(lay, gi, 0, 1); await tapCard(gi, 0); await press('#stage [data-act=arr-r]'); await step('▶ at the most stacks', m2, { say: m2.cap || m2.err === 'cap' ? '已经有 ' + STK.MAXSTACKS + ' 摞，不能再新开一摞' : '' }); }
+    await pg.evaluate('U.mv=null;render()'); const v = await pg.evaluate(VIS('null')); if (v.hidden || v.minArea < ARR_MIN) fail(tag, what(STK.MAXSTACKS + ' stacks: ' + v.hidden + ' card(s) cannot be hit, the smallest has ' + v.minArea + ' px² (want ' + ARR_MIN + ')'));
+    // the arrow keys (also on the phone: a keyboard can be attached)
+    await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay }); at = { g: 5, k: 1 };
+    await pg.focus('#stage .fan [data-g="5"][data-k="1"]');
+    for (const key of ['ArrowRight', 'ArrowRight', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft']) {
+      const m3 = STK.layStep(lay, at.g, at.k, key === 'ArrowRight' ? 1 : -1); await pg.keyboard.press(key); await step('贰 with ' + key, m3); if (!m3.err) at = { g: m3.g, k: m3.k };
+      if (!r.focus || r.focus.g !== at.g || r.focus.k !== at.k || r.focus.t !== 11) fail(tag, what(key + ': the focus is on ' + JSON.stringify(r.focus) + ', 贰 is at ' + JSON.stringify(at)));
+    }
+    // 4. playing after arranging: the card chosen leaves, nothing else moves
+    await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay: lay = STK.layMove(STK.layMove(STK.layMove(lay, 6, 0, { stack: 1 }).lay, 0, 2, { gap: 3 }).lay, 1, 1, { stack: 2 }).lay, pend: true });      // 一二 肆五 五七 三 …: the two 五 in two stacks
+    await step('before playing', { lay });
+    const gone = (g, k) => { const L2 = lay.map((x) => x.slice()); L2[g].splice(k, 1); return L2.filter((x) => x.length); };
+    const play = async (g, k, how) => {
+      const t = lay[g][k], p = await ptOf(g, k), n0 = (await read()).played.length;
+      if (how === 'swipe') { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 40, { steps: 4 }); await pg.mouse.move(p.x, p.y - 90, { steps: 4 }); await pg.mouse.up(); }
+      else if (isPhone) { await pg.touchscreen.tap(p.x, p.y); const q = await read(); if (!q.sel || q.sel.t !== t || !q.mv) fail(tag, what('tapped ' + CARD_NAMES[t] + ': selected ' + JSON.stringify(q.sel))); arrCheck(tag, what('a card selected'), q, lay); await pg.tap('[data-act=play]'); }
+      else { await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(550); const p2 = await ptOf(g, k); await pg.mouse.click(p2.x, p2.y); }
+      await pg.waitForTimeout(30);
+      await step(CARD_NAMES[t] + ' played by ' + (how || (isPhone ? 'tap and 打出' : 'two clicks')), { lay: gone(g, k) });
+      if (r.played.length !== n0 + 1 || r.played[n0] !== t) fail(tag, what('played ' + CARD_NAMES[t] + ': the game was given ' + r.played.slice(n0).map((x) => CARD_NAMES[x])));
+    };
+    await play(1, 1); await play(2, 0, 'swipe'); await play(lay.length - 1, 0);            // the 五 of 肆五 (not the one beside 七), then the other 五 by swipe, then the lone card at the right end
+    // a locked card (坎) cannot be played but can be moved; a 吃 takes 一二 and the lone 三 … every other card stays
+    { const gi = lay.findIndex((g) => g.join() === '8,8,8'), p = await ptOf(gi, 0); await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 60, { steps: 5 }); await pg.mouse.move(p.x - 4, p.y - 150, { steps: 5 }); await pg.mouse.up(); await pg.waitForTimeout(20);
+      r = await read(); if (r.played.length !== 3) fail(tag, what('a card of a 坎 swiped up was played')); lay = r.layU; arrCheck(tag, what('a 坎 card swiped up'), r); }
+    { const before = lay.map((g) => g.slice()); await pg.evaluate("(()=>{const h=G.players[0].hand;h[0]--;h[1]--;h[2]--;U.pending=null;U.sel=null;render()})()");
+      const wantL = before.map((g) => g.slice()); for (const t of [0, 1, 2]) { let done = false; for (let i = wantL.length - 1; i >= 0 && !done; i--) { const j = wantL[i].indexOf(t); if (j >= 0 && (wantL[i].length <= 2 || t === 2 && wantL[i].length === 1 || i === 0)) { wantL[i].splice(j, 1); done = true; } } }
+      r = await read(); arrCheck(tag, what('一二三 left the hand (吃)'), r);
+      const rest = (L3) => arrS(L3.map((g) => g.filter((t) => t > 2)).filter((g) => g.length)); if (rest(r.lay) !== rest(before)) fail(tag, what('一二三 left the hand: the other cards moved, ' + arrS(before) + ' -> ' + arrS(r.lay)));
+      lay = r.lay; }
+    // 整理一下: stacksOf again, the switch still off; a new deal starts from stacksOf
+    await press('#stage [data-act=tidy]'); r = await read(); arrCheck(tag, what('整理一下'), r, stacksOf(r.hand)); if (r.auto || r.stored !== 'manual') fail(tag, what('整理一下 turned the switch on'));
+    await set({ hand: handOf(lay = arrL(ARR_LAY[size])), lay: STK.layMove(lay, 0, 0, { gap: 4 }).lay });
+    await pg.evaluate(`(()=>{const h=G.players[0].hand;h.fill(0);for(const t of ${JSON.stringify(handOf(arrL(ARR_LAY[size])).map((t) => (t + 3) % 20))})h[t]++;window.__ev('deal',{dealer:0,shown:3})})()`); await pg.waitForTimeout(30);
+    r = await read(); arrCheck(tag, what('a new deal'), r, stacksOf(r.hand));
+  }
+  // a real finger (Chromium): a sideways drag moves the card and plays nothing; an upward swipe plays
+  if (isPhone && name === 'chromium') {
+    let lay = arrL(ARR_LAY[sizes[0]]); await set({ hand: handOf(lay), lay, pend: true });
+    const cdp = await ctx.newCDPSession(pg), touch = async (pts) => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [pts[0]] }); for (const p of pts.slice(1)) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [p] }); await pg.waitForTimeout(16); } await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pg.waitForTimeout(80); };
+    const a = await ptOf(2, 0), b = await spot(3), line = (p, q, n) => Array.from({ length: n + 1 }, (_, i) => ({ x: p.x + (q.x - p.x) * i / n, y: p.y + (q.y - p.y) * i / n }));
+    await touch(line(a, b, 10)); r = await read(); arrCheck(tag, 'a finger dragged 七 onto 八', r, STK.layMove(lay, 2, 0, { stack: 3 }).lay); if (r.played.length) fail(tag, 'a sideways drag played a card');
+    lay = r.layU; const c = await ptOf(0, 0); await touch(line(c, { x: c.x, y: c.y - 150 }, 12)); r = await read();
+    if (r.played.join() !== '0') fail(tag, 'a finger swiped 一 up: played ' + JSON.stringify(r.played)); arrCheck(tag, 'a finger swiped 一 up', r, STK.layMove(lay, 0, 0, { gap: 0 }).err ? lay.map((g, i) => (i ? g : g.slice(1))) : null);
+  }
+  // 5. any layout: random hands (the dealer of the deep stack gate) and random moves, read after every few
+  let seed = 20261208 + w; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let worst = 1e9, seen = 0, most = 0;
+  for (const hand of dealHands(7331 + w, sizes, isPhone ? 8 : 12)) {
+    let lay = stacksOf(hand); const cards = []; hand.forEach((n, t) => { for (let i = 0; i < n; i++) cards.push(t); });
+    for (let round = 0; round < 3; round++) {
+      for (let i = 0; i < 12; i++) { const g = Math.floor(rnd() * lay.length), k = Math.floor(rnd() * lay[g].length), m = rnd() < 0.5 ? STK.layMove(lay, g, k, { stack: Math.floor(rnd() * lay.length) }) : STK.layMove(lay, g, k, { gap: Math.floor(rnd() * (lay.length + 1)) }); if (!m.err) lay = m.lay; }
+      await set({ hand: cards, lay, pend: round === 1 });
+      const v = await pg.evaluate(VIS('null')); worst = Math.min(worst, v.minArea);
+      if (v.hidden || v.minArea < ARR_MIN) fail(tag, 'random layout ' + arrS(lay) + ': ' + v.hidden + ' card(s) cannot be hit, the smallest has ' + v.minArea + ' px² (want ' + ARR_MIN + ')');
+      if (round === 2) { const g = Math.floor(rnd() * lay.length); await pg.evaluate(`U.mv={g:${g},k:0};render()`); }          // a card held: its note and the notes beside it are gone
+      r = await read(); arrCheck(tag, 'random layout ' + arrS(lay), r, lay); seen++; most = Math.max(most, lay.length);
+    }
+  }
+  console.log(tag, JSON.stringify({ layouts: seen, mostStacks: most, minTapArea: worst }));
+  await ctx.close();
+}
+// whole games with 自动理牌 off: before each play, and now and then while the others play, some random moves with the buttons, the mouse and the keys
+async function arrangeGames(browser, w, h, isPhone, mode, seed0) {
+  const name = browser.browserType().name(), tag = name + ' 理牌 games ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.addInitScript(`(()=>{let s=${seed0};Math.random=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296};try{localStorage.setItem('hnzp.arrange.v1','manual')}catch(e){}})()`);
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel)), read = () => pg.evaluate(ARR_READ);
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await press('[data-act=start]'); await pg.evaluate('U.fast=true');
+  let seed = seed0 * 7 + w; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let rounds = 0, plays = 0, moves = 0, tried = 0, idle = 0, prev = null;
+  const ptOf = (g, k) => pg.evaluate(VIS(`document.querySelector('#stage .fan [data-g="${g}"][data-k="${k}"]')`));
+  const sub = (a, b) => { let j = 0; for (const g of a) { for (; j < b.length; j++) { let p = 0; for (const t of b[j]) if (p < g.length && g[p] === t) p++; if (p === g.length) break; } if (j++ >= b.length) return false; } return true; };          // a is b with cards struck out
+  const move = async () => {
+    const r = await read(); if (r.auto || !r.lay.length || r.pending === null && rnd() < 0.5) return;
+    const g = Math.floor(rnd() * r.lay.length), k = Math.floor(rnd() * r.lay[g].length), how = rnd(); tried++;
+    if (how < 0.4) { const p = await ptOf(g, k); if (isPhone) await pg.touchscreen.tap(p.x, p.y); else if (!(r.sel && r.sel.g === g && r.sel.k === k)) await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(isPhone ? 20 : 520); if ((await pg.evaluate('!!U.mv'))) { const sel = '#stage [data-act=arr-' + (rnd() < 0.5 ? 'l' : 'r') + ']'; await (isPhone ? pg.tap(sel, { timeout: 1000 }) : pg.click(sel, { timeout: 1000 })).catch(() => {}); } }          // (the table may have moved on: then the button is off or under the result page)
+    else if (how < 0.8) { const p = await ptOf(g, k), at = rnd() * (r.lay.length + 0.6) - 0.8, s = await pg.evaluate(`(()=>{const f=document.querySelector('#stage .fan').getBoundingClientRect(),n=U.lay.length,a=(${at}-(n-1)/2)*(fanStep(n)||9.5)*Math.PI/180;return {x:f.left+(300+290*Math.sin(a))*U.k,y:f.top+((U.phone?330:364)-290*Math.cos(a))*U.k}})()`);
+      await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x + (s.x >= p.x ? 14 : -14), p.y + 3, { steps: 2 }); await pg.mouse.move(s.x, s.y, { steps: 3 }); await pg.mouse.up(); }
+    else { await pg.focus('#stage .fan [data-g="' + g + '"][data-k="' + k + '"]').catch(() => {}); await pg.keyboard.press(rnd() < 0.5 ? 'ArrowLeft' : 'ArrowRight'); }
+    await pg.waitForTimeout(20);
+    const q = await read(); if (JSON.stringify(q.lay) !== JSON.stringify(r.lay)) moves++;
+  };
+  for (let i = 0; i < 900 && rounds < 2; i++) {
+    const st = await state(pg);
+    if (st === 'result') { rounds++; prev = null; if (rounds < 2) await press('[data-act=next]'); }
+    else if (st === 'discard') {
+      for (let j = 0; j < 3; j++) await move();
+      const r = await read(); if ((await state(pg)) !== 'discard' || r.ov) continue;
+      arrCheck(tag, 'play ' + plays, r);
+      const can = r.btn.filter((b) => !/\bnp\b/.test(b.cls)), b = can[Math.floor(rnd() * can.length)], p = await ptOf(b.g, b.k), L0 = r.lay.map((g) => g.slice()); L0[b.g].splice(b.k, 1);
+      if (plays % 3 === 1) { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); await pg.mouse.move(p.x, p.y - 40, { steps: 4 }); await pg.mouse.move(p.x, p.y - 90, { steps: 4 }); await pg.mouse.up(); }
+      else if (isPhone) { await pg.touchscreen.tap(p.x, p.y); await pg.tap('[data-act=play]'); }
+      else { if (!(r.sel && r.sel.g === b.g && r.sel.k === b.k)) { await pg.mouse.click(p.x, p.y); await pg.waitForTimeout(520); } const p2 = await ptOf(b.g, b.k); await pg.mouse.click(p2.x, p2.y); }
+      await pg.waitForTimeout(60);
+      if ((await state(pg)) === 'discard') fail(tag, 'play ' + plays + ' (' + CARD_NAMES[b.t] + ') did not go through');
+      else { const q = await read(); if (q.started && !sub(q.lay, L0.filter((g) => g.length)) && q.btn.length < r.btn.length) fail(tag, 'play ' + plays + ' of ' + CARD_NAMES[b.t] + ': cards that stayed moved, ' + arrS(r.lay) + ' -> ' + arrS(q.lay)); }
+      plays++;
+    }
+    else if (st === 'hu' || st === 'peng') { if (rnd() < 0.5) await move(); await press('[data-act=' + st + ']'); }
+    else if (st === 'pao') await press('[data-act=pao]');
+    else if (st === 'chi') { await move(); await press('[data-act=chi]'); if (await pg.evaluate('U.chooser')) await press('[data-plan="0"]'); }
+    else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.started && !r.auto && !r.ov) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
+    await pg.waitForTimeout(80);
+  }
+  if (rounds < 2) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
+  if (moves < 10) fail(tag, 'only ' + moves + ' of ' + tried + ' random moves changed the layout');
+  console.log(tag, JSON.stringify({ rounds, plays, movesTried: tried, movesDone: moves }));
+  await ctx.close();
+}
+const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]];
+async function arrangeChecks(browser) {
+  if (process.env.ARR_QUICK) { await arrangeStep(browser, 375, 620, true, 'qidong'); await arrangeStep(browser, 1280, 800, false, 'lengjiang'); return; }          // ARR_QUICK=1 ONLY=arrange: one phone and the desktop, to try a change quickly
+  for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
+  await arrangeGames(browser, 375, 620, true, 'qidong', 11); await arrangeGames(browser, 390, 844, true, 'lengjiang', 12); await arrangeGames(browser, 1280, 800, false, 'qidong', 13); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14);
+}
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   if (process.env.DEEP_ONLY) {            // DEEP_ONLY=1 node test/ui.js: only the deep stack gates, to try a layout change quickly
@@ -2035,6 +2368,7 @@ async function tabRings(browser, name, w, h, isPhone) {
     if (part('chi')) await chiChecks(browser);
     if (part('lizhi')) await lizhiChecks(browser);
     if (part('curside')) await cursideChecks(browser);
+    if (part('arrange')) await arrangeChecks(browser);
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
   }
