@@ -15,7 +15,7 @@
 
 <table>
 <tr>
-<td align="center" valign="top"><img src="docs/demo/play.gif" width="240" alt="开一局，吃牌时牌飞进门子"><br>开一局：发牌，吃牌时桌上的牌和手里的牌飞进新亮出的门子</td>
+<td align="center" valign="top"><img src="docs/demo/play.gif" width="240" alt="开一局，发牌、吃牌、打牌的飞牌动画"><br>开一局：发牌、吃牌、打牌，牌都飞到新位置</td>
 <td align="center" valign="top"><img src="docs/demo/lizhi.gif" width="240" alt="立直后自动过吃碰、自动胡"><br>立直：只等胡，吃碰自动过，能胡就自动胡</td>
 <td align="center" valign="top"><img src="docs/demo/arrange.gif" width="240" alt="手动理牌"><br>手动理牌：◀ ▶ 挪牌、拖牌并摞，“整理一下”恢复</td>
 </tr>
