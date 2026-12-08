@@ -244,6 +244,8 @@ function tingBox(style, cols, other) {
 // discard is made) the wait is read again: the same cards, 立直 stays; other cards or none, it ends and the table says so (U.lzNote: for that event and the next two).
 // tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. Passing a win oneself ends 立直 at the 过 button (see the click handler), not here.
 // A new deal, the end of a hand and a new game (the page is loaded again to change rule set) start without it.
+// What the player reads for it (B-75): 冷江 players call it 听牌, so every word on the table for it is 听牌 there (button, mark, lines, labels); 祁东 keeps 立直. The code and its comments say 立直 throughout.
+const lzName = () => (G && G.mode && G.mode.id === 'lengjiang' ? '听牌' : '立直');
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
 function lzCan() {
   if (!U.started || U.result || U.pending || !G.ting) return false;
@@ -253,22 +255,22 @@ function lzCheck() {
   if (!U.lizhi) return;
   const ws = G.ting(0); if (ws === null) return;      // a discard is still owed: read again once it is made
   const sig = tingSig(ws);
-  if (sig !== U.lizhi.sig) { U.lizhi = null; U.lzNote = 3; U.lzWhy = sig ? '听的牌变了，立直已取消' : '不再听牌，立直已取消'; }
+  if (sig !== U.lizhi.sig) { U.lizhi = null; U.lzNote = 3; U.lzWhy = (sig ? '听的牌变了，' : '不再听牌，') + lzName() + '已取消'; }
 }
 // 自动胡 (B-74): 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
 // the wait of lzPass, then the answer of the 胡 button (io.askHu). Off, the question is asked as before. It lives and dies with U.lizhi, so every new 立直 starts with it on again.
 // Where the switch is: on the desktop right of the 胡息 row; on the phone at the right end of the 胡息 line, where "/ 起胡 N" is otherwise (the tick on the bar under it still marks 起胡).
-async function lzHu(c, h) { U.msg = '立直中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c }); }      // 自动胡 or 立直 taken off during the wait: asked as always
-const lzAuto = (style) => (U.lizhi ? '<button class="chip lza" data-act="lzauto" role="switch" aria-checked="' + !!U.lizhi.auto + '" aria-label="立直中自动胡牌：' + (U.lizhi.auto ? '开' : '关') + '，点一下' + (U.lizhi.auto ? '关掉' : '打开') + '" style="' + style + '">自动胡：' + (U.lizhi.auto ? '开' : '关') + '</button>' : '');
-async function lzPass(word, c, answer) { U.msg = '立直中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
+async function lzHu(c, h) { U.msg = lzName() + '中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c }); }      // 自动胡 or 立直 taken off during the wait: asked as always
+const lzAuto = (style) => (U.lizhi ? '<button class="chip lza" data-act="lzauto" role="switch" aria-checked="' + !!U.lizhi.auto + '" aria-label="' + lzName() + '中自动胡牌：' + (U.lizhi.auto ? '开' : '关') + '，点一下' + (U.lizhi.auto ? '关掉' : '打开') + '" style="' + style + '">自动胡：' + (U.lizhi.auto ? '开' : '关') + '</button>' : '');
+async function lzPass(word, c, answer) { U.msg = lzName() + '中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
 // the line under the table's message after 立直 ended by itself; not while a question is asked (its own lines need the room)
 const lzNote = (t) => (U.lzNote > 0 && (!t || t === 'discard') ? '<br><b class="gold lzn">' + U.lzWhy + '</b>' : '');
-const lzTag = () => (U.lizhi ? ' <span class="zh lzt">立直中</span>' : '');
+const lzTag = () => (U.lizhi ? ' <span class="zh lzt">' + lzName() + '中</span>' : '');
 // The bar with 立直 on offer or on: the 立直 button where 吃 and 碰 are, then 过 and 胡. '' when it is neither (and for a 吃 / 碰 question, which always has its usual four buttons).
 function lzSeals(t) {
   if (t === 'chi' || t === 'peng' || t === 'pao' || !(U.lizhi || lzCan())) return '';
-  return (U.lizhi ? '<button class="seal lz on" data-act="lizhi" aria-pressed="true" aria-label="立直中，点一下取消"><b>立直中</b><small>点一下取消</small></button>'
-    : '<button class="seal lz" data-act="lizhi" aria-pressed="false" aria-label="立直：不吃不碰，只等胡"><b>立直</b><small>不吃不碰 只等胡</small></button>') +
+  return (U.lizhi ? '<button class="seal lz on" data-act="lizhi" aria-pressed="true" aria-label="' + lzName() + '中，点一下取消"><b>' + lzName() + '中</b><small>点一下取消</small></button>'
+    : '<button class="seal lz" data-act="lizhi" aria-pressed="false" aria-label="' + lzName() + '：不吃不碰，只等胡"><b>' + lzName() + '</b><small>不吃不碰 只等胡</small></button>') +
     '<button class="seal" data-act="pass"' + (t === 'hu' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
 }
 // ---- the card on the table lies toward the seat that flipped or played it (B-71) ----
@@ -407,7 +409,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut" style="font-size:12px">牌墩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b></span><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span><button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
@@ -569,7 +571,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.plan != null && p && p.type === 'chi') { p.resolve(p.plans[+b.dataset.plan]); return; }
   if (b.dataset.t != null && p && p.type === 'discard') { pickCard(b); return; }
   if (!p) return;
-  if (act === 'pass' && p.type === 'hu' && U.lizhi) { U.lizhi = null; U.lzNote = 3; U.lzWhy = '放过了胡，立直已取消'; }      // a passed win cannot be won again for now: 立直 would only pass 吃 and 碰 for nothing
+  if (act === 'pass' && p.type === 'hu' && U.lizhi) { U.lizhi = null; U.lzNote = 3; U.lzWhy = '放过了胡，' + lzName() + '已取消'; }      // a passed win cannot be won again for now: 立直 would only pass 吃 and 碰 for nothing
   if (act === 'hu' && p.type === 'hu') p.resolve(true);
   else if (act === 'peng' && p.type === 'peng') p.resolve(true);
   else if (act === 'pao' && p.type === 'pao') p.resolve(true);
