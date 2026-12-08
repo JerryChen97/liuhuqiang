@@ -15,11 +15,12 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // and the match is settled once somebody reaches `matchTarget`.
 // 冷江 plays 放炮罚 as one 冷江 friend describes it (名堂, 胡息 added up to 100, 剥皮 settlement; RL-24). What he did not mention
 // follows the 娄底放炮罚 rule pages (白金岛, 多乐, 老友, 福游网络, a Zhihu write-up; RL-23): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
+// multiHu = 一炮多响 (RL-29): a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
 // Three details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
 // not forced), mingPao false, huangPenalty 0 (a drawn round costs nothing). Game's options of the same names override them per game.
 const MODES = {
-  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
+  qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0 }
 };
 
 function comboHu(g) {
@@ -245,7 +246,7 @@ const AI = {
 };
 
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / scoring / huangPenalty may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty may be overridden per game.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
@@ -258,11 +259,13 @@ class Game {
     this.mingPao = !!pick('mingPao', base.mingPao);
     // 跑: true = automatic (the way main has always played); false = ask the seat through io.askPao(p, c, kind), kind 'wei' | 'peng' | 'kan', true = 跑
     this.paoAuto = !!pick('paoAuto', base.paoAuto !== false);
+    // 一炮多响 (RL-29): everybody who can win on a discard is asked, and all who say yes win it (see react and winAll). false = only the first in seat order, as before
+    this.multiHu = !!pick('multiHu', base.multiHu);
     this.huDiscard = !!pick('huDiscard', base.huDiscard);
     this.mustHuDiscard = !!pick('mustHuDiscard', base.mustHuDiscard);
     this.scoring = pick('scoring', base.scoring || 'share');
     this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
-    this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, scoring: this.scoring });
+    this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
     this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
@@ -330,29 +333,41 @@ class Game {
     const pl = this.players[x];
     return total(pl) > target(pl, this.deal) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % this.n };
   }
-  async win(w, h, src, from, extra) {
-    const N = this.n, deckLeft = this.deck.length;
-    let xing = null, mt = null;
-    if (this.xing) {
-      let xc, fromDeck = false;
-      if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = h.card;
-      let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
-      xing = { card: xc, count: cnt, fromDeck };
+  win(w, h, src, from, extra) { return this.winAll([{ p: w, h }], src, from, extra); }
+  // ws: [{ p, h }], the winners of one card. More than one only for 一炮多响 (RL-29: a discard, multiHu on), in seat order from the discarder's next seat on.
+  // Every winner is scored on its own hand: its own 名堂, 囤 and 番, its own count of the one 醒 card that is turned. Under 囤 × 番 the discarder pays each winner
+  // all N - 1 shares of that winner's win; under 放炮罚 each winner gains its own 胡息 and the discarder loses each of them (each at most `loss`).
+  // The next dealer is the first of them. The result of one winner is what it always was; with several, winner / h / xing / unit / mingtang / qd are the first
+  // winner's, pays is everybody's change added up, and winners lists each one: { winner, h, xing, unit, pays (that win's own payments), mingtang, qd }.
+  async winAll(ws, src, from, extra) {
+    const N = this.n, deckLeft = this.deck.length, pays = Array(N).fill(0), parts = [];
+    let xc = null, fromDeck = false;
+    if (this.xing) { if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = ws[0].h.card; }
+    for (const { p: w, h } of ws) {
+      let xing = null, mt = null;
+      if (this.xing) {
+        let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
+        xing = { card: xc, count: cnt, fromDeck };
+      }
+      // 'share' (祁东): 囤 × 番. 地胡: the winner is not this round's dealer and has not discarded a card yet (this.dealer is still the round's dealer here)
+      const qd = this.scoring === 'fangpao' ? null : qidongScore(h, { src, tian: !!(extra && extra.tian), di: w !== this.dealer && !this.players[w].played, xing: xing ? xing.count : 0, xingBonus: this.xingBonus });
+      let unit = qd ? qd.unit : 0;
+      const own = Array(N).fill(0);
+      if (this.scoring === 'fangpao') {
+        const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
+        mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di }, this.cap);
+        unit = mt.x; own[w] += unit;
+        if (src === 'discard') own[from] -= Math.min(unit, this.loss);
+      } else if (src === 'discard') { own[from] -= (N - 1) * unit; own[w] += (N - 1) * unit; }
+      else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
+      for (let i = 0; i < N; i++) pays[i] += own[i];
+      parts.push({ winner: w, h, xing, unit, pays: own, mingtang: mt, qd });
     }
-    // 'share' (祁东): 囤 × 番. 地胡: the winner is not this round's dealer and has not discarded a card yet (this.dealer is still the round's dealer here)
-    const qd = this.scoring === 'fangpao' ? null : qidongScore(h, { src, tian: !!(extra && extra.tian), di: w !== this.dealer && !this.players[w].played, xing: xing ? xing.count : 0, xingBonus: this.xingBonus });
-    let unit = qd ? qd.unit : 0;
-    const pays = Array(N).fill(0);
-    if (this.scoring === 'fangpao') {
-      const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
-      mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di }, this.cap);
-      unit = mt.x; pays[w] += unit;
-      if (src === 'discard') pays[from] -= Math.min(unit, this.loss);
-    } else if (src === 'discard') { pays[from] -= (N - 1) * unit; pays[w] += (N - 1) * unit; }
-    else for (let i = 0; i < N; i++) if (i !== w) { pays[i] -= unit; pays[w] += unit; }
     for (let i = 0; i < N; i++) this.players[i].score += pays[i];
-    this.dealer = w; this.cur = null;
-    const res = { type: 'win', winner: w, h, src, from, xing, unit, pays, mingtang: mt, qd };
+    const f = parts[0];
+    this.dealer = f.winner; this.cur = null;
+    const res = { type: 'win', winner: f.winner, h: f.h, src, from, xing: f.xing, unit: f.unit, pays, mingtang: f.mingtang, qd: f.qd };
+    if (parts.length > 1) res.winners = parts;
     await this.emit('win', res);
     return res;
   }
@@ -381,6 +396,16 @@ class Game {
     if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
     pl.passedHu = h.hu; return null;
   }
+  // 一炮多响 (RL-29): does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
+  // also: the seats that have already said yes to this card (io.askHu's fourth argument; a page may tell the player).
+  async wantsHu(p, c, also) {
+    const pl = this.players[p];
+    if (pl.dead) return null;
+    const h = checkHu(pl, c, 'discard');
+    if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
+    if (this.mustHuDiscard || await this.io.askHu(p, h, c, also)) return h;
+    pl.passedHu = h.hu; return null;
+  }
   async react(P, c, src) {
     const P_ = this.players, N = this.n;
     const order = Array.from({ length: src === 'flip' ? N : N - 1 }, (_, k) => (P + k + (src === 'flip' ? 0 : 1)) % N);
@@ -399,7 +424,12 @@ class Game {
         return this.after(P);
       }
     }
-    if (src !== 'discard' || this.huDiscard) for (const p of order) { const r = await this.tryHu(p, c, p === P ? 'self' : src, P); if (r) return r; }
+    if (src === 'discard' && this.huDiscard && this.multiHu) {
+      // 一炮多响: every seat but the discarder's is asked, in seat order from the next seat on, also after somebody has said yes; all who say yes win
+      const ws = [];
+      for (const p of order) { const h = await this.wantsHu(p, c, ws.map((x) => x.p)); if (h) ws.push({ p, h }); }
+      if (ws.length) return { win: await this.winAll(ws, src, P) };
+    } else if (src !== 'discard' || this.huDiscard) for (const p of order) { const r = await this.tryHu(p, c, p === P ? 'self' : src, P); if (r) return r; }
     for (const p of order) {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));

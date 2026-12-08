@@ -155,7 +155,7 @@ async function run(label, opts) {
   function expectOffers(order, c, srcOf, hints) {
     const exp = [];
     for (const p of order) { const w = entry(hints[p], c), src = srcOf(p); if (w && w.ok.indexOf(src) >= 0) exp.push({ p, src, hu: w.ways[src] }); }
-    T.exp = exp; T.card = c; T.asked = null; inc('cards'); inc('predictedOffers', exp.length);
+    T.exp = exp; T.card = c; T.asked = null; T.said = []; inc('cards'); inc('predictedOffers', exp.length);
   }
   const leftover = (where) => { if (T && T.exp && T.exp.length) viol('inHintButNotOffered', { label, where, card: T.card, left: T.exp }); if (T) T.exp = null; };
   // flipForced is asked just before the engine reacts to a flip, then compared with the first thing that happens to the card
@@ -180,7 +180,7 @@ async function run(label, opts) {
       if (!e || T.card !== c) viol('offeredButNotInHint', { label, p, c, hu: h.hu, passed: T.passedHu[p] });
       else if (e.p !== p) viol('offerOrder', { label, got: p, exp: e.p, c });
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
-      const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; return yes;
+      const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
     },
     askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'peng' }); return Math.random() > PASS; },
     askPao: async (p) => { inc('askPao'); if (g.paoAuto) viol('askedPaoWhenAuto', { label, p }); if (T.flip) T.flip.asked.push({ q: 'pao', p }); return Math.random() > PASS; },
@@ -212,9 +212,15 @@ async function run(label, opts) {
       }
       if (type === 'win') {
         // a win without a question (a rule set that forces the win) must still be the first one the hint predicted
-        const asked = !!(T.asked && T.asked.yes && T.asked.p === d.winner);
+        // 一炮多响 (RL-29): a discard may have several winners (d.winners), and seats are still asked after the first yes, so the winner is whoever said yes
+        // (T.said), not the last one asked; with several winners they are exactly the seats that said yes, in the order they were asked
+        const asked = !!(T.asked && T.said.indexOf(d.winner) >= 0);
+        if (d.winners) { inc('multiWin'); if (d.src !== 'discard' || !g.multiHu || (asked && d.winners.map((x) => x.winner).join() !== T.said.join())) viol('multiWinNotThoseWhoSaidYes', { label, winners: d.winners.map((x) => x.winner), said: T.said }); }
+        else if (asked && T.said.length !== 1) viol('oneWinnerButSeveralSaidYes', { label, winner: d.winner, said: T.said });
         if (d.src === 'discard') { inc(g.mustHuDiscard ? 'discardWinForced' : 'discardWinAsked'); if (asked === !!g.mustHuDiscard) viol('discardWinAskedWrong', { label, mustHuDiscard: !!g.mustHuDiscard, asked }); }
         if (!asked) { const e = T.exp && T.exp.length ? T.exp.shift() : null; if (!e || e.p !== d.winner || e.hu !== d.h.hu) viol('winNotInHint', { label, winner: d.winner, e }); inc('winWithoutAsk'); }
+        // 放炮必胡 with 一炮多响: everybody the hint predicted wins, in that order
+        if (!asked && d.winners && d.winners.slice(1).map((x) => x.winner + ':' + x.h.hu).join() !== (T.exp || []).map((e) => e.p + ':' + e.hu).join()) viol('forcedMultiWinNotInHint', { label, winners: d.winners.map((x) => x.winner), exp: T.exp });
         T.exp = null; return;
       }
       if (type === 'flip' || type === 'discard') {

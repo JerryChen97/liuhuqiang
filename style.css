@@ -120,3 +120,9 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .arm.j{display:block;left:calc(50% - 24px);width:48px;height:62px;border-radius:8px;outline:3px solid #E8B84A;outline-offset:2px}
 .arm.g{display:block;left:calc(50% - 3px);width:6px;height:130px;border-radius:3px;background:#E8B84A}
 .arm.j.no{outline-color:#C8402A}.arm.g.no{background:#C8402A}
+/* 一炮多响 result page (RL-29): the panel is a column, .mrb (the table and every winner's hand) scrolls inside it and the button stays under it, as on the start page */
+.panel.mr,.ph .panel.mr{display:flex;flex-direction:column;overflow:hidden}
+.mrb{flex:1 1 auto;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}.mr .act{flex:none}
+.mres{display:flex;flex-direction:column;align-items:flex-start;gap:18px}
+.mw{width:100%;padding-top:14px;border-top:1px solid rgba(239,234,219,.15)}.mwh{margin-bottom:12px;font-size:20px}.mwh .mut{font-size:14px}
+.ph .mr h2{font-size:36px!important}
