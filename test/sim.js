@@ -6,20 +6,28 @@
 // The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
 // 一炮多响 (RL-29, on by default): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds, multi3: with three winners).
 // The two '-single' runs switch it off: 1000 rounds each without a round of two winners.
+// RL-30 (冷江, provisional): a drawn round costs the dealer 10; a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while one card is left in the deck.
+// `fine` is that number, written out per run (0: the run has no such rule, which is every 祁东 run). The computers never say no, so the '-decline' runs make every seat decline
+// a win 3 times in 10. In every run every round is checked: each seat's score changes by the round's payments less the fines this file counted by the rule, and by nothing else
+// (under 放炮罚 the scores are no longer a sum that only the winner raises: they may fall below zero, and the settlement of a match must still cancel out).
 // Usage: node test/sim.js [rounds=3000] [run name, or the start of it, default all]. Exits 1 on any violation.
 const E = require('../engine.js');
 const ROUNDS0 = +process.argv[2] || 3000, ONLY = process.argv[3];
 // huang: what the dealer loses on a drawn round under 放炮罚, written out here and not read from the engine
 const RUNS = [
   { name: 'qidong', opts: { mode: 'qidong' }, huang: 0 },
-  { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
-  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
+  { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
+  { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
   // 跑牌自己决定 (paoAuto false): the computers always say yes to askPao, so these must come out as the automatic 跑 does, with the same sums
   // 一炮多响 switched off (RL-29): no round may have two winners
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false }, huang: 0, rounds: 1000 },
-  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 0, rounds: 1000 },
+  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
-  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 }
+  { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
+  // RL-30: every seat declines a win now and then (pass: how often). 冷江 fines the declined discards, 祁东 never does; 放炮必胡 leaves a choice at the 底牌 only
+  { name: 'lengjiang-decline', opts: { mode: 'lengjiang' }, huang: 10, fine: 30, pass: 0.3, rounds: 1000 },
+  { name: 'lengjiang-strict-decline', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30, pass: 0.3, rounds: 1000 },
+  { name: 'qidong-decline', opts: { mode: 'qidong' }, huang: 0, fine: 0, pass: 0.3, rounds: 1000 }
 ];
 // 祁东 囤 × 番 (RL-28), worked out here from the winning hand and from what this file saw happen (not read from the engine's own result):
 // 囤 = floor((胡息 - 3) / 3), + 1 囤 per card of the hand that matches the 醒 card, × the 番 of the 名堂 added up (1 without any).
@@ -37,10 +45,19 @@ function qidongShare(r, seen) {
 }
 async function run(variant) {
   const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);
-  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0, multi = 0, multi3 = 0;
+  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0, multi = 0, multi3 = 0, fineBy = [], fines = 0, lastCardFree = 0, below0 = 0, askedForced = 0;
   const fail = (...a) => { bad++; if (bad < 5) console.log('FAIL', mode, ...a); };
   const io = {
-    askHu: async () => true, askPeng: async () => true, askPao: async () => true,
+    // RL-30, counted here by the rule and not read from the engine: a no to a discard costs `fine`, unless exactly one card is left in the deck.
+    // 放炮必胡: nobody is asked about a discard, except (a run with the fine) at that one moment.
+    askHu: async () => {
+      const disc = !!g.cur && g.cur.src === 'discard', last = g.deck.length === 1;
+      if (disc && g.mustHuDiscard) { if (variant.fine && last) askedForced++; else fail('asked about a discard under 放炮必胡', g.deck.length); }
+      if (!variant.pass || Math.random() >= variant.pass) return true;
+      if (disc) { const p = askSeat(); if (variant.fine && !last) { fineBy[p] += variant.fine; fines++; } else if (variant.fine) lastCardFree++; }
+      return false;
+    },
+    askPeng: async () => true, askPao: async () => true,
     askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans),
     askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts),
     event: async (type, d) => {
@@ -56,8 +73,17 @@ async function run(variant) {
     }
   };
   g = new E.Game(io, Object.assign({ xingBonus: 1 }, variant.opts));
+  // who is being asked: the engine hands the seat to askHu as its first argument; kept apart so that the io above stays readable
+  let asking = -1; const askSeat = () => asking, hu0 = io.askHu; io.askHu = async (p) => { asking = p; return hu0(); };
   for (let i = 0; i < ROUNDS; i++) {
+    fineBy = Array(g.n).fill(0);
+    const before = g.players.map((p) => p.score);
     const r = await g.playRound();
+    // every seat's score moved by the round's payments less its fines, and by nothing else; the result lists the fines exactly when there were any
+    const want = before.map((v, k) => v + r.pays[k] - fineBy[k]);
+    if (g.players.map((p) => p.score).join() !== want.join()) fail('scores after the round', g.players.map((p) => p.score), want, fineBy);
+    if (fineBy.some((v) => v) ? !r.fines || r.fines.join() !== fineBy.join() : 'fines' in r) fail('the fines of the round', r.fines, fineBy);
+    if (g.players.some((p) => p.score < 0)) below0++;
     if (r.type === 'huang') {
       huang++;
       const e = Array(g.n).fill(0); if (g.scoring === 'fangpao') e[g.dealer] = -variant.huang;
@@ -114,19 +140,25 @@ async function run(variant) {
       if (g.players.some((p) => p.score !== 0)) fail('scores not reset after a match');
     }
   }
-  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, bad };
+  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, fines, lastCardFree, askedForced, below0, bad };
   if (g.scoring === 'fangpao') Object.assign(out, { matches, mingtang: names, scoreSum: g.players.reduce((a, p) => a + p.total, 0) });
   else Object.assign(out, { mingtang: names, opening, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
   return out;
 }
+let FINES = 0, FREE = 0;
 (async () => {
   let bad = 0;
   for (const variant of RUNS) {
     if (ONLY && !variant.name.startsWith(ONLY)) continue;
     const r = await run(variant); console.log(r); bad += r.bad + (r.scoreSum !== 0 ? 1 : 0);
     if (variant.opts.multiHu === false && r.multi) { console.log('FAIL ' + variant.name + ': ' + r.multi + ' rounds with several winners although 一炮多响 is off'); bad++; }
+    if (!variant.fine && r.fines) { console.log('FAIL ' + variant.name + ': ' + r.fines + ' fines in a run without the rule'); bad++; }
+    if (variant.fine && variant.pass) { FINES += r.fines; FREE += r.lastCardFree + r.askedForced; }
     if (variant.opts.multiHu !== false && r.rounds >= 3000 && !r.multi) { console.log('FAIL ' + variant.name + ': no round with several winners in ' + r.rounds + ' rounds: the 一炮多响 checks saw nothing'); bad++; }
   }
+  // the RL-30 checks must have seen fines; counted over the '-decline' runs together (a single run may see few, and the 底牌 moment is rare: it is pinned on built positions in test/lj-penalty.js)
+  if (!ONLY && ROUNDS0 >= 1000 && !FINES) { console.log('FAIL no fine in any run: the RL-30 checks saw nothing'); bad++; }
+  if (!ONLY) console.log('RL-30 over the -decline runs: fines', FINES, '| declined or asked at the 底牌 without a fine', FREE);
   // every rule set of the engine is in RUNS (a new one must be added there)
   for (const id of Object.keys(E.MODES)) if (!RUNS.some((v) => v.opts.mode === id)) { console.log('FAIL rule set ' + id + ' is not simulated: add it to RUNS'); bad++; }
   if (bad) process.exit(1);

@@ -2324,9 +2324,9 @@ const MH = (() => { const SN = '一二三四五六七八九十', BN = '壹贰叁
   return { A: h('一二壹贰叁四五六七八九肆伍陆'), B: h('一二贰柒拾壹贰叁四五六伍陆柒'), K: h('一二捌捌捌四五六四五六叁肆伍'), X: h('一一八八九九十十壹壹玖玖拾拾'),
     L: h('一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒'), R: h('一二贰柒拾贰柒拾二七十四五六'), X3: h('一一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆') }; })();
 // sets the table and lets the page's engine play the discard; the promise of the result is kept in window.__mh
-const MH_PLAY = ({ mode, hands, melds, from, opts, dealer, nDiscards }) => {
+const MH_PLAY = ({ mode, hands, melds, from, opts, dealer, nDiscards, deck }) => {
   setSeats(MODES[mode].n); U.started = true; U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.lizhi = null; U.msg = '';
-  G = new Game(io, Object.assign({ mode, xingBonus: 1 }, opts)); G.round = 1; G.deck = Array(20).fill(3); G.dealer = dealer == null ? from : dealer; G.nDiscards = nDiscards == null ? 9 : nDiscards;
+  G = new Game(io, Object.assign({ mode, xingBonus: 1 }, opts)); G.round = 1; G.deck = Array(deck == null ? 20 : deck).fill(3); G.dealer = dealer == null ? from : dealer; G.nDiscards = nDiscards == null ? 9 : nDiscards;
   G.players.forEach((pl, i) => { pl.hand = hands[i].slice(); pl.melds = (melds && melds[i] || []).map((t) => ({ kind: 'peng', t, cards: [t, t, t], hu: 1 })); pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 1; pl.score = 0; });
   G.cur = { p: from, c: 2, src: 'discard' }; render(); window.__mhMsg = null;
   const ev = io.event; io.event = async (type, d) => { await ev(type, d); if (type === 'win') window.__mhMsg = U.msg; };
@@ -2424,6 +2424,45 @@ async function multiPages(browser, name, w, h, isPhone) {
   await page('冷江, both computers win a later discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一局', pays: [-95, 15, 80], sum: 0,
     parts: [{ unit: 15, gain: 15, loss: 15, cards: 21, lines: ['合计 15 胡息　本局 15 胡', '你 放炮，扣 15 胡息'] }, { unit: 80, gain: 80, loss: 80, cards: 21, lines: ['合计 20 胡息　名堂 红胡 ×2 卡胡 ×2　本局 80 胡', '你 放炮，扣 80 胡息'] }],
     rows: [['你', '-95', '-95'], ['老周 下局庄', '+15', '15'], ['阿祁', '+80', '80']] });
+  // ---- RL-30 (冷江, provisional): what a no to a discard costs is said under the 胡 question before the answer; the fine shows at once and on the result page ----
+  // 老周 discards 三; the person holds L (15 胡息) and is asked. want: the line under the question, what the engine says a no costs, the person's score after 过.
+  const pfAsk = async (what, play, want) => {
+    await pg.evaluate(MH_PLAY, play);
+    const asked = await pg.waitForFunction("U.pending && U.pending.type === 'hu'", null, { timeout: 8000 }).then(() => true, () => false);
+    if (!asked) { fail(tag, what + ': the person was not asked'); return null; }
+    const q = await pg.evaluate(() => { const n = document.querySelector('#stage .pfn'), st = document.getElementById('stage').getBoundingClientRect(), r = n && n.getBoundingClientRect(), box = n && n.parentElement;
+      return { note: n ? n.textContent : null, fine: n ? n.dataset.fine : null, cost: G.passFine(), text: document.getElementById('stage').textContent, hu: !!document.querySelector('[data-act="hu"]:not([disabled])'), pass: !!document.querySelector('[data-act="pass"]:not([disabled])'),
+        inside: !!r && r.left >= st.left - 1 && r.right <= st.right + 1 && r.top >= st.top - 1 && r.bottom <= st.bottom + 1 && r.width > 0, cut: !!box && (box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1) }; });
+    if (q.note !== want.note || q.cost !== want.cost || !q.hu || !q.pass) fail(tag, what + ': under the question the page says ' + J(q.note) + ' (the engine: a no costs ' + q.cost + '), want ' + J(want.note) + ' (' + want.cost + '), with 胡 and 过 to press');
+    if (want.note && (!q.inside || q.cut)) fail(tag, what + ': the line "' + want.note + '" is outside the stage or cut off: ' + J({ inside: q.inside, cut: q.cut }));
+    if (want.note) await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-rl30-' + (want.cost ? 'fine' : 'dipai') + '.png') });
+    // the table's line while the fine is shown (the event's own redraw), caught as the engine sends it
+    await pg.evaluate(() => { window.__pf = null; const ev = io.event; io.event = async (type, d) => { const pr = ev(type, d); if (type === 'penalty') window.__pf = { msg: U.msg, score: G.players[0].score, shown: document.getElementById('stage').textContent.indexOf('罚 30 胡') >= 0 }; await pr; io.event = ev; }; });
+    await pg.evaluate(() => document.querySelector('[data-act="pass"]').click());
+    const r2 = await pg.evaluate('window.__mh');
+    const a = await pg.evaluate(() => ({ pf: window.__pf, scores: G.players.map((x) => x.score), fines: G.fines.slice(), rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent)), pfl: (document.querySelector('#stage .ov .pfl') || {}).textContent || null, all: (document.querySelector('#stage .ov') || {}).textContent || '' }));
+    if (J(a.scores) !== J(want.scores) || J(a.fines) !== J(want.fines)) fail(tag, what + ': after 过 the scores are ' + J(a.scores) + ' and the fines ' + J(a.fines) + ', want ' + J(want.scores) + ' and ' + J(want.fines));
+    if (want.cost ? !a.pf || a.pf.msg !== '你不胡 <b>三</b>，<b class="gold">罚 30 胡</b>' || a.pf.score !== -30 || !a.pf.shown : !!a.pf) fail(tag, what + ': the table\'s line about the fine: ' + J(a.pf) + (want.cost ? ', want 你不胡 三，罚 30 胡 with the score at -30' : ', want none'));
+    if (want.rows && (J(a.rows) !== J(want.rows) || a.pfl !== want.pfl || /undefined|NaN/.test(a.all))) fail(tag, what + ': the result page reads ' + J(a.rows) + ' / ' + J(a.pfl) + ', want ' + J(want.rows) + ' / ' + J(want.pfl));
+    if (want.rows) { await checkPanel(pg, tag, what); pages++; await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-rl30-result.png') }); }
+    return r2;
+  };
+  // a no costs 30: said beforehand, taken at once, and nobody else wins, so the card falls and there is no result page
+  await pfAsk('冷江, 老周 discards, the person can win and passes', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.X3], from: 1 }, { note: '不胡罚 30 胡', cost: 30, scores: [-30, 0, 0], fines: [30, 0, 0] });
+  // 阿祁 (R, 80 胡) wins the card the person passed: the result page counts the fine in 本局 and names it under the table
+  await pfAsk('冷江, 老周 discards, the person passes, 阿祁 wins', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.R], melds: { 2: [3, 4] }, from: 1 }, { note: '不胡罚 30 胡', cost: 30, scores: [-30, -80, 80], fines: [30, 0, 0],
+    rows: [['你', '-30', '-30'], ['老周', '-80', '-80'], ['阿祁 下局庄', '+80', '80']], pfl: '你 能胡不胡，罚 30 胡' });
+  // 底牌: one card left in the deck, a no is free, and the page says so
+  await pfAsk('冷江, one card left, 老周 discards, the person passes', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.X3], from: 1, deck: 1 }, { note: '底牌，不胡不罚', cost: 0, scores: [0, 0, 0], fines: [0, 0, 0] });
+  // 放炮必胡 on: at the 底牌 the person is asked all the same
+  await pfAsk('冷江 with 放炮必胡, one card left, 老周 discards, the person passes', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.X3], from: 1, deck: 1, opts: { mustHuDiscard: true } }, { note: '底牌，不胡不罚', cost: 0, scores: [0, 0, 0], fines: [0, 0, 0] });
+  // 祁东: nothing is said and nothing is taken
+  await pfAsk('祁东, 老周 discards, the person can win and passes', { mode: 'qidong', hands: [MH.B, MH.X, MH.X, MH.X], from: 1 }, { note: null, cost: 0, scores: [0, 0, 0, 0], fines: [0, 0, 0, 0] });
+  // 黄牌: the dealer's 10 on the result page and in the table's line
+  { await pg.evaluate(() => { setSeats(3); U.started = true; U.result = null; U.match = null; U.pending = null; G = new Game(io, { mode: 'lengjiang' }); G.round = 1; G.dealer = 1; G.players.forEach((pl) => { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.score = 0; }); G.deck = []; return G.huang().then((r) => { U.result = r; render(); }); });
+    const v = await pg.evaluate(() => ({ msg: U.msg, h2: document.querySelector('#stage .ov h2').textContent, p: document.querySelector('#stage .ov h2 + p').textContent, rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent)), scores: G.players.map((x) => x.score) }));
+    if (v.h2 !== '黄牌' || v.p !== '牌墩摸完没有人胡，庄家（老周）扣 10 胡息，庄家不变。' || v.msg !== '牌墩摸完，黄牌，庄家老周扣 10 胡' || J(v.rows) !== J([['你', '0', '0'], ['老周', '-10', '-10'], ['阿祁', '0', '0']]) || J(v.scores) !== '[0,-10,0]') fail(tag, '冷江 黄牌: the page reads ' + J(v) + ', want 庄家（老周）扣 10 胡息 and -10 in his row');
+    await checkPanel(pg, tag, '冷江 黄牌'); pages++; }
   console.log(tag, J({ pages }));
   await ctx.close();
 }

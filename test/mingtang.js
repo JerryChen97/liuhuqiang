@@ -96,12 +96,12 @@ eq('卡胡 ×2 · 自摸 ×2 = 4 times 20', r.x, 80);
 // the engine's own settings
 eq('the rule sets are 祁东 and 冷江 only (放炮罚 is a way of scoring, not a third rule set)', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 const gl = new E.Game({}, { mode: 'lengjiang' });
-eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.loss, gl.huangPenalty],
-  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 100, 0]);
+eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.loss, gl.huangPenalty, gl.passPenalty],
+  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 100, 10, 30]);      // RL-30: 黄牌 10, 放炮不胡 30
 // the three unconfirmed details can be switched per game (the old 娄底放炮罚 was exactly these three on 冷江)
 const g3 = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, xing: true });
 eq('冷江 with the three details switched (and xing asked for, which 放炮罚 ignores)', [g3.n, g3.deal, g3.minHu, g3.huDiscard, g3.mustHuDiscard, g3.mingPao, g3.xing, g3.scoring, g3.huangPenalty], [3, 20, 15, true, true, true, false, 'fangpao', 10]);
-eq('the switches of one game do not touch MODES', [E.MODES.lengjiang.mustHuDiscard, E.MODES.lengjiang.mingPao, E.MODES.lengjiang.huangPenalty], [false, false, 0]);
+eq('the switches of one game do not touch MODES', [E.MODES.lengjiang.mustHuDiscard, E.MODES.lengjiang.mingPao, E.MODES.lengjiang.huangPenalty], [false, false, 10]);
 const gq = new E.Game({}, { mode: 'qidong' });
 eq('qidong is unchanged', [gq.n, gq.deal, gq.minHu, gq.scoring, gq.mustHuDiscard, gq.mingPao, gq.xing, gq.huangPenalty], [4, 14, 6, 'share', false, true, true, 0]);
 gq.players[0].score = 500; eq('only 放炮罚 ends a match on 100', gq.matchOver(), false);
@@ -199,7 +199,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.players.forEach((p) => { p.score = 0; }); w.dealer = 1;
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   const d = new E.Game({}, { mode: 'lengjiang' }); d.dealer = 1;
-  res = await d.huang(); eq('黄庄 in 冷江 as it is played now: nobody loses anything', [res.pays, d.players.map((p) => p.score)], [[0, 0, 0], [0, 0, 0]]);
+  res = await d.huang(); eq('黄庄 in 冷江 as it is played now (RL-30): the dealer loses 10, nobody else', [res.pays, d.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.

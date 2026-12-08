@@ -163,7 +163,8 @@ async function positions() {
 const MAIN = {
   qidong: 'b829209d7488bce8e328244cba16fd17b32151634657e8aca8478c223826ddd1', lengjiang: '4f97b3fcaa1a104e36f2c39dae02d39502df99ecd22a726fb37de6dceb1ca3ac', 'qidong-must': '19ea061c27be8c6b7570fa4356cddbbba03b9d690247a2652f4f8ceaa4326c71', 'lengjiang-strict': '5710255c34290146aa58943d06404c8116ef97beb1cba94ad02c2454c3b6d947'
 };
-const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang' }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
+// RL-30 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
+const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 async function games(opts, rounds, seed) {
   const real = Math.random, rnd = seeded(seed), H = crypto.createHash('sha256');

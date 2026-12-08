@@ -217,7 +217,10 @@ async function run(label, opts) {
         const asked = !!(T.asked && T.said.indexOf(d.winner) >= 0);
         if (d.winners) { inc('multiWin'); if (d.src !== 'discard' || !g.multiHu || (asked && d.winners.map((x) => x.winner).join() !== T.said.join())) viol('multiWinNotThoseWhoSaidYes', { label, winners: d.winners.map((x) => x.winner), said: T.said }); }
         else if (asked && T.said.length !== 1) viol('oneWinnerButSeveralSaidYes', { label, winner: d.winner, said: T.said });
-        if (d.src === 'discard') { inc(g.mustHuDiscard ? 'discardWinForced' : 'discardWinAsked'); if (asked === !!g.mustHuDiscard) viol('discardWinAskedWrong', { label, mustHuDiscard: !!g.mustHuDiscard, asked }); }
+        if (d.src === 'discard') { inc(g.mustHuDiscard ? 'discardWinForced' : 'discardWinAsked');
+          // RL-30 (冷江 under 放炮罚): while one card is left in the deck (底牌) 放炮必胡 does not force the win, the seat is asked (no 翻醒 there, so the deck is as it was when the card was discarded)
+          const dipai = g.mode.id === 'lengjiang' && g.scoring === 'fangpao' && g.deck.length === 1; if (dipai && g.mustHuDiscard) inc('discardWinAskedAtDipai');
+          if (asked !== (!g.mustHuDiscard || dipai)) viol('discardWinAskedWrong', { label, mustHuDiscard: !!g.mustHuDiscard, asked, deck: g.deck.length }); }
         if (!asked) { const e = T.exp && T.exp.length ? T.exp.shift() : null; if (!e || e.p !== d.winner || e.hu !== d.h.hu) viol('winNotInHint', { label, winner: d.winner, e }); inc('winWithoutAsk'); }
         // 放炮必胡 with 一炮多响: everybody the hint predicted wins, in that order
         if (!asked && d.winners && d.winners.slice(1).map((x) => x.winner + ':' + x.h.hu).join() !== (T.exp || []).map((e) => e.p + ':' + e.hu).join()) viol('forcedMultiWinNotInHint', { label, winners: d.winners.map((x) => x.winner), exp: T.exp });
