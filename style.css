@@ -89,6 +89,10 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 @keyframes curin{from{opacity:.25;transform:translate(var(--cx,0),var(--cy,0)) rotate(-4deg)}}
 .s.cin{animation:curin .18s ease-out}.s.cin.q{animation-duration:.09s}
 @media (prefers-reduced-motion:reduce){.s.cin{animation:none}}
+/* 翻醒 (B-77): the 醒 card turns over, then 中 N 张 shows */
+.xf{display:inline-block;animation:xflip .5s ease-out .2s backwards}.xf2{animation:xshow .3s ease-out .7s backwards}
+@keyframes xflip{from{transform:rotateY(90deg);opacity:0}}@keyframes xshow{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.xf,.xf2{animation:none}}.anim-off .xf,.anim-off .xf2{animation:none}
 /* What can be pressed and what only tells (Jerry 2026-12-08): a .chip that is a <button> (速度, 换玩法, 返回, the switches of the start page) keeps its pill, lighter, with an outline and a press;
    a .chip that only tells (第 N 局, 6 胡起胡, 可放炮, 翻醒, the 名堂 of the result page) is flat text without a pill. Paddings are as before, so nothing moves. */
 .chip:not(button){background:none;color:#AEB9AF}
