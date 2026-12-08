@@ -11,9 +11,9 @@ const show = (st) => st.map((g) => g.map((t) => NAMES[t]).join(''));
 let bad = 0; const fail = (what) => { bad++; if (bad <= 12) console.log('FAIL', what); };
 // ---- 1. hand-written layouts. Each stack is listed in the order it is drawn (by number, small before big); stacks left to right: smallest card first, lone cards last.
 const CASES = [
-  // Jerry, item 1: 七 lone beside 十拾 belongs with them (二七十 needs 七十, a 绞 needs 十拾)
+  // item 1: 七 lone beside 十拾 belongs with them (二七十 needs 七十, a 绞 needs 十拾)
   ['十拾七', ['七十拾']],
-  // Jerry, item 2: the cards of 11223 belong together and 八 stays a loose card on its own. A stack is never longer than 4 cards, so of the two
+  // item 2: the cards of 11223 belong together and 八 stays a loose card on its own. A stack is never longer than 4 cards, so of the two
   // lone cards beside a finished 3-card stack the lower one joins it (both are the same number as a card of the stack, equally strong) and the other
   // stays alone, after 八 in the order of the loose cards. Every reading where a lone card of the 11223 group exists:
   ['一一二三贰八', ['一一二三', '八', '贰']],       // 一二三 + 一 + 贰

@@ -4,7 +4,7 @@
 // WebKit leaves them at a full em. A line of Chinese with a few such pairs is 0.5 to 1.5 em shorter in Chromium than in WebKit, so a row that just fits here wraps there:
 // the four switches of the start page needed 417 stage px in WebKit and had 416 (PR #16), and only CI's WebKit job could see it. With
 //     *{text-spacing-trim:space-all !important}
-// on the page Chromium squeezes nothing; the PR #16 reviewer measured the 冷江 start page at 375x620 that way (margin above and below -1.52 css px) and WebKit gave -1.518.
+// on the page Chromium squeezes nothing; a measurement made for PR #16 took the 冷江 start page at 375x620 that way (margin above and below -1.52 css px) and WebKit gave -1.518.
 //
 // Use:  NOTRIM=1 node -r ./test/notrim.js test/ui.js          every page every context of that run opens gets the rule, before its own scripts run
 // The rule goes in as a constructable style sheet from an init script, so it is on every document (a page that navigates, an iframe) without the test files knowing, and

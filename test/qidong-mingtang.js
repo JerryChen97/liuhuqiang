@@ -1,4 +1,4 @@
-// 祁东六胡抢 名堂 and 囤 × 番 (RL-28). Every expected value is written out here by hand from the rule table Jerry set:
+// 祁东六胡抢 名堂 and 囤 × 番 (RL-28). Every expected value is written out here by hand from the rule table:
 //   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 自摸 2; the 番 add up; no 名堂 = 1 番;
 //   囤 = floor((胡息 - 3) / 3); one share = (囤 + cards matching the 醒 card) × 番; the discarder pays three shares, otherwise each other player pays one.
 // Three kinds of check: 1. the scoring function on hand-built hands; 2. Game.win, the real payment path, on a table set up by hand;
