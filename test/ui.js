@@ -428,6 +428,8 @@ async function settleFlow(browser, name, w, h) {
         done = true;
       } else {
         if (r.match || r.label !== '下一局') fail(tag, 'a drawn hand must not end the match (' + JSON.stringify(r) + ')');
+        // a drawn hand costs the dealer 10 胡息, and a dealer who drew twice could win the next hand with too little to reach 100: back to 99 for the next hand
+        await pg.evaluate('G.players.forEach((p)=>{p.score=99})');
         await pg.tap('[data-act=next]');
       }
     }
