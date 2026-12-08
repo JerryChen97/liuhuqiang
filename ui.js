@@ -300,7 +300,7 @@ function tingBox(style, cols, other) {
 // ---- 立直 (B-70): a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is not stored ----
 // While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
 // 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
-// and a short wait), a 胡 question is asked as always (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
+// and a short wait), a 胡 question is answered 胡 for the player while 自动胡 is on (B-74, see lzHu) and asked as always once it is turned off (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
 // U.lizhi.sig is the wait as it was when the button was pressed (tingSig). After every event of the game at which the hand is at its waiting size (so after a 偎 only once the
 // discard is made) the wait is read again: the same cards, 立直 stays; other cards or none, it ends and the table says so (U.lzNote: for that event and the next two).
 // tingSig: the cards that complete the hand with enough 胡息, 过胡 or not. Passing a win oneself ends 立直 at the 过 button (see the click handler), not here.
@@ -316,6 +316,11 @@ function lzCheck() {
   const sig = tingSig(ws);
   if (sig !== U.lizhi.sig) { U.lizhi = null; U.lzNote = 3; U.lzWhy = sig ? '听的牌变了，立直已取消' : '不再听牌，立直已取消'; }
 }
+// 自动胡 (B-74): 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
+// the wait of lzPass, then the answer of the 胡 button (io.askHu). Off, the question is asked as before. It lives and dies with U.lizhi, so every new 立直 starts with it on again.
+// Where the switch is: on the desktop right of the 胡息 row; on the phone at the right end of the 胡息 line, where "/ 起胡 N" is otherwise (the tick on the bar under it still marks 起胡).
+async function lzHu(c, h) { U.msg = '立直中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c }); }      // 自动胡 or 立直 taken off during the wait: asked as always
+const lzAuto = (style) => (U.lizhi ? '<button class="chip lza" data-act="lzauto" role="switch" aria-checked="' + !!U.lizhi.auto + '" aria-label="立直中自动胡牌：' + (U.lizhi.auto ? '开' : '关') + '，点一下' + (U.lizhi.auto ? '关掉' : '打开') + '" style="' + style + '">自动胡：' + (U.lizhi.auto ? '开' : '关') + '</button>' : '');
 async function lzPass(word, c, answer) { U.msg = '立直中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
 // the line under the table's message after 立直 ended by itself; not while a question is asked (its own lines need the room)
 const lzNote = (t) => (U.lzNote > 0 && (!t || t === 'discard') ? '<br><b class="gold lzn">' + U.lzWhy + '</b>' : '');
@@ -476,7 +481,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
     '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' + arrBar() +
     '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
-    '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> <span class="mut">/ 起胡 ' + G.minHu + '</span></div>' +
+    '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> ' + (lzAuto('position:absolute;right:0;top:2px;z-index:1') || '<span class="mut">/ 起胡 ' + G.minHu + '</span>') + '</div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
     '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
@@ -518,7 +523,7 @@ function render() {
   if (spTop) { const q = st.querySelector('.panel.sp .spb'); if (q) q.scrollTop = spTop; }
   if (!U.wantFocus) return;
   let e = key && st.querySelector(key);
-  if (e && (e.disabled || (U.pending && e.dataset.act === 'lizhi'))) e = null;      // a question has come: the focus leaves the 立直 button for the question's main button
+  if (e && (e.disabled || (U.pending && (e.dataset.act === 'lizhi' || (e.dataset.act === 'lzauto' && a.getAttribute('aria-checked') === e.getAttribute('aria-checked')))))) e = null;      // a question has come: the focus leaves the 立直 button (or the 自动胡 switch, unless it was just pressed) for the question's main button
   for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled):not(.lz)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
 }
@@ -557,7 +562,7 @@ function draw() {
     '<div style="position:absolute;' + (N === 3 ? 'left:500px;top:110px;width:280px' : side === 'right' ? 'left:606px;top:300px;width:200px' : side === 'top' ? 'left:700px;top:300px;width:190px' : 'left:690px;top:300px;width:200px') + '"><div style="background:rgba(0,0,0,.3);border-radius:14px;padding:10px 14px;font-size:14px;line-height:1.6;min-height:22px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     // me
     '<div style="position:absolute;left:48px;top:540px"><div class="mut" style="font-size:12px;margin-bottom:6px">我的亮牌</div><div class="row" style="position:static">' + (me.melds.map((m) => meldHtml(m, true)).join('') || '<span class="mut" style="font-size:13px">还没有</span>') + '</div></div>' +
-    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + lzTag().replace('lzt"', 'lzt" style="position:absolute;left:0;top:-20px;font-size:13px"') + '<span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
+    '<div style="position:absolute;left:48px;top:742px;width:270px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>已有胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + lzTag().replace('lzt"', 'lzt" style="position:absolute;left:0;top:-20px;font-size:13px"') + lzAuto('position:absolute;left:284px;top:-4px;z-index:6') + '<span class="mut">' + dealerTag(0).trim() + ' 起胡 ' + G.minHu + ' · ' + scoreText(me, true) + '</span></div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:8px;border-radius:4px;background:rgba(239,234,219,.15);margin-top:6px"><div style="position:absolute;left:0;top:0;height:8px;width:' + pct + '%;border-radius:4px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-4px;width:2px;height:16px;background:#EFEADB"></div></div></div>' +
     '<div style="position:absolute;right:48px;top:528px;text-align:right"><div class="mut" style="font-size:12px;margin-bottom:4px">我的弃牌</div>' + discHtml(0, true) + '</div>' +
     '<div class="fan">' + fanHtml() + '</div>' + arrBar() +
@@ -568,7 +573,7 @@ function draw() {
 }
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
 const io = {
-  askHu: (p, h, c) => p ? Promise.resolve(true) : ask({ type: 'hu', h, c }),
+  askHu: (p, h, c) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h) : ask({ type: 'hu', h, c }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
@@ -624,7 +629,8 @@ document.addEventListener('click', (e) => {
   if (b.dataset.speed) { setSpeed(b.dataset.speed); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
-  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)) }; U.lzNote = 0; render(); return; }
+  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true }; U.lzNote = 0; render(); return; }
+  if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'autoarr') { setAuto(!U.auto); render(); return; }
   if (act === 'tidy') { arrReset(); render(); return; }
