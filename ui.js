@@ -258,7 +258,7 @@ function lzCheck() {
 // 自动胡 (B-74): 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
 // the wait of lzPass, then the answer of the 胡 button (io.askHu). Off, the question is asked as before. It lives and dies with U.lizhi, so every new 立直 starts with it on again.
 // Where the switch is: on the desktop right of the 胡息 row; on the phone at the right end of the 胡息 line, where "/ 起胡 N" is otherwise (the tick on the bar under it still marks 起胡).
-async function lzHu(c) { U.msg = '立直中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return true; }
+async function lzHu(c, h) { U.msg = '立直中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c }); }      // 自动胡 or 立直 taken off during the wait: asked as always
 const lzAuto = (style) => (U.lizhi ? '<button class="chip lza" data-act="lzauto" role="switch" aria-checked="' + !!U.lizhi.auto + '" aria-label="立直中自动胡牌：' + (U.lizhi.auto ? '开' : '关') + '，点一下' + (U.lizhi.auto ? '关掉' : '打开') + '" style="' + style + '">自动胡：' + (U.lizhi.auto ? '开' : '关') + '</button>' : '');
 async function lzPass(word, c, answer) { U.msg = '立直中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
 // the line under the table's message after 立直 ended by itself; not while a question is asked (its own lines need the room)
@@ -440,7 +440,7 @@ function draw() {
 }
 function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
 const io = {
-  askHu: (p, h, c) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c) : ask({ type: 'hu', h, c }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers
+  askHu: (p, h, c) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h) : ask({ type: 'hu', h, c }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
