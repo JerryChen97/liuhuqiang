@@ -9,6 +9,23 @@
 
 冷江字牌按放炮罚算。名堂和结算是按一位冷江朋友说的做的，只有他一个人说过，没有和更多人核对；他没说到的几处是暂定的，见下面“冷江字牌”一节。
 
+## 演示
+
+手机竖屏（390×780）录的，电脑出牌速度“中”。
+
+<table>
+<tr>
+<td align="center" valign="top"><img src="docs/demo/play.gif" width="240" alt="开一局，发牌、吃牌、打牌的飞牌动画"><br>开一局：发牌、吃牌、打牌，牌都飞到新位置</td>
+<td align="center" valign="top"><img src="docs/demo/lizhi.gif" width="240" alt="立直后自动过吃碰、自动胡"><br>立直：只等胡，吃碰自动过，能胡就自动胡</td>
+<td align="center" valign="top"><img src="docs/demo/arrange.gif" width="240" alt="手动理牌"><br>手动理牌：◀ ▶ 挪牌、拖牌并摞，“整理一下”恢复</td>
+</tr>
+<tr>
+<td align="center" valign="top"><img src="docs/demo/saves.gif" width="240" alt="刷新后继续上次的牌局"><br>本地存档：刷新页面后点“继续上次的牌局”</td>
+<td align="center" valign="top"><img src="docs/demo/modes.gif" width="240" alt="切换到冷江字牌"><br>玩法切换：祁东六胡抢 / 冷江字牌（三人局）</td>
+<td></td>
+</tr>
+</table>
+
 ## 运行
 
 纯静态页面，没有构建步骤。用任意静态服务器打开 `index.html` 即可：
