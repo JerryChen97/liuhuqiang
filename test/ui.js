@@ -2952,6 +2952,11 @@ return {text:q.textContent,out:rs.filter((r)=>r.left<st.left-0.5||r.right>st.rig
   if (bar) { await press('[data-act=svquit]'); await pg.waitForTimeout(350); }
   const st1 = await pg.evaluate(`({started:U.started,row:${SV_ROW}})`), ids1 = JSON.parse(await stored()).slots.map((x) => x.name);
   if (st1.started || st1.row.open !== '存档（2）' || ids1.length !== 2 || ids1[1] !== ENGINE_MODES[mode].name + ' 第 ' + b0.round + ' 局') fail(tag, '保存并退出 must make a named copy and go back to the start page: ' + JSON.stringify([st1.started, st1.row.open, ids1]));
+  // ---- a new game at 第 1 局 that has not asked the player for a card yet: 保存并退出 must not copy the 'auto' slot, which is still the game left before (PR #42 review)
+  { const fresh = await pg.evaluate((k2) => { const n0 = JSON.parse(localStorage.getItem(k2)).slots.length; document.querySelector('#stage [data-act=start]').click(); const asked = !!(U.pending && U.pending.type === 'discard'); svQuit();
+      return { asked, n0, n1: JSON.parse(localStorage.getItem(k2)).slots.length, msg: U.msg, started: U.started }; }, SV_KEY);
+    if (!fresh.asked && (fresh.n1 !== fresh.n0 || !fresh.started || fresh.msg !== '这一局还没有能存的进度：等轮到你打牌时再存')) fail(tag, '保存并退出 right after 开始 copied the game left before, or said nothing: ' + JSON.stringify(fresh));
+    await load(); }
   // ---- the copy is taken up from the list, a card is played, the round is played out; on the result page the page is loaded again
   await press('[data-act=sv-open]'); await pg.waitForTimeout(60); await press('[data-act=sv-go-1]'); await pg.waitForTimeout(300);
   const again = JSON.parse(await pg.evaluate(SV_STATE));

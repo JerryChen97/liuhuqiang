@@ -294,7 +294,7 @@ function svLine(slot, o) {
 function svAuto(at) {
   let ok = false;
   try {
-    const slot = { id: 'auto', name: '', t: Date.now(), data: { game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
+    const slot = { id: 'auto', name: '', t: Date.now(), data: { gid: U.gid, game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
     const s = svRead(); s.slots = [slot].concat(s.slots.filter((x) => x.id !== 'auto')); ok = svWrite(s);
   } catch (e) { ok = false; }
   if (ok) U.svUi = svUiSig();
@@ -308,8 +308,9 @@ function svTouch() { if (U.started && !U.result && U.pending && U.pending.type =
 const svNote = () => (U.svNote ? '<br><span class="mut svw" style="font-size:12px">' + U.svNote + '</span>' : '');
 // 保存并退出 (the chip beside 再点一次：换玩法): a copy of the 'auto' slot, which is the game as it stood when the player was last asked for a card, under a name of its own
 function svQuit() {
+  // gid: the 'auto' slot must be this game's, not one of a game left before 开始 was pressed (a new game is at 第 1 局 too)
   const s = svRead(), a = s.slots.find((x) => x.id === 'auto'), o = a && svOpen(a);
-  if (!o || !G || o.g.round !== G.round || o.g.mode.id !== G.mode.id) { U.msg = '这一局还没有能存的进度：等轮到你打牌时再存'; render(); return; }
+  if (!o || !G || a.data.gid !== U.gid || o.g.round !== G.round || o.g.mode.id !== G.mode.id) { U.msg = '这一局还没有能存的进度：等轮到你打牌时再存'; render(); return; }
   if (s.slots.length >= SAVE_MAX) { U.msg = '存档已经有 ' + SAVE_MAX + ' 份，存不进新的。这一局已自动保存，可以直接换玩法；要另存，先在开局页的「存档」里删一份'; render(); return; }
   s.slots.push({ id: 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), name: o.g.mode.name + ' 第 ' + o.g.round + ' 局', t: a.t, data: a.data });
   if (!svWrite(s)) { U.msg = '这个浏览器现在存不了牌局（隐私模式，或者空间满了）'; render(); return; }
@@ -319,7 +320,7 @@ function svQuit() {
 function svResume(slot) {
   const o = svOpen(slot); if (!o) return false;
   const at = o.g.at;
-  G = o.g; if (at.type === 'end') G.at = null; setSeats(G.n); U.started = true; U.sv = null; U.pending = null; U.sel = null; U.chooser = false; U.pick = G.mode.id;
+  G = o.g; if (at.type === 'end') G.at = null; U.gid = typeof slot.data.gid === 'string' ? slot.data.gid : svGid(); setSeats(G.n); U.started = true; U.sv = null; U.pending = null; U.sel = null; U.chooser = false; U.pick = G.mode.id;
   U.result = o.ui.result; U.match = at.type === 'end' && G.matchOver() ? G.settleMatch() : null;
   U.lizhi = o.ui.lizhi; U.lzNote = 0; U.lay = U.auto ? null : o.ui.lay; U.mv = null; U.gone = null; U.lastDrop = o.ui.lastDrop; U.mc = G.players.map((pl) => pl.melds.length);
   U.msg = '接着打：第 ' + G.round + ' 局' + (at.type === 'end' ? '已经打完' : '，轮到你打牌');
@@ -328,6 +329,9 @@ function svResume(slot) {
   render(); loop(at); return true;
 }
 const svBad = {};
+// which game a slot holds (U.gid: the running one), so that 保存并退出 never copies the 'auto' slot of a game left before this one was started
+const svGid = () => Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36);
+U.gid = null;
 const svGood = (slot) => (svBad[slot.id + '/' + slot.t] ? null : svOpen(slot));
 // the start page: 继续上次的牌局 (only with an 'auto' slot that can be read) and the way into the list (only with any slot at all). Without a slot the start page is what it was.
 function svRow() {
@@ -786,7 +790,7 @@ document.addEventListener('click', (e) => {
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
   if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
   if (act === 'multi') { U.multi = !U.multi; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
+  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
