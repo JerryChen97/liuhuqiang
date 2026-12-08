@@ -339,15 +339,17 @@ async function run(variant, R) {
   // a check that never saw its situation checks nothing: the pao-choice variants must have asked, been told yes and no, and seen a no go on to a 吃 question and to the card falling
   if (!g.paoAuto && R >= 300) for (const k of ['askPao', 'paoYes', 'paoNo', 'paoNoThen:askChi', 'paoNoThen:drop']) if (!stat[k]) viol('noCoverage:' + k, {});
   if (g.paoAuto && stat.askPao) viol('askPaoWhenAuto', { n: stat.askPao });
-  // 一炮多响: the default runs must have seen rounds with several winners, the runs without it (or without 放炮) none
-  if ((variant.name === 'qidong' || variant.name === 'lengjiang' || variant.name === 'qidong-must' || variant.name === 'lengjiang-must') && R >= 2000 && !stat['multiWin:2']) viol('noCoverage:multiWin', {});
+  // 一炮多响: the runs without it (or without 放炮) must see no round with several winners; that the runs with it saw some is checked over all of them together at the end (one run of 2000 rounds may well see none: about 1 in 70 wins on a discard in 冷江)
+  MULTI += (stat['multiWin:2'] || 0) + (stat['multiWin:3'] || 0);
   if ((!g.multiHu || !g.huDiscard) && (stat['multiWin:2'] || stat['multiWin:3'])) viol('multiWinWhereOff', {});
   console.log('==', variant.name, '| players', g.n, 'deal', g.deal, 'minHu', g.minHu, 'pass prob', PASS, 'rounds', R);
   console.log(stat); console.log('violations', V);
   return Object.keys(V).length;
 }
+let MULTI = 0;      // rounds with several winners, over all runs
 (async () => {
   const R = +process.argv[3] || 2000, only = process.argv[4]; let bad = 0;
   for (const v of VARIANTS) if (!only || only === v.name) bad += await run(v, R);
+  if (!only && R >= 2000 && !MULTI) { console.log('VIOL noCoverage:multiWin: no round with several winners in any run'); bad++; }
   if (bad) process.exit(1);
 })();

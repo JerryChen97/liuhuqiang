@@ -86,5 +86,127 @@ for (const k of [14, 15, 20, 21]) for (let it = 0; it < N;) {
   if (st.findIndex((g) => g.length === 1) >= 0 && st.slice(st.findIndex((g) => g.length === 1)).some((g) => g.length > 1)) fail('a loose card is not last: ' + tag);
   for (let i = 1; i < lone.length; i++) if (lone[i] < lone[i - 1]) fail('loose cards out of order: ' + tag);
 }
+// ---- 3. 手动理牌 (B-73): the pure functions ui.js keeps the player's own layout with. Expected values are written out by hand or come from hucheck.js COMBOS and engine.js HU.
+const { stackMeld, layMove, layStep, laySync, MAXLEN, MAXSTACKS } = require('../stacks.js');
+const { HU } = require('../engine.js');
+const L = (s) => s.split(' ').map((g) => [...g].map((c) => NAMES.indexOf(c)));
+const str = (lay) => show(lay).join(' ');
+// 3a. the note of a stack: every multiset of 2, 3 and 4 card types. Three different-looking cards are a meld exactly when COMBOS lists them, with COMBOS' 胡息; 坎 and 提 by engine.js HU; a pair is 对.
+{
+  const key = (g) => g.slice().sort((a, b) => a - b).join(), legal = new Map(COMBOS.map((c) => [key(c.g), c]));
+  let melds = 0;
+  for (let a = 0; a < 20; a++) for (let b = a; b < 20; b++) {
+    const m2 = stackMeld([b, a]); if ((a === b) !== !!m2 || (m2 && (m2.name !== '对' || m2.hu != null))) fail('stackMeld pair ' + NAMES[a] + NAMES[b]);
+    for (let c = b; c < 20; c++) {
+      const m = stackMeld([c, a, b]), tag = 'stackMeld ' + NAMES[a] + NAMES[b] + NAMES[c] + ' = ' + JSON.stringify(m);
+      if (a === c) { if (!m || m.kind !== 'kan' || m.name !== '坎' || m.hu !== HU.kan[a >= 10 ? 1 : 0]) fail(tag); continue; }
+      const want = legal.get(key([a, b, c]));
+      if (!want !== !m) { fail(tag + ', COMBOS says ' + (want ? 'legal' : 'no meld')); continue; }
+      if (!m) continue;
+      melds++;
+      const jiao = (a < 10) !== (c < 10), red = [a, b, c].every((t) => [1, 6, 9].indexOf(t % 10) >= 0);
+      if (m.hu !== want.hu || m.kind !== (jiao ? 'jiao' : 'seq') || m.name !== (jiao ? '绞牌' : red ? '二七十' : '一句话')) fail(tag + ', want ' + want.hu + ' 胡');
+      for (let d = 0; d < 20; d++) { const m4 = stackMeld([a, b, c, d]); if (m4) fail('stackMeld: four cards that are not one card are no meld: ' + NAMES[a] + NAMES[b] + NAMES[c] + NAMES[d]); }
+    }
+    const m4 = stackMeld([a, a, a, a]); if (!m4 || m4.kind !== 'ti' || m4.name !== '提' || m4.hu !== HU.ti[a >= 10 ? 1 : 0]) fail('stackMeld 提 ' + NAMES[a]);
+  }
+  const want3 = COMBOS.filter((c) => c.g[0] !== c.g[2] || c.g[0] !== c.g[1]).length;
+  if (melds !== want3) fail('stackMeld found ' + melds + ' melds of three, COMBOS has ' + want3 + ' that are not three of one card');
+  if (stackMeld([3]) || JSON.stringify(stackMeld([0, 1, 2])) !== '{"kind":"seq","name":"一句话","hu":3}' || JSON.stringify(stackMeld([11, 16, 19])) !== '{"kind":"seq","name":"二七十","hu":6}' || stackMeld([3, 4, 5]).hu !== 0 || stackMeld([0, 10, 10]).hu !== 0) fail('stackMeld: the hand-written values');
+}
+// 3b. layMove, by hand: [layout, stack, card, to, answer]
+for (const [lay, g, k, to, want] of [
+  ['一二 五 七八', 0, 1, { stack: 1 }, '一 二五 七八'],                  // into another stack
+  ['一二 五 七八', 1, 0, { stack: 0 }, '一二五 七八'],                   // the stack it left is gone
+  ['一二 五 七八', 2, 0, { stack: 0 }, '一二七 五 八'],
+  ['一二 五 七八', 0, 0, { gap: 0 }, '一 二 五 七八'],                   // out into a stack of its own: at the left end
+  ['一二 五 七八', 0, 0, { gap: 1 }, '二 一 五 七八'],
+  ['一二 五 七八', 0, 0, { gap: 3 }, '二 五 七八 一'],                   // at the right end
+  ['一二 五 七八', 1, 0, { gap: 3 }, '一二 七八 五'],                    // a lone card changes place
+  ['一二 五 七八', 1, 0, { gap: 0 }, '五 一二 七八'],
+  ['一二 五 七八', 1, 0, { gap: 1 }, 'same'], ['一二 五 七八', 1, 0, { gap: 2 }, 'same'], ['一二 五 七八', 0, 0, { stack: 0 }, 'same'],
+  ['一二三四 五 七八', 1, 0, { stack: 0 }, 'full'],                      // a stack never has more than 4 cards
+  ['一二三 五 七八', 1, 0, { stack: 0 }, '一二三五 七八'],
+  ['壹二 一', 1, 0, { stack: 0 }, '一壹二'],                             // inside a stack: by number, small before big
+  ['一二 五', 0, 5, { stack: 1 }, 'bad'], ['一二 五', 0, 0, { gap: 4 }, 'bad'], ['一二 五', 0, 0, { stack: 2 }, 'bad'],
+  ['一 二 三 四 五 六 七 八 九 十十', 9, 0, { gap: 0 }, 'cap'],          // 10 stacks: not one more
+  ['一 二 三 四 五 六 七 八 九 十十', 9, 0, { stack: 0 }, '一十 二 三 四 五 六 七 八 九 十'],
+  ['一 二 三 四 五 六 七 八 九 十十', 0, 0, { gap: 10 }, '二 三 四 五 六 七 八 九 十十 一'],          // a lone card may still change place
+  ['一 二 三 四 五 六 七 八 九十十', 8, 0, { gap: 0 }, '九 一 二 三 四 五 六 七 八 十十'],            // the tenth stack can be made
+  ['一 二 三 四 五 六 七 八 九 十 壹壹', 10, 0, { gap: 0 }, 'cap'],          // a hand that stacksOf laid out in more than 10 stacks: not one more either
+]) {
+  const before = lay, r = layMove(L(lay), g, k, to), got = r.err || str(r.lay);
+  if (got !== want) fail('layMove ' + lay + ' [' + g + '][' + k + '] -> ' + JSON.stringify(to) + ': got ' + got + ', want ' + want);
+  if (!r.err && r.lay[r.g][r.k] !== L(lay)[g][k]) fail('layMove ' + before + ': says the card is at [' + r.g + '][' + r.k + '], it is not');
+}
+if (MAXSTACKS !== 10 || MAXLEN !== 4) fail('MAXSTACKS / MAXLEN changed: the cases above are written for 10 and 4');
+// 3c. layStep, by hand: one place to the left / right, over the places it cannot go to
+for (const [lay, g, k, dir, want] of [
+  ['一二 五 七八', 0, 0, 1, '二 一 五 七八'], ['一二 五 七八', 0, 0, -1, '一 二 五 七八'],
+  ['二 一 五 七八', 1, 0, 1, '二 一五 七八'], ['二 一 五 七八', 1, 0, -1, '一二 五 七八'],
+  ['一二 五 七八', 1, 0, 1, '一二 五七八'], ['一二 五 七八九十', 1, 0, 1, '一二 七八九十 五'], ['一二 五 七八九十', 2, 0, 1, '一二 五 八九十 七'],
+  ['一二 五', 1, 0, 1, 'end'], ['一二 五', 0, 0, -1, '一 二 五'], ['一 二', 0, 0, -1, 'end'], ['一二三四 五', 1, 0, -1, '五 一二三四'],
+  ['一 二 三 四 五 六 七 八 九 十十', 9, 0, 1, 'cap'], ['一 二 三 四 五 六 七 八 九 十十', 9, 0, -1, '一 二 三 四 五 六 七 八 九十 十'],
+]) {
+  const r = layStep(L(lay), g, k, dir), got = r.err || str(r.lay);
+  if (got !== want) fail('layStep ' + lay + ' [' + g + '][' + k + '] ' + (dir > 0 ? 'right' : 'left') + ': got ' + got + ', want ' + want);
+}
+if (!layStep(L('一 二 三 四 五 六 七 八 九 十十'), 9, 0, -1).cap) fail('layStep: says nothing of the stack of its own it skipped at 10 stacks');
+// 3d. laySync, by hand: [layout, hand now, the card the player played, answer]
+for (const [lay, hand, gone, want] of [
+  ['一二三 五五 七八', '一二三五五七八', null, '一二三 五五 七八'],            // nothing left: nothing moves
+  ['一二三 五五 七八', '一二三五七八', null, '一二三 五 七八'],
+  ['一二三 五 五 七八', '一二三五七八', { g: 1, k: 0 }, '一二三 五 七八'],
+  ['五七 五八', '五七八', { g: 0, k: 0 }, '七 五八'], ['五七 五八', '五七八', { g: 1, k: 0 }, '五七 八'], ['五七 五八', '五七八', null, '五七 八'],
+  ['一二 三 一二三', '一二三', null, '一二 三'],                               // a 吃 of 一二三 takes the three the player put together
+  ['一二三 一二 三', '一二三', null, '一二 三'],
+  ['一一 一 五', '一五', null, '一 五'],                                        // a 碰 / 偎 takes two
+  ['一二 五', '一二五六', null, '一二 五六'], ['一二 五', '一二五九', null, '一二 五 九'],      // a card new to the hand
+  ['一二三四 五', '', null, ''],
+]) {
+  const r = laySync(L(lay), H(hand), gone), got = str(r.lay);
+  if (got !== want) fail('laySync ' + lay + ' with hand ' + hand + ': got ' + got + ', want ' + want);
+  if (r.changed !== (str(L(lay)) !== want)) fail('laySync ' + lay + ': changed says ' + r.changed);
+}
+// which cards left (the flights of the player's own meld start there): the card played first, then the copies of the stack the 吃 takes
+for (const [lay, hand, gone, want] of [['一二 三 一二三', '一二三', null, '2,2 2,1 2,0'], ['五七 五八', '五七八', { g: 0, k: 0 }, '0,0'], ['五七 五八', '五七八', null, '1,0'], ['一一 一 五', '一五', null, '0,1 1,0'], ['一二 五', '一二五六', null, ''], ['一二三 五', '五', { g: 0, k: 0 }, '0,0 0,2 0,1']]) {
+  const r = laySync(L(lay), H(hand), gone), got = r.left.map((x) => x.g + ',' + x.k).join(' ');
+  if (got !== want || r.left.some((x) => L(lay)[x.g][x.k] !== x.t)) fail('laySync ' + lay + ' with hand ' + hand + ': left is ' + JSON.stringify(r.left) + ', want ' + want);
+}
+// 3e. random hands and random moves: cards are never lost or made, no stack is empty or longer than 4, the count of stacks never grows past 10 by a move,
+// and when cards leave the hand every card that stays keeps its stack mates and its order (the layout without the cards that left)
+for (let it = 0; it < 2000; it++) {
+  const k = [14, 15, 20, 21][it % 4], deck = []; for (let t = 0; t < 20; t++) for (let j = 0; j < 4; j++) deck.push(t);
+  for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
+  const h = Array(20).fill(0); deck.slice(0, k).forEach((t) => h[t]++);
+  let lay = stacksOf(h);
+  const okLay = (lay, hand, what) => {
+    const c = Array(20).fill(0); lay.forEach((g) => g.forEach((t) => c[t]++));
+    if (c.join() !== hand.join()) fail(what + ': cards lost or made: ' + str(lay));
+    if (lay.some((g) => !g.length || g.length > 4)) fail(what + ': empty stack or more than 4 cards: ' + str(lay));
+  };
+  for (let m = 0; m < 30 && lay.length; m++) {
+    const g = Math.floor(rnd() * lay.length), kk = Math.floor(rnd() * lay[g].length), was = JSON.stringify(lay), n0 = lay.length;
+    const r = rnd() < 0.3 ? layStep(lay, g, kk, rnd() < 0.5 ? -1 : 1) : layMove(lay, g, kk, rnd() < 0.5 ? { stack: Math.floor(rnd() * lay.length) } : { gap: Math.floor(rnd() * (lay.length + 1)) });
+    if (JSON.stringify(lay) !== was) fail('a move changed the layout it was given');
+    if (r.err) continue;
+    okLay(r.lay, h, 'move');
+    if (r.lay.length > n0 && r.lay.length > MAXSTACKS) fail('a move made stack ' + r.lay.length);
+    if (r.lay[r.g][r.k] !== lay[g][kk]) fail('a move lost track of its card');
+    lay = r.lay;
+    if (rnd() < 0.2) {            // some cards leave the hand
+      const out = []; for (let q = 1 + Math.floor(rnd() * 3); q > 0; q--) { const left = h.map((n, t) => (n ? t : -1)).filter((t) => t >= 0); if (!left.length) break; const t = left[Math.floor(rnd() * left.length)]; h[t]--; out.push(t); }
+      const s = laySync(lay, h, null); okLay(s.lay, h, 'sync');
+      // left: the cards that left, each at its place in the old layout; striking exactly those out gives the new one
+      { const L2 = lay.map((g2) => g2.map((t) => t)); for (const x of s.left) { if (lay[x.g][x.k] !== x.t || L2[x.g][x.k] === -1) fail('sync: left names ' + JSON.stringify(x) + ' in ' + str(lay)); L2[x.g][x.k] = -1; }
+        if (s.left.map((x) => x.t).sort().join() !== out.slice().sort().join() || JSON.stringify(L2.map((g2) => g2.filter((t) => t >= 0)).filter((g2) => g2.length)) !== JSON.stringify(s.lay)) fail('sync: left is ' + JSON.stringify(s.left) + ' for ' + str(lay) + ' -> ' + str(s.lay)); }
+      // what stays is the old layout with some copies of the cards that left struck out: every new stack is, in order, part of an old stack, in the old order of the stacks
+      let j = 0;
+      for (const g2 of s.lay) { for (; j < lay.length; j++) { let p = 0; for (const t of lay[j]) if (p < g2.length && g2[p] === t) p++; if (p === g2.length && lay[j].length - g2.length <= out.length) break; } if (j++ >= lay.length) { fail('sync moved a card that stayed: ' + str(lay) + ' -> ' + str(s.lay)); break; } }
+      lay = s.lay;
+      if (JSON.stringify(laySync(lay, h, null)) !== JSON.stringify({ lay, changed: false, left: [] })) fail('sync of a layout that fits the hand changed it');
+    }
+  }
+}
 console.log(bad ? bad + ' failure(s)' : 'stacks: all checks passed (' + CASES.length + ' hand-written layouts, random hands ' + N + ' x 4 sizes)');
 process.exit(bad ? 1 : 0);
