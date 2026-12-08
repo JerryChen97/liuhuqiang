@@ -8,6 +8,8 @@
 // The '-pao-choice' variants play with paoAuto false (跑牌自己决定, RL-25): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
+// 一炮多响 (RL-29, on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
+// on its own and the changes of the round are their sum. The '-single' variants switch it off: one winner, the first who says yes, nobody asked after him.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
 // (A variant with `rounds` set plays at most that many: the 冷江 hands are twice as long, so their runs are the slow ones.)
 const E = require('../engine.js');
@@ -15,6 +17,10 @@ const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
+  // 一炮多响 switched off (RL-29): the first who says 胡 to a discard wins alone, as on main
+  { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false } },
+  { name: 'qidong-must-single', opts: { mode: 'qidong', multiHu: false, mustHuDiscard: true } },
+  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 0 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false } },
   { name: 'qidong-pao-choice-no-fangpao', opts: { mode: 'qidong', paoAuto: false, huDiscard: false } },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 },
@@ -94,6 +100,8 @@ const io = {
   askHu: async (p, h, c) => {
     inc('askHu');
     if (g.cur && g.cur.src === 'discard' && g.mustHuDiscard) viol('askedHuOnForcedDiscard', { p });
+    // somebody has said yes to this card already: only 一炮多响 (a discard, the switch on) goes on asking
+    if (T.huTaken && !(g.multiHu && g.cur && g.cur.src === 'discard')) viol('askedHuAfterAYes', { p });
     if (h.hu < g.minHu) viol('hu<min', { p, hu: h.hu, min: g.minHu });
     if (g.players[p].dead) viol('deadAskedHu', { p });
     if (h.hu <= T.passedHu[p]) viol('guohu', { p, hu: h.hu, passed: T.passedHu[p] });
@@ -101,7 +109,7 @@ const io = {
     else if (g.cur) viol('unexpectedHuAsk', { p });
     // 祁东 起手 3 提 / 5 坎: asked before anything is flipped or discarded, and a no leaves no 过胡 value behind
     if (h.opening) { inc('askOpeningHu'); if (T.dealDone || g.scoring !== 'share') viol('openingHuAsk', { p, dealDone: T.dealDone, scoring: g.scoring }); return Math.random() > PASS; }
-    const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; else T.huTaken = true; return yes;
+    const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
   },
   // 跑牌自己决定: who may be asked, about what, and when. The answer is remembered with a copy of the whole table so that the next thing that
   // happens to the card can be compared with it (declinedCheck): a no must not have changed anything.
@@ -187,7 +195,7 @@ const io = {
       const forcedSelf = type === 'flip' && (plP.hand[c] >= 2 || plP.melds.some(m => m.kind === 'wei' && m.t === c));
       const order = type === 'flip' ? (forcedSelf ? [P] : seatsAfter(P, N, 0)) : (g.huDiscard ? seatsAfter(P, N - 1, 1) : []);
       for (const p of order) { if (g.players[p].dead) continue; const h = specHu(g.players[p], c, p === P ? 'self' : type, true); if (h != null && h >= g.minHu && h > T.passedHu[p]) exp.push(p); }
-      T.expectHu = exp; T.huTaken = false; T.lastOut = { P, c, type };
+      T.expectHu = exp; T.huTaken = false; T.huYes = []; T.canHu = exp.slice(); T.lastOut = { P, c, type }; T.deckAt = g.deck.length;
       // 放炮必胡: no prompt; the first player in seat order who can win on the discard wins at once
       // (undefined: not a forced situation, null: forced but nobody can win)
       T.forced = type === 'discard' && g.mustHuDiscard ? (exp.length ? exp[0] : null) : undefined;
@@ -201,6 +209,16 @@ const io = {
         const how = pl.melds.some(m => m.t === c && m.kind === 'wei') ? 'wei' : pl.melds.some(m => m.t === c && m.kind === 'peng' && type === 'flip') ? 'peng' : (p !== P && pl.hand[c] === 3) ? 'kan' : null;
         if (how) { if (g.paoAuto || pl.dead) T.expClaim = { p, kind: 'pao' }; else T.expPao = { p, kind: how }; break; }
       }
+    }
+    // 一炮多响 (RL-29). On: a discard is won by everybody who said yes, and nobody who could win was left unasked (放炮必胡: by everybody who can win, unasked).
+    // Off, or a flipped card: one winner, the first who said yes (the asking stops there, which huOrder and the checks at the next event see).
+    if (type === 'win' && T && T.lastOut && T.dealDone) {
+      const got = (d.winners || [d]).map((x) => x.winner), multi = g.multiHu && T.lastOut.type === 'discard';
+      if (d.winners) { inc('multiWin:' + d.winners.length); if (!multi || d.winners.length < 2) viol('multiWinWhereNone', { got, src: T.lastOut.type, on: g.multiHu }); }
+      if (multi && T.forced === undefined) { if (T.expectHu.length) viol('multiWinBeforeAllAsked', { left: T.expectHu }); if (got.join() !== T.huYes.join()) viol('multiWinners', { got, said: T.huYes }); }
+      if (multi && T.forced !== undefined && got.join() !== T.canHu.join()) viol('forcedMultiWinners', { got, can: T.canHu });
+      if (!multi && T.forced === undefined && got.join() !== T.huYes.slice(0, 1).join()) viol('singleWinner', { got, said: T.huYes });
+      if (!multi && T.forced === undefined && T.huYes.length > 1) viol('askedAfterAWin', { said: T.huYes });
     }
     if (type === 'win' && T && T.forced !== undefined && T.lastOut && T.lastOut.type === 'discard') {
       if (T.forced === null) viol('forcedWinUnexpected', { winner: d.winner });
@@ -270,24 +288,32 @@ async function run(variant, R) {
       const pairs = r.h.groups.filter(x => x.kind === 'pair').length; if (pairs !== (q >= 1 ? 1 : 0)) viol('pairRule', { pairs, q });
       }
       const delta = g.players.map((p, k) => p.score - before[k]);
-      let cnt = 0;
-      if (!!r.xing !== g.xing) viol('xingPresence', { has: !!r.xing, want: g.xing });
-      if (r.xing) { for (const x of r.h.groups) for (const t of x.cards) if (t === r.xing.card) cnt++; if (cnt !== r.xing.count) viol('xingCount', { cnt, got: r.xing.count }); }
-      // 囤 × 番: 天胡 = the win came before anything was flipped or discarded; 地胡 = the winner is not the dealer and has not discarded yet
-      const sq = g.scoring === 'fangpao' ? null : specQidong(r, { tian: !T.dealDone, di: r.winner !== prevDealer && T.discBy[r.winner] === 0, xing: cnt });
-      const unit = sq ? sq.units : 0;
-      if (sq) {
-        if (r.unit !== sq.units || !r.qd || r.qd.unit !== sq.units || r.qd.tun !== sq.tun || r.qd.fan !== sq.fan || r.qd.xingTun !== cnt || r.qd.names.map((n) => n.id).join() !== sq.ids.join()) viol('qidongUnit', { got: r.unit, qd: r.qd, want: sq });
-        for (const id of sq.ids) inc('qd:' + id);
-      } else if (r.qd) viol('qidongScoreUnderFangpao', {});
-      const exp = Array(N).fill(0);
-      if (g.scoring === 'fangpao') {
-        const sp = specFangpao(r, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length });
-        if (r.unit !== sp.units) viol('fangpaoUnit', { got: r.unit, want: sp.units, ids: sp.ids, got2: r.mingtang && r.mingtang.names.map((n) => n.id) });
-        exp[r.winner] = sp.units; if (r.src === 'discard') exp[r.from] = -Math.min(sp.units, 100);
-        for (const id of sp.ids) inc('mt:' + id);
-      } else if (r.src === 'discard') { exp[r.from] -= (N - 1) * unit; exp[r.winner] += (N - 1) * unit; }
-      else for (let k = 0; k < N; k++) if (k !== r.winner) { exp[k] -= unit; exp[r.winner] += unit; }
+      // every winner on its own (一炮多响, RL-29: several winners of one discard; otherwise the result is its own part): 醒, 囤 × 番 or 放炮罚, and what it is paid; the changes of the round are their sum
+      const exp = Array(N).fill(0), parts = r.winners || [r];
+      if (r.winners && (r.winner !== r.winners[0].winner || r.h !== r.winners[0].h || r.unit !== r.winners[0].unit || r.winners.some((w) => w.xing && (w.xing.card !== r.xing.card)))) viol('multiWinFirst', {});
+      if (r.winners && r.pays.join() !== delta.join()) viol('multiWinPays', { pays: r.pays, delta });
+      if (r.winners && r.winners.map((w) => (w.winner - r.from + N) % N).some((dd, k, a) => dd < 1 || (k && dd <= a[k - 1]))) viol('multiWinOrder', { from: r.from, who: r.winners.map((w) => w.winner) });
+      // one 醒 card is turned for a win, however many win (none without 翻醒, and none from an empty 牌墩: then the winning card is the 醒)
+      if (T.dealDone && g.deck.length !== T.deckAt - (g.xing && T.deckAt > 0 ? 1 : 0)) viol('xingDeck', { before: T.deckAt, after: g.deck.length, winners: parts.length });
+      for (const w of parts) {
+        let cnt = 0;
+        if (!!w.xing !== g.xing) viol('xingPresence', { has: !!w.xing, want: g.xing });
+        if (w.xing) { for (const x of w.h.groups) for (const t of x.cards) if (t === w.xing.card) cnt++; if (cnt !== w.xing.count) viol('xingCount', { cnt, got: w.xing.count }); }
+        // 囤 × 番: 天胡 = the win came before anything was flipped or discarded; 地胡 = the winner is not the dealer and has not discarded yet
+        const sq = g.scoring === 'fangpao' ? null : specQidong({ h: w.h, src: r.src }, { tian: !T.dealDone, di: w.winner !== prevDealer && T.discBy[w.winner] === 0, xing: cnt });
+        const unit = sq ? sq.units : 0;
+        if (sq) {
+          if (w.unit !== sq.units || !w.qd || w.qd.unit !== sq.units || w.qd.tun !== sq.tun || w.qd.fan !== sq.fan || w.qd.xingTun !== cnt || w.qd.names.map((n) => n.id).join() !== sq.ids.join()) viol('qidongUnit', { got: w.unit, qd: w.qd, want: sq });
+          for (const id of sq.ids) inc('qd:' + id);
+        } else if (w.qd) viol('qidongScoreUnderFangpao', {});
+        if (g.scoring === 'fangpao') {
+          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length });
+          if (w.unit !== sp.units) viol('fangpaoUnit', { got: w.unit, want: sp.units, ids: sp.ids, got2: w.mingtang && w.mingtang.names.map((n) => n.id) });
+          exp[w.winner] = sp.units; if (r.src === 'discard') exp[r.from] -= Math.min(sp.units, 100);
+          for (const id of sp.ids) inc('mt:' + id);
+        } else if (r.src === 'discard') { exp[r.from] -= (N - 1) * unit; exp[w.winner] += (N - 1) * unit; }
+        else for (let k = 0; k < N; k++) if (k !== w.winner) { exp[k] -= unit; exp[w.winner] += unit; }
+      }
       if (exp.join() !== delta.join()) viol('score', { exp, delta });
       if (r.src === 'discard' && r.from === r.winner) viol('paoSelf', {});
       if (r.src === 'discard' && !g.huDiscard) viol('discardWinWhereOff', {});
@@ -313,12 +339,17 @@ async function run(variant, R) {
   // a check that never saw its situation checks nothing: the pao-choice variants must have asked, been told yes and no, and seen a no go on to a 吃 question and to the card falling
   if (!g.paoAuto && R >= 300) for (const k of ['askPao', 'paoYes', 'paoNo', 'paoNoThen:askChi', 'paoNoThen:drop']) if (!stat[k]) viol('noCoverage:' + k, {});
   if (g.paoAuto && stat.askPao) viol('askPaoWhenAuto', { n: stat.askPao });
+  // 一炮多响: the runs without it (or without 放炮) must see no round with several winners; that the runs with it saw some is checked over all of them together at the end (one run of 2000 rounds may well see none: about 1 in 70 wins on a discard in 冷江)
+  MULTI += (stat['multiWin:2'] || 0) + (stat['multiWin:3'] || 0);
+  if ((!g.multiHu || !g.huDiscard) && (stat['multiWin:2'] || stat['multiWin:3'])) viol('multiWinWhereOff', {});
   console.log('==', variant.name, '| players', g.n, 'deal', g.deal, 'minHu', g.minHu, 'pass prob', PASS, 'rounds', R);
   console.log(stat); console.log('violations', V);
   return Object.keys(V).length;
 }
+let MULTI = 0;      // rounds with several winners, over all runs
 (async () => {
   const R = +process.argv[3] || 2000, only = process.argv[4]; let bad = 0;
   for (const v of VARIANTS) if (!only || only === v.name) bad += await run(v, R);
+  if (!only && R >= 2000 && !MULTI) { console.log('VIOL noCoverage:multiWin: no round with several winners in any run'); bad++; }
   if (bad) process.exit(1);
 })();

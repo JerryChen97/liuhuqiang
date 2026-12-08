@@ -4,6 +4,8 @@
 // RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
 // the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
 // The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
+// 一炮多响 (RL-29, on by default): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds, multi3: with three winners).
+// The two '-single' runs switch it off: 1000 rounds each without a round of two winners.
 // Usage: node test/sim.js [rounds=3000] [run name, or the start of it, default all]. Exits 1 on any violation.
 const E = require('../engine.js');
 const ROUNDS0 = +process.argv[2] || 3000, ONLY = process.argv[3];
@@ -13,6 +15,9 @@ const RUNS = [
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 0 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10 },
   // 跑牌自己决定 (paoAuto false): the computers always say yes to askPao, so these must come out as the automatic 跑 does, with the same sums
+  // 一炮多响 switched off (RL-29): no round may have two winners
+  { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false }, huang: 0, rounds: 1000 },
+  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 0, rounds: 1000 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 0, rounds: 1000 }
 ];
@@ -32,7 +37,7 @@ function qidongShare(r, seen) {
 }
 async function run(variant) {
   const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);
-  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0;
+  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0, multi = 0, multi3 = 0;
   const fail = (...a) => { bad++; if (bad < 5) console.log('FAIL', mode, ...a); };
   const io = {
     askHu: async () => true, askPeng: async () => true, askPao: async () => true,
@@ -60,31 +65,44 @@ async function run(variant) {
     } else {
       wins++; sumHu += r.h.hu; maxHu = Math.max(maxHu, r.h.hu); if (r.src === 'discard') pao++;
       turnsDeck += g.deck.length;
-      // validate winning hand: card count and hu sum
-      const n = r.h.groups.reduce((a, x) => a + x.cards.length, 0), q = r.h.groups.filter((x) => x.kind === 'ti' || x.kind === 'pao').length;
-      const hs = r.h.groups.reduce((a, x) => a + x.hu, 0);
-      // 祁东 起手 3 提 / 5 坎 wins with the hand as dealt (the dealer's has one card more): any other win is a formed hand
-      if (r.h.opening) { opening++; const cc = Array(20).fill(0); for (const x of r.h.groups) for (const t of x.cards) cc[t]++;
-        if (g.scoring !== 'share' || seen.moved || (cc.filter((v) => v === 4).length < 3 && cc.filter((v) => v === 3).length < 5) || n !== g.deal + (r.winner === seen.dealer ? 1 : 0) || hs !== r.h.hu || r.h.hu < g.minHu) fail('bad opening win', n, hs, r.h.hu); }
-      else if (n !== g.deal + 1 + Math.max(0, q - 1) || hs !== r.h.hu || r.h.hu < g.minHu) fail('bad win', n, q, hs, r.h.hu);
-      const cnt = Array(20).fill(0); for (const x of r.h.groups) for (const t of x.cards) cnt[t]++;
-      if (cnt.some((v) => v > 4)) fail('more than four of a card');
-      if (r.pays.length !== g.n) fail('payments', r.pays);
-      else if (g.scoring === 'share') {
-        if (r.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', r.pays);
-        // 囤 × 番, worked out again: one share, who pays it, and the 名堂 the engine names
-        const q = qidongShare(r, { tian: !seen.moved, di: r.winner !== seen.dealer && seen.discBy[r.winner] === 0 }), e = Array(g.n).fill(0);
-        if (r.src === 'discard') { e[r.from] = -(g.n - 1) * q.unit; e[r.winner] = (g.n - 1) * q.unit; } else for (let k = 0; k < g.n; k++) e[k] = k === r.winner ? (g.n - 1) * q.unit : -q.unit;
-        if (r.unit !== q.unit || r.pays.join() !== e.join()) fail('qidong share', r.unit, q.unit, r.pays, e);
-        if (!r.qd || r.qd.names.map((x) => x.id).join() !== q.ids.join()) fail('qidong mingtang', r.qd && r.qd.names, q.ids);
-        if (r.mingtang) fail('放炮罚 名堂 on a 囤 × 番 win');
-        for (const id of q.ids) names[id] = (names[id] || 0) + 1;
+      // 一炮多响 (RL-29): several winners of one discard, each checked as a win of its own below; their payments add up to the round's, the seats come in order from
+      // the discarder's next seat on, the first of them is the result's winner and the next dealer. One winner: the result is its own part.
+      const parts = r.winners || [r];
+      if (r.winners) {
+        multi++; if (r.winners.length > 2) multi3++;
+        const dist = r.winners.map((x) => (x.winner - r.from + g.n) % g.n);
+        if (!g.multiHu || r.src !== 'discard' || r.winners.length < 2 || dist.some((d, k) => d < 1 || (k && d <= dist[k - 1])) || r.winner !== r.winners[0].winner || r.h !== r.winners[0].h || r.unit !== r.winners[0].unit) fail('multi win', r.src, r.from, r.winners.map((x) => x.winner));
+        if (r.pays.join() !== r.pays.map((_, k) => r.winners.reduce((a, x) => a + x.pays[k], 0)).join()) fail('multi win payments do not add up', r.pays);
+        if (r.winners.some((x) => !!x.xing !== g.xing || (x.xing && (x.xing.card !== r.xing.card || x.xing.fromDeck !== r.xing.fromDeck)))) fail('multi win: more than one 醒 card');
       }
-      else {
-        const e = Array(g.n).fill(0); e[r.winner] = r.unit; if (r.src === 'discard') e[r.from] = -Math.min(r.unit, 100);
-        if (!r.mingtang || r.unit !== r.mingtang.x || r.unit < r.h.hu || r.unit > 200) fail('unit', r.unit, r.h.hu);
-        if (r.pays.join() !== e.join()) fail('fangpao payments', r.pays, e);
-        for (const n of r.mingtang.names) names[n.id] = (names[n.id] || 0) + 1;
+      if (g.dealer !== r.winner) fail('the winner is not the next dealer', g.dealer, r.winner);
+      for (const w of parts) {
+        // validate winning hand: card count and hu sum
+        const n = w.h.groups.reduce((a, x) => a + x.cards.length, 0), q = w.h.groups.filter((x) => x.kind === 'ti' || x.kind === 'pao').length;
+        const hs = w.h.groups.reduce((a, x) => a + x.hu, 0);
+        // 祁东 起手 3 提 / 5 坎 wins with the hand as dealt (the dealer's has one card more): any other win is a formed hand
+        if (w.h.opening) { opening++; const cc = Array(20).fill(0); for (const x of w.h.groups) for (const t of x.cards) cc[t]++;
+          if (g.scoring !== 'share' || seen.moved || (cc.filter((v) => v === 4).length < 3 && cc.filter((v) => v === 3).length < 5) || n !== g.deal + (w.winner === seen.dealer ? 1 : 0) || hs !== w.h.hu || w.h.hu < g.minHu) fail('bad opening win', n, hs, w.h.hu); }
+        else if (n !== g.deal + 1 + Math.max(0, q - 1) || hs !== w.h.hu || w.h.hu < g.minHu) fail('bad win', n, q, hs, w.h.hu);
+        const cnt = Array(20).fill(0); for (const x of w.h.groups) for (const t of x.cards) cnt[t]++;
+        if (cnt.some((v) => v > 4)) fail('more than four of a card');
+        if (w.pays.length !== g.n) fail('payments', w.pays);
+        else if (g.scoring === 'share') {
+          if (w.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', w.pays);
+          // 囤 × 番, worked out again: one share, who pays it, and the 名堂 the engine names
+          const q = qidongShare({ h: w.h, src: r.src, xing: w.xing }, { tian: !seen.moved, di: w.winner !== seen.dealer && seen.discBy[w.winner] === 0 }), e = Array(g.n).fill(0);
+          if (r.src === 'discard') { e[r.from] = -(g.n - 1) * q.unit; e[w.winner] = (g.n - 1) * q.unit; } else for (let k = 0; k < g.n; k++) e[k] = k === w.winner ? (g.n - 1) * q.unit : -q.unit;
+          if (w.unit !== q.unit || w.pays.join() !== e.join()) fail('qidong share', w.unit, q.unit, w.pays, e);
+          if (!w.qd || w.qd.names.map((x) => x.id).join() !== q.ids.join()) fail('qidong mingtang', w.qd && w.qd.names, q.ids);
+          if (w.mingtang) fail('放炮罚 名堂 on a 囤 × 番 win');
+          for (const id of q.ids) names[id] = (names[id] || 0) + 1;
+        }
+        else {
+          const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -Math.min(w.unit, 100);
+          if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < w.h.hu || w.unit > 200) fail('unit', w.unit, w.h.hu);
+          if (w.pays.join() !== e.join()) fail('fangpao payments', w.pays, e);
+          for (const n of w.mingtang.names) names[n.id] = (names[n.id] || 0) + 1;
+        }
       }
       if (!!r.xing !== g.xing) fail('xing presence');
       if (r.src === 'discard' && !g.huDiscard) fail('won on a discard where that is off');
@@ -96,7 +114,7 @@ async function run(variant) {
       if (g.players.some((p) => p.score !== 0)) fail('scores not reset after a match');
     }
   }
-  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, bad };
+  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, bad };
   if (g.scoring === 'fangpao') Object.assign(out, { matches, mingtang: names, scoreSum: g.players.reduce((a, p) => a + p.total, 0) });
   else Object.assign(out, { mingtang: names, opening, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
   return out;
@@ -106,6 +124,8 @@ async function run(variant) {
   for (const variant of RUNS) {
     if (ONLY && !variant.name.startsWith(ONLY)) continue;
     const r = await run(variant); console.log(r); bad += r.bad + (r.scoreSum !== 0 ? 1 : 0);
+    if (variant.opts.multiHu === false && r.multi) { console.log('FAIL ' + variant.name + ': ' + r.multi + ' rounds with several winners although 一炮多响 is off'); bad++; }
+    if (variant.opts.multiHu !== false && r.rounds >= 3000 && !r.multi) { console.log('FAIL ' + variant.name + ': no round with several winners in ' + r.rounds + ' rounds: the 一炮多响 checks saw nothing'); bad++; }
   }
   // every rule set of the engine is in RUNS (a new one must be added there)
   for (const id of Object.keys(E.MODES)) if (!RUNS.some((v) => v.opts.mode === id)) { console.log('FAIL rule set ' + id + ' is not simulated: add it to RUNS'); bad++; }

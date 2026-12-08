@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won, B-48)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab, B-56)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, multi, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -456,7 +456,7 @@ const COLLECT_WINS = async (mode) => {
   G = new Game({ askHu: async () => true, askPeng: async () => true, askChi: async (p, c, plans) => AI.chi(G.players[p], c, plans), askDiscard: async (p, opts) => AI.discard(G.players[p], opts), event: async () => {} }, { mode, xingBonus: 1 });
   const found = {}, KINDS = 6;
   for (let i = 0; i < 4000 && Object.keys(found).length < KINDS; i++) {
-    const r = await G.playRound(); if (r.type !== 'win' || r.h.opening) continue;      // an opening 3 提 (祁东) has its own line and its own check (qidongScorePages)
+    const r = await G.playRound(); if (r.type !== 'win' || r.h.opening || r.winners) continue;      // an opening 3 提 (祁东) has its own line and its own check (qidongScorePages); so has a discard that several win (一炮多响: multiPages)
     const k = (r.src === 'discard' ? 'discard' : r.from === r.winner ? 'own flip' : 'other flip') + (r.winner === 0 ? ' won by you' : ' won by a computer');
     if (!found[k]) found[k] = JSON.parse(JSON.stringify(r));
   }
@@ -675,12 +675,14 @@ async function melds(browser, w, h, isPhone) {
 //    scroll the panel;
 //  - after starting, G.huDiscard / G.mustHuDiscard / G.mingPao / G.paoAuto are what the switches said (a flip of each switch, and several together, on both rule sets).
 const flip = (st, k) => Object.assign({}, st, { [k]: !st[k] });
-const SW_LABEL = { fang: '别人打出的牌也能胡（放炮）', must: '放炮必胡', ming: '打明跑', pao: '跑牌自动进行' };
-const SW_KEYS = ['fang', 'must', 'ming', 'pao'];                                       // in the order they are on the page
-const SW_ACT = { fang: 'fang', must: 'must', ming: 'ming', pao: 'paoauto' };           // the data-act of each
+const SW_LABEL = { fang: '别人打出的牌也能胡（放炮）', must: '放炮必胡', multi: '一炮多响', ming: '打明跑', pao: '跑牌自动进行' };
+const SW_KEYS = ['fang', 'must', 'multi', 'ming', 'pao'];                                     // in the order they are on the page
+const SW_ACT = { fang: 'fang', must: 'must', multi: 'multi', ming: 'ming', pao: 'paoauto' };           // the data-act of each
 // per rule set: the switches as the rule set has them (放炮, 放炮必胡, 打明跑, 跑牌自动进行) and its 起胡 line, as shown in the sentence about 胡息
-const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true }, minHu: 15 } };
+// multi: 一炮多响 (RL-29), on in both rule sets; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
+const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true, multi: true }, minHu: 15 } };
 const SW_SAY = {
+  multiOn: '一张打出的牌几家都能胡，就一起胡（一炮多响）。',
   fangOn: '，别人打出的牌也能胡（放炮）。', mustOn: '；别人打出的牌能胡就必须胡（放炮必胡）。', fangOff: '，只能胡牌墩翻出来的牌。',
   mingOn: '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。', mingOff: '不打明跑。',
   // the third sentence, four ways. 跑牌自动进行 on: 偎、提、跑 happen by itself; off: only 偎、提, and 跑 is asked. With 放炮必胡 on (and so 放炮 on) a discard that wins wins
@@ -691,22 +693,24 @@ const SW_SAY = {
 // the note under the switches on the 冷江 page (one friend's word, not checked with anyone else): on the 冷江 page only
 const SW_NOTE = ['按一位冷江朋友说的放炮罚算', '只有他一个人说过，没有和更多人核对'];
 const SW_READ = `(()=>{const p=document.querySelector('#stage .panel'),one=(a)=>{const e=p.querySelector('[data-act="'+a+'"]');return e?{role:e.getAttribute('role'),checked:e.getAttribute('aria-checked'),text:e.textContent,tag:e.tagName}:null};
-return {buttons:[...p.querySelectorAll('.togs button')].map((b)=>b.dataset.act),fang:one('fang'),must:one('must'),ming:one('ming'),pao:one('paoauto'),mustCount:p.querySelectorAll('[data-act="must"]').length,
+return {buttons:[...p.querySelectorAll('.togs button')].map((b)=>b.dataset.act),fang:one('fang'),must:one('must'),multi:one('multi'),ming:one('ming'),pao:one('paoauto'),mustCount:p.querySelectorAll('[data-act="must"]').length,
 lis:[...p.querySelectorAll('ul li')].map((l)=>l.textContent),text:p.textContent,
-notes:[...p.querySelectorAll('p')].filter((e)=>e.textContent.indexOf(${JSON.stringify(SW_NOTE[0])})>=0).map((e)=>({text:e.textContent,inArea:!!e.closest('.spb'),shown:e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'})),mode:(p.querySelector('.mode.on')||{dataset:{}}).dataset.mode,u:[U.fang,U.must,U.ming,U.pao]}})()`;
+notes:[...p.querySelectorAll('p')].filter((e)=>e.textContent.indexOf(${JSON.stringify(SW_NOTE[0])})>=0).map((e)=>({text:e.textContent,inArea:!!e.closest('.spb'),shown:e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden'&&getComputedStyle(e).display!=='none'})),mode:(p.querySelector('.mode.on')||{dataset:{}}).dataset.mode,u:[U.fang,U.must,U.ming,U.pao,U.multi]}})()`;
 function swCheck(tag, where, mode, st, got) {
-  const M = SW_MODES[mode], want = ['fang'].concat(st.fang ? ['must'] : [], ['ming', 'paoauto']);
+  const M = SW_MODES[mode], want = ['fang'].concat(st.fang ? ['must', 'multi'] : [], ['ming', 'paoauto']);
   if (JSON.stringify(got.buttons) !== JSON.stringify(want)) fail(tag, where + ': the switches on the page are ' + JSON.stringify(got.buttons) + ', want ' + JSON.stringify(want));
   for (const k of SW_KEYS) {
     const g = got[k];
     if (k === 'must' && !st.fang) { if (g || got.mustCount) fail(tag, where + ': 放炮 is off but 放炮必胡 is still on the page'); continue; }
+    if (k === 'multi' && !st.fang) { if (g) fail(tag, where + ': 放炮 is off but 一炮多响 is still on the page'); continue; }
     if (!g) { fail(tag, where + ': no ' + k + ' switch'); continue; }
     if (g.tag !== 'BUTTON' || g.role !== 'switch') fail(tag, where + ': the ' + k + ' switch is a ' + g.tag + ' with role ' + g.role + ', want a button with role switch');
     if (g.checked !== String(st[k])) fail(tag, where + ': the ' + k + ' switch says aria-checked ' + g.checked + ', want ' + st[k]);
     if (g.text !== SW_LABEL[k] + '：' + (st[k] ? '开' : '关')) fail(tag, where + ': the ' + k + ' switch reads "' + g.text + '", want "' + SW_LABEL[k] + '：' + (st[k] ? '开' : '关') + '"');
   }
   if (!st.fang && got.text.indexOf('放炮必胡') >= 0) fail(tag, where + ': 放炮 is off but the page still says 放炮必胡');
-  const l1 = '胡息满 ' + M.minHu + ' 且全部成牌就能胡' + (st.fang ? (st.must ? SW_SAY.mustOn : SW_SAY.fangOn) : SW_SAY.fangOff), l3 = st.ming ? SW_SAY.mingOn : SW_SAY.mingOff;
+  if (!st.fang && got.text.indexOf('一炮多响') >= 0) fail(tag, where + ': 放炮 is off but the page still says 一炮多响');
+  const l1 = '胡息满 ' + M.minHu + ' 且全部成牌就能胡' + (st.fang ? (st.must ? SW_SAY.mustOn : SW_SAY.fangOn) + (st.multi ? SW_SAY.multiOn : '') : SW_SAY.fangOff), l3 = st.ming ? SW_SAY.mingOn : SW_SAY.mingOff;
   // the sentence about what the player decides: 跑牌自动进行 on: 偎、提、跑 by itself, off: 偎、提 by itself and 跑 asked; and 吃、碰、胡 (放炮 off, or 放炮 on and 放炮必胡 off) or
   // 吃、碰 (both on; 放炮必胡 keeps its value while 放炮 is off, and is then no reason to drop 胡)
   const noHu = st.fang && st.must, l2 = st.pao ? (noHu ? SW_SAY.askAutoNoHu : SW_SAY.askAuto) : (noHu ? SW_SAY.askPaoNoHu : SW_SAY.askPao);
@@ -723,7 +727,7 @@ function swCheck(tag, where, mode, st, got) {
   } else if (got.notes.length || got.text.indexOf('冷江朋友') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
   if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
   if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
-  if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao]));
+  if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi]));
 }
 // The start page is a column: .spb (everything down to the last line) scrolls inside the panel, .stk (新手教程, 开始) stays under it. The buttons are NOT position:sticky:
 // inside the scaled #wrap, WebKit (the Safari engine) puts a sticky bar in the wrong place, about 124 px (390x700) to 150 px (375x620) too high at every scroll position, even on a
@@ -884,7 +888,7 @@ async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          
   await ctx.close();
   if (geomOnly) { console.log(tag, JSON.stringify({ geometry: true, scrollsBy: info.scrolls, smallestGap: +swMinGap.toFixed(2) })); return; }
   // starting: the game gets what the switches said. A flip of each switch on both rule sets, and two together. (The value of 放炮必胡 with 放炮 off is not pinned: the engine does not look at it then.)
-  const combos = [[], ['fang'], ['must'], ['ming'], ['pao'], ['must', 'ming'], ['fang', 'ming'], ['must', 'fang'], ['pao', 'must'], ['pao', 'fang'], ['must', 'ming', 'pao']];
+  const combos = [[], ['fang'], ['must'], ['ming'], ['pao'], ['multi'], ['multi', 'must'], ['multi', 'fang'], ['must', 'ming'], ['fang', 'ming'], ['must', 'fang'], ['pao', 'must'], ['pao', 'fang'], ['must', 'ming', 'pao']];
   const ctx2 = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
   const pg2 = await ctx2.newPage(); pg2.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   let started = 0;
@@ -896,13 +900,14 @@ async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          
     for (const k of flips) { await swPress(pg2, isPhone, tag, what + ' ' + k, '[data-act=' + SW_ACT[k] + ']'); st = flip(st, k); }
     swCheck(tag, what + ' before starting', mode, st, await pg2.evaluate(SW_READ));
     await swPress(pg2, isPhone, tag, what + ' start', '[data-act=start]');
-    const G_ = await pg2.evaluate('({started:U.started,mode:G.mode.id,fang:G.huDiscard,must:G.mustHuDiscard,ming:G.mingPao,pao:G.paoAuto,modeFang:G.mode.huDiscard,modeMust:G.mode.mustHuDiscard,modeMing:G.mode.mingPao,modePao:G.mode.paoAuto,label:[...document.querySelectorAll(".chip")].map((c)=>c.textContent).filter((t)=>/放炮/.test(t)).join()})');
+    const G_ = await pg2.evaluate('({started:U.started,mode:G.mode.id,fang:G.huDiscard,must:G.mustHuDiscard,ming:G.mingPao,pao:G.paoAuto,multi:G.multiHu,modeMulti:G.mode.multiHu,modeFang:G.mode.huDiscard,modeMust:G.mode.mustHuDiscard,modeMing:G.mode.mingPao,modePao:G.mode.paoAuto,label:[...document.querySelectorAll(".chip")].map((c)=>c.textContent).filter((t)=>/放炮/.test(t)).join()})');
     started++;
     if (!G_.started || G_.mode !== mode) fail(tag, what + ': the game did not start as ' + mode + ': ' + JSON.stringify(G_));
     if (G_.fang !== st.fang || G_.modeFang !== st.fang) fail(tag, what + ': G.huDiscard is ' + G_.fang + ', the switch said ' + st.fang);
     if (st.fang && (G_.must !== st.must || G_.modeMust !== st.must)) fail(tag, what + ': G.mustHuDiscard is ' + G_.must + ', the switch said ' + st.must);
     if (G_.ming !== st.ming || G_.modeMing !== st.ming) fail(tag, what + ': G.mingPao is ' + G_.ming + ', the switch said ' + st.ming);
     if (G_.pao !== st.pao || G_.modePao !== st.pao) fail(tag, what + ': G.paoAuto is ' + G_.pao + ', the switch said ' + st.pao);
+    if (G_.multi !== st.multi || G_.modeMulti !== st.multi) fail(tag, what + ': G.multiHu is ' + G_.multi + ', the switch said ' + st.multi);
     if (!isPhone) { const want = st.fang ? (st.must ? '放炮必胡' : '可放炮') : '不放炮'; if (G_.label !== want) fail(tag, what + ': the table\'s tag says "' + G_.label + '", want "' + want + '"'); }
   }
   // keyboard (desktop): a switch is a button, Enter flips it, and the focus stays on it after the page is drawn again
@@ -912,9 +917,9 @@ async function startSwitches(browser, name, w, h, isPhone, geomOnly) {          
       await pg2.focus('[data-act=' + k + ']'); await pg2.keyboard.press('Enter');
       const f = await pg2.evaluate('document.activeElement.dataset.act'); if (f !== k) fail(tag, 'after Enter on the ' + k + ' switch the focus is on ' + f);
     }
-    const st = { fang: false, must: true, ming: false, pao: false };
+    const st = { fang: false, must: true, ming: false, pao: false, multi: true };
     swCheck(tag, 'after Enter on each switch', 'qidong', st, await pg2.evaluate(SW_READ));
-    await pg2.focus('[data-act=fang]'); await pg2.keyboard.press('Space'); swCheck(tag, 'after Space on 放炮', 'qidong', { fang: true, must: true, ming: false, pao: false }, await pg2.evaluate(SW_READ));
+    await pg2.focus('[data-act=fang]'); await pg2.keyboard.press('Space'); swCheck(tag, 'after Space on 放炮', 'qidong', { fang: true, must: true, ming: false, pao: false, multi: true }, await pg2.evaluate(SW_READ));
   }
   await ctx2.close();
   console.log(tag, JSON.stringify({ scrollsBy: info.scrolls, smallestHitArea: Math.min(...info.areas), smallestGap: +swMinGap.toFixed(2), startedGames: started }));
@@ -2263,6 +2268,128 @@ async function flyChecks(browser) {
   }
 }
 
+// ---- 一炮多响 (ONLY=multi, RL-29): the question, the table's line and the result page of a discard that several seats win ----
+// The positions are test/multihu.js's (the card is 三, the 醒 card 四; hands A 9 胡息, K 9 胡息 with 一点红 and two 四, B 15 胡息; 冷江 L 15 胡息, R 20 胡息 红胡 卡胡), played by the
+// page's own engine through its own io: G.react(discarder, 三, 'discard'), so the computers answer as they do in a game and the person is asked on the page.
+// Every number wanted below is written out by hand (the same sums as in test/multihu.js) and is also compared with the result object of the page's engine.
+//  1. 祁东, the person discards, the three computers win: the page is headed 一炮多响, names the discarder and the card, has one table (本局 -60 / +9 / +36 / +15, sum 0, 下局庄 at
+//     the first winner) and one block per winner, in seat order, each with its name, its hand (15 cards), its three lines (胡息 = 囤, 醒, 名堂, (囤 + 醒) × 番 = a share,
+//     who pays 3 shares) and its gain.
+//  2. 祁东, 满姐 discards, 阿祁 says 胡 first: the person is asked once, and the question says 阿祁 也胡这张（一炮多响）. 胡: three winners, the person second. 过: two
+//     winners, the person gets nothing.
+//  3. 冷江, the dealer's first discard: 地胡 for both, one capped at 200 (the page says 封顶), the discarder loses 100 to each; both winners are over 100, so the match
+//     ends on this page: 结算 column and the 本盘结束 line with both names.
+//  4. With 一炮多响 off the same position 1 is an ordinary result page of the first winner (no .mw block).
+// On every page: the panel keeps checkPanel's margins, nothing in it is wider than it, the button 下一局 is whole inside the panel and the stage, and every winner's block
+// can be scrolled to and is then whole inside the scrolling part (.mrb); no "undefined" or "NaN".
+const MH = (() => { const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾', h = (str) => { const a = Array(20).fill(0); for (const ch of str) a[SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch)]++; return a; };
+  return { A: h('一二壹贰叁四五六七八九肆伍陆'), B: h('一二贰柒拾壹贰叁四五六伍陆柒'), K: h('一二捌捌捌四五六四五六叁肆伍'), X: h('一一八八九九十十壹壹玖玖拾拾'),
+    L: h('一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒'), R: h('一二贰柒拾贰柒拾二七十四五六'), X3: h('一一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆') }; })();
+// sets the table and lets the page's engine play the discard; the promise of the result is kept in window.__mh
+const MH_PLAY = ({ mode, hands, melds, from, opts, dealer, nDiscards }) => {
+  setSeats(MODES[mode].n); U.started = true; U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.lizhi = null; U.msg = '';
+  G = new Game(io, Object.assign({ mode, xingBonus: 1 }, opts)); G.round = 1; G.deck = Array(20).fill(3); G.dealer = dealer == null ? from : dealer; G.nDiscards = nDiscards == null ? 9 : nDiscards;
+  G.players.forEach((pl, i) => { pl.hand = hands[i].slice(); pl.melds = (melds && melds[i] || []).map((t) => ({ kind: 'peng', t, cards: [t, t, t], hu: 1 })); pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 1; pl.score = 0; });
+  G.cur = { p: from, c: 2, src: 'discard' }; render(); window.__mhMsg = null;
+  const ev = io.event; io.event = async (type, d) => { await ev(type, d); if (type === 'win') window.__mhMsg = U.msg; };
+  window.__mh = G.react(from, 2, 'discard').then((r) => { io.event = ev; U.result = r.win; U.match = G.matchOver() ? G.settleMatch() : null; render(); return JSON.parse(JSON.stringify(r.win || null)); });
+};
+const MH_READ = () => { const ov = document.querySelector('#stage .ov'), p = ov && ov.querySelector('.panel'); if (!p) return null;
+  const box = (e) => { const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; }, st = document.getElementById('stage'), sb = p.querySelector('.mrb'), btn = p.querySelector('[data-act=next]');
+  const inside = (a, b) => a.l >= b.l - 1 && a.r <= b.r + 1 && a.t >= b.t - 1 && a.b <= b.b + 1;
+  const blocks = [...p.querySelectorAll('.mw')].map((e) => { if (sb) sb.scrollTop = 0; e.scrollIntoView({ block: 'nearest' }); const q = e.querySelector('.qd');
+    return { w: +e.dataset.w, unit: +e.dataset.unit, gain: +e.dataset.gain, loss: +e.dataset.loss, head: e.querySelector('.mwh').textContent, cards: e.querySelectorAll('.row .s').length, qd: q ? [+q.dataset.hu, +q.dataset.tun, +q.dataset.xing, +q.dataset.fan, +q.dataset.unit] : null,
+      lines: q ? [...q.children].map((x) => x.textContent) : [...e.querySelectorAll(':scope > div:last-child > div')].slice(1).map((x) => x.textContent), text: e.textContent,
+      whole: sb ? box(e).t >= box(sb).t - 1 && box(e).b <= box(sb).b + 1 : false, tall: sb ? box(e).b - box(e).t > box(sb).b - box(sb).t : false, wide: e.scrollWidth > e.clientWidth + 1 || box(e).r > box(p).r + 1 }; });
+  if (sb) sb.scrollTop = 0;
+  return { h2: (p.querySelector('h2') || {}).textContent, sub: (p.querySelector('h2 + .mut') || {}).textContent, blocks, all: p.textContent, names: NAMES.slice(),
+    rows: [...p.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent)), scrolls: sb ? sb.scrollHeight - sb.clientHeight : 0, sbWide: sb ? sb.scrollWidth > sb.clientWidth + 1 : false,
+    btn: btn ? { text: btn.textContent, inPanel: inside(box(btn), box(p)), inStage: inside(box(btn), box(st)), hit: (() => { const b = box(btn), e = document.elementFromPoint((b.l + b.r) / 2, (b.t + b.b) / 2); return e === btn; })() } : null, scores: G.players.map((x) => x.score), dealer: G.dealer }; };
+async function multiPages(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' 一炮多响';
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const J = JSON.stringify; let pages = 0;
+  // the page against the numbers written out here (want) and against the page's engine (r)
+  const page = async (what, r, want) => {
+    const v = await pg.evaluate(MH_READ); pages++;
+    if (!v) return fail(tag, what + ': no result page');
+    if (!r || !r.winners) return fail(tag, what + ': the engine\'s result has no winners: ' + J(r));
+    if (v.h2 !== '一炮多响' || v.sub !== want.sub) fail(tag, what + ': the page is headed "' + v.h2 + '" / "' + v.sub + '", want "一炮多响" / "' + want.sub + '"');
+    if (J(v.blocks.map((b) => b.w)) !== J(want.who) || J(r.winners.map((x) => x.winner)) !== J(want.who)) fail(tag, what + ': the page has blocks for seats ' + J(v.blocks.map((b) => b.w)) + ', the engine says ' + J(r.winners.map((x) => x.winner)) + ', want ' + J(want.who));
+    v.blocks.forEach((b, k) => {
+      const x = r.winners[k], wn = want.parts[k], nm = v.names[b.w]; if (!x || !wn) return;
+      if (b.head.indexOf(nm + ' 胡了') !== 0 || b.head.indexOf('+' + wn.gain + ' ' + want.word) < 0 || (b.head.indexOf('下局庄') >= 0) !== (k === 0)) fail(tag, what + ': the block of ' + nm + ' is headed "' + b.head + '", want "' + nm + ' 胡了' + (k ? '' : ' 下局庄') + ' +' + wn.gain + ' ' + want.word + '"');
+      if (b.unit !== wn.unit || b.gain !== wn.gain || b.loss !== wn.loss || x.unit !== wn.unit || x.pays[x.winner] !== wn.gain || -x.pays[r.from] !== wn.loss) fail(tag, what + ': ' + nm + ': the page has [share, gain, the discarder\'s loss] ' + J([b.unit, b.gain, b.loss]) + ', the engine ' + J([x.unit, x.pays[x.winner], -x.pays[r.from]]) + ', want ' + J([wn.unit, wn.gain, wn.loss]));
+      if (b.cards !== wn.cards) fail(tag, what + ': ' + nm + ': the block shows ' + b.cards + ' cards, want ' + wn.cards);
+      if (wn.qd && (J(b.qd) !== J(wn.qd) || J([x.qd.hu, x.qd.tun, x.qd.xingTun, x.qd.fan, x.qd.unit]) !== J(wn.qd))) fail(tag, what + ': ' + nm + ': [胡息, 囤, 醒, 番, 一份] on the page ' + J(b.qd) + ', the engine ' + J([x.qd.hu, x.qd.tun, x.qd.xingTun, x.qd.fan, x.qd.unit]) + ', want ' + J(wn.qd));
+      if (J(b.lines) !== J(wn.lines)) fail(tag, what + ': ' + nm + ': the lines read ' + J(b.lines) + ', want ' + J(wn.lines));
+      if (!b.whole && !b.tall) fail(tag, what + ': the block of ' + nm + ' cannot be scrolled whole into view');
+      if (b.wide) fail(tag, what + ': the block of ' + nm + ' is wider than the panel');
+    });
+    if (J(v.rows) !== J(want.rows)) fail(tag, what + ': the table reads ' + J(v.rows) + ', want ' + J(want.rows));
+    if (J(r.pays) !== J(want.pays) || J(v.scores) !== J(want.pays) || r.pays.reduce((a, b) => a + b, 0) !== want.sum) fail(tag, what + ': the engine\'s changes ' + J(r.pays) + ' and scores ' + J(v.scores) + ', want ' + J(want.pays) + ' (sum ' + want.sum + ')');
+    if (v.dealer !== want.who[0]) fail(tag, what + ': the next dealer is seat ' + v.dealer + ', want ' + want.who[0]);
+    if (!v.btn || !v.btn.inPanel || !v.btn.inStage || !v.btn.hit || v.btn.text !== want.next) fail(tag, what + ': the button ' + want.next + ' is not whole in the panel and the stage, or something lies over it: ' + J(v.btn));
+    if (v.sbWide) fail(tag, what + ': the scrolling part is wider than the panel (it would scroll sideways)');
+    if (/undefined|NaN/.test(v.all)) fail(tag, what + ': the page says undefined or NaN');
+    for (const t of want.has || []) if (v.all.indexOf(t) < 0) fail(tag, what + ': the page does not say "' + t + '"');
+    await checkPanel(pg, tag, what);
+    await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-multihu-' + pages + '.png') });
+    return v;
+  };
+  const N = ['你', '老周', '满姐', '阿祁'];
+  const qdA = (who) => ({ unit: 3, gain: 9, loss: 9, cards: 15, qd: [9, 2, 1, 1, 3], lines: ['合计 9 胡息 = 2 囤　翻醒 四，中 1 张 +1 囤', '名堂 没有，算 1 番', '(2 + 1) × 1 番 = 3　' + who + ' 付 9 分（3 × 3）'] });
+  const qdK = (who) => ({ unit: 12, gain: 36, loss: 36, cards: 15, qd: [9, 2, 2, 3, 12], lines: ['合计 9 胡息 = 2 囤　翻醒 四，中 2 张 +2 囤', '名堂 一点红 3 番', '(2 + 2) × 3 番 = 12　' + who + ' 付 36 分（12 × 3）'] });
+  const qdB = (who) => ({ unit: 5, gain: 15, loss: 15, cards: 15, qd: [15, 4, 1, 1, 5], lines: ['合计 15 胡息 = 4 囤　翻醒 四，中 1 张 +1 囤', '名堂 没有，算 1 番', '(4 + 1) × 1 番 = 5　' + who + ' 付 15 分（5 × 3）'] });
+  // 1. the person discards, the three computers win
+  await pg.evaluate(MH_PLAY, { mode: 'qidong', hands: [MH.X, MH.A, MH.K, MH.B], from: 0 });
+  let r = await pg.evaluate('window.__mh');
+  const msg = await pg.evaluate('window.__mhMsg');
+  if (msg !== '老周、满姐、阿祁 <b class="gold">胡</b> 三') fail(tag, '祁东 three winners: the table\'s line at the win reads "' + msg + '"');
+  await page('祁东, three computers win the person\'s discard', r, { sub: '你 打出 三，三家同胡', who: [1, 2, 3], word: '分', parts: [qdA('你'), qdK('你'), qdB('你')], pays: [-60, 9, 36, 15], sum: 0, next: '下一局',
+    rows: [['你', '-60', '-60'], ['老周 下局庄', '+9', '9'], ['满姐', '+36', '36'], ['阿祁', '+15', '15']] });
+  // 2. 满姐 discards; 阿祁 (A) says 胡, then the person (B) is asked, then 老周 (K)
+  for (const yes of [true, false]) {
+    const what = '祁东, 满姐 discards, 阿祁 and 老周 win, the person says ' + (yes ? '胡' : '过');
+    await pg.evaluate(MH_PLAY, { mode: 'qidong', hands: [MH.B, MH.K, MH.X, MH.A], from: 2 });
+    const asked = await pg.waitForFunction("U.pending && U.pending.type === 'hu'", null, { timeout: 8000 }).then(() => true, () => false);
+    if (!asked) { fail(tag, what + ': the person was not asked'); continue; }
+    const q = await pg.evaluate(() => { const n = document.querySelector('#stage .mhn'), st = document.getElementById('stage').getBoundingClientRect(), r = n && n.getBoundingClientRect(), box = n && n.parentElement;
+      return { note: n && n.textContent, also: U.pending.also, text: document.getElementById('stage').textContent, hu: !!document.querySelector('[data-act="hu"]:not([disabled])'), pass: !!document.querySelector('[data-act="pass"]:not([disabled])'),
+        inside: !!r && r.left >= st.left - 1 && r.right <= st.right + 1 && r.top >= st.top - 1 && r.bottom <= st.bottom + 1 && r.width > 0, cut: !!box && (box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1) }; });
+    if (q.note !== '阿祁 也胡这张（一炮多响）' || J(q.also) !== '[3]' || q.text.indexOf('可以胡，15 胡息') < 0 || !q.hu || !q.pass) fail(tag, what + ': the question does not read 可以胡，15 胡息 / 阿祁 也胡这张（一炮多响） with 胡 and 过 to press: ' + J({ note: q.note, also: q.also, hu: q.hu, pass: q.pass }));
+    if (!q.inside || q.cut) fail(tag, what + ': the line 阿祁 也胡这张 is outside the stage or cut off: ' + J({ inside: q.inside, cut: q.cut }));
+    await pg.evaluate((a) => document.querySelector('[data-act="' + a + '"]').click(), yes ? 'hu' : 'pass');
+    r = await pg.evaluate('window.__mh');
+    if (await pg.evaluate('!!U.pending')) fail(tag, what + ': the person is asked a second time');
+    if (yes) await page(what, r, { sub: '满姐 打出 三，三家同胡', who: [3, 0, 1], word: '分', parts: [qdA('满姐'), qdB('满姐'), qdK('满姐')], pays: [15, 36, -60, 9], sum: 0, next: '下一局',
+      rows: [['你', '+15', '15'], ['老周', '+36', '36'], ['满姐', '-60', '-60'], ['阿祁 下局庄', '+9', '9']] });
+    else await page(what, r, { sub: '满姐 打出 三，两家同胡', who: [3, 1], word: '分', parts: [qdA('满姐'), qdK('满姐')], pays: [0, 36, -45, 9], sum: 0, next: '下一局',
+      rows: [['你', '0', '0'], ['老周', '+36', '36'], ['满姐', '-45', '-45'], ['阿祁 下局庄', '+9', '9']] });
+  }
+  // 4. switched off: the ordinary page of the first winner
+  await pg.evaluate(MH_PLAY, { mode: 'qidong', hands: [MH.X, MH.A, MH.K, MH.B], from: 0, opts: { multiHu: false } });
+  r = await pg.evaluate('window.__mh');
+  { const v = await pg.evaluate(() => ({ mw: document.querySelectorAll('#stage .mw, #stage .mr').length, h2: document.querySelector('#stage .ov h2').textContent, rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => tr.children[1].textContent) }));
+    if (r.winners || v.mw || v.h2 !== '老周 胡了' || J(v.rows) !== J(['-9', '+9', '0', '0'])) fail(tag, '祁东 with 一炮多响 off: want the ordinary page of 老周 alone (-9 / +9 / 0 / 0), got ' + J({ winners: !!r.winners, v })); await checkPanel(pg, tag, '祁东 with 一炮多响 off'); pages++; }
+  // 3. 冷江: the dealer's first discard, 地胡 for both, one of them capped, the match ends
+  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0, dealer: 0, nDiscards: 1 });
+  r = await pg.evaluate('window.__mh');
+  await page('冷江, both computers win the dealer\'s first discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一盘', pays: [-200, 100, 200], sum: 100,
+    parts: [{ unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 15 胡息　名堂 地胡 算 100　本局 100 胡', '你 放炮，扣 100 胡息'] }, { unit: 200, gain: 200, loss: 100, cards: 21, lines: ['合计 20 胡息　名堂 地胡 算 100 红胡 ×2 卡胡 ×2　本局 200 胡（封顶）', '你 放炮，扣 100 胡息'] }],
+    rows: [['你', '-200', '-200', '-700差 0'], ['老周 下局庄', '+100', '100', '+200差 300'], ['阿祁', '+200', '200', '+500差 400']], has: ['本盘结束', '老周、阿祁 满 100 胡'] });
+  // ... and not the first discard: 15 and 80, nobody at 100, the match goes on
+  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0 });
+  r = await pg.evaluate('window.__mh');
+  await page('冷江, both computers win a later discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一局', pays: [-95, 15, 80], sum: 0,
+    parts: [{ unit: 15, gain: 15, loss: 15, cards: 21, lines: ['合计 15 胡息　本局 15 胡', '你 放炮，扣 15 胡息'] }, { unit: 80, gain: 80, loss: 80, cards: 21, lines: ['合计 20 胡息　名堂 红胡 ×2 卡胡 ×2　本局 80 胡', '你 放炮，扣 80 胡息'] }],
+    rows: [['你', '-95', '-95'], ['老周 下局庄', '+15', '15'], ['阿祁', '+80', '80']] });
+  console.log(tag, J({ pages }));
+  await ctx.close();
+}
+
 // ---- the focus ring on the start page (B-56) ----
 // The start page scrolls inside the panel (.spb) on a small phone, and a scroll box cuts off what is outside it. Tab brings a button into view, but only just: without
 // scroll-padding on .spb the ring (3 px outline, 2 px off the button: 5 stage px) of a button at the edge was cut. Tab goes forward through every button of the page and
@@ -2757,6 +2884,7 @@ async function arrangeChecks(browser) {
     if (part('curside')) await cursideChecks(browser);
     if (part('fly')) await flyChecks(browser);
     if (part('arrange')) await arrangeChecks(browser);
+    if (part('multi')) { for (const [w, h] of [[320, 568], [375, 620], [430, 932]]) await multiPages(browser, name, w, h, true); await multiPages(browser, name, 1280, 800, false); }
     if (part('ring')) { for (const [w, h] of PHONES) await tabRings(browser, name, w, h, true); await tabRings(browser, name, 1280, 800, false); }
     await browser.close();
   }
