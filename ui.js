@@ -831,7 +831,12 @@ const io = {
     render(); U.curIn = null;
     const flown = flyGo(type, d, snap, U.fast ? wait / 3 : wait * SPEEDS[U.speed]); U.mc = G.players.map((pl) => pl.melds.length);
     // the result page comes when the winning card has flown: the one wait that is not main's. It is the flight's own length, so sleep, which scales, is not used
-    if (type === 'win' && flown) await new Promise((r) => setTimeout(r, flown + FLY_LAND)); else await sleep(wait);
+    // WebKit can start the animation a frame or two after animate() and moves it on the page's frames, so the timer can end before the copy has landed by its own
+    // clock: then wait for the copy to land (at most one more flight's length) and FLY_LAND after that
+    if (type === 'win' && flown) { const fw = document.querySelector('#stage .fw'), a = fw && fw.getAnimations()[0];
+      await new Promise((r) => setTimeout(r, flown + FLY_LAND));
+      if (a && a.playState === 'running') await Promise.race([a.finished.then(() => new Promise((r) => setTimeout(r, FLY_LAND)), () => 0), new Promise((r) => setTimeout(r, flown))]);
+    } else await sleep(wait);
   }
 };
 // at: where a saved game stands that is being taken up (svResume): { type: 'discard' } in the middle of a round, { type: 'end' } on the result page of a finished one

@@ -526,15 +526,19 @@ async function qidongScorePages(pg, tag, got) {
   if (!v || JSON.stringify(v.lines) !== JSON.stringify(want)) fail(tag, '祁东 full page: the three lines read ' + JSON.stringify(v && v.lines) + ', want ' + JSON.stringify(want));
   if (v && JSON.stringify(v.rows) !== '[96,0,0,-96]') fail(tag, '祁东 full page: the table shows ' + JSON.stringify(v.rows) + ', want [96,0,0,-96]');
   await checkPanel(pg, tag, '祁东 full 囤 × 番 page'); pages++;
-  // opening 3 提, through the real question: the engine's check is given the player's seat a hand of 一一一一 三三三三 四四四四 二 七 (the cards on the table stay as dealt)
+  // opening 3 提, through the real question: the engine's check is given the player's seat a hand of 一一一一 三三三三 四四四四 二 七 (the cards on the table stay as dealt).
+  // The deal is seeded: on a random deal the dealer (a computer) can hold a 天胡, or a computer before the player a 3 提 / 5 坎 of its own, and win before the player is asked.
+  // With this seed nobody else can win at the deal; Math.random is the real one again afterwards.
   await pg.evaluate(() => {
+    window.__realRandom = Math.random; let seed = 20261209;
+    Math.random = () => { seed = (seed + 0x6D2B79F5) >>> 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     setSeats(4); U.started = true; U.result = null; U.pending = null; U.match = null; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1;
     const real = openingHu; window.__realOpeningHu = real;
     openingHu = (pl) => (pl === G.players[0] ? real({ hand: [4, 1, 4, 4, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }) : real(pl));
     loop();
   });
   const asked = await pg.waitForFunction("U.pending && U.pending.type === 'hu' && U.pending.h.opening === '3ti'", null, { timeout: 15000 }).then(() => true, () => false);
-  if (!asked) fail(tag, '祁东 opening 3 提: the player was not asked whether to win (state: ' + await state(pg) + ')');
+  if (!asked) fail(tag, '祁东 opening 3 提: the player was not asked whether to win (state: ' + await state(pg) + ', ' + await pg.evaluate("U.result ? 'seat ' + U.result.winner + ' won, ' + (U.result.h && U.result.h.opening || 'on a card') : ''") + ')');
   else {
     const q = await pg.evaluate(() => ({ text: document.getElementById('stage').textContent, hu: !!document.querySelector('[data-act="hu"]:not([disabled])'), pass: !!document.querySelector('[data-act="pass"]:not([disabled])') }));
     if (q.text.indexOf('起手 3 提，直接胡（天胡），27 胡息') < 0 || !q.hu || !q.pass) fail(tag, '祁东 opening 3 提: the question does not read 起手 3 提，直接胡（天胡），27 胡息 with 胡 and 过 to press: ' + JSON.stringify({ hu: q.hu, pass: q.pass }));
@@ -555,7 +559,7 @@ async function qidongScorePages(pg, tag, got) {
       await checkPanel(pg, tag, '祁东 opening 3 提 result page'); pages++;
     }
   }
-  await pg.evaluate(() => { openingHu = window.__realOpeningHu; });
+  await pg.evaluate(() => { openingHu = window.__realOpeningHu; Math.random = window.__realRandom; });
   return pages;
 }
 // while the question is up there is no panel: the box that asks it lies inside the stage and its text is not cut off
