@@ -181,7 +181,7 @@ async function positions() {
 }
 
 // ---- 2. whole seeded games against main ----
-// A seeded Math.random deals and decides: every seat (the person's seat 0 too) declines a 胡 15 times in 100 and a 碰 as often, so 过胡 and passed discards happen all the time.
+// One seeded stream deals (the rng option) and decides (the computers' ties too); Math.random throws meanwhile: every seat (the person's seat 0 too) declines a 胡 15 times in 100 and a 碰 as often, so 过胡 and passed discards happen all the time.
 // Every question, every event with everything in it, every result and the scores after every round go into one hash.
 const MAIN = {
   qidong: 'cdd8794a8f0b6e59e617146cbc911a47d37266a2a85a274a26845076c421180d', 'qidong-must-pao': '1980169813bea5579b096578f7493a90b16c974bae84470d5c31391584fe6ae2', 'qidong-single-nofang': 'c53128613b64017d30a3e01d06032ffae82a12a2677c500eb86c34a4d063101a',
@@ -192,10 +192,10 @@ const SEEDED = {
   // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option)
   'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, 600]
 };
-function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const seeded = E.mulberry32;
 async function games(opts, rounds, seed) {
   const real = Math.random, rnd = seeded(seed), H = crypto.createHash('sha256');
-  Math.random = rnd;
+  Math.random = () => { throw new Error('Math.random was called: the game and the computers take their numbers from rnd'); };
   let g; const st = { rounds: 0, wins: 0, paoWins: 0, huang: 0, passedDiscard: 0, passedBySeat0: 0, fined: 0, finedRounds: 0, lastCardFree: 0, below0: 0 };
   try {
     const io = {
@@ -203,10 +203,10 @@ async function games(opts, rounds, seed) {
         if (!yes && g.cur && g.cur.src === 'discard') { st.passedDiscard++; if (p === 0) st.passedBySeat0++; if (g.deck.length === 1) st.lastCardFree++; } return yes; },
       askPeng: async (p, c) => { H.update('?peng' + p + ',' + c); return rnd() > 0.15; },
       askPao: async (p, c, kind) => { H.update('?pao' + p + ',' + c + kind); return rnd() > 0.3; },
-      askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans), askDiscard: async (p, o) => E.AI.discard(g.players[p], o),
+      askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans), askDiscard: async (p, o) => E.AI.discard(g.players[p], o, rnd),
       event: async (type, d) => { if (type === 'penalty') st.fined++; H.update(type + JSON.stringify(d)); }
     };
-    g = new E.Game(io, opts);
+    g = new E.Game(io, Object.assign({ rng: rnd }, opts));
     for (let i = 0; i < rounds; i++) {
       const r = await g.playRound(); st.rounds++;
       if (r.type === 'win') { st.wins++; if (r.src === 'discard') st.paoWins++; } else st.huang++;

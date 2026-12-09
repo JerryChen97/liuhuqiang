@@ -234,11 +234,16 @@ const quads = (pl) => pl.melds.filter((m) => m.kind === 'ti' || m.kind === 'pao'
 const target = (pl, deal) => (deal == null ? 14 : deal) + Math.max(0, quads(pl) - 1);
 const shownHu = (pl) => { let h = pl.melds.reduce((a, m) => a + m.hu, 0); for (let t = 0; t < 20; t++) if (pl.hand[t] === 3) h += HU.kan[big(t)]; return h; };
 
+// mulberry32: a small seeded source of numbers in [0, 1), the way Math.random gives them. new Game(io, { seed }) uses it; tests use it for their own choices.
+function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
 const AI = {
-  discard(pl, opts) {
+  // rng: where a tie between equally good cards takes its number from (Math.random when not given). Give it a stream of the io's own, not the game's g.rng:
+  // the choice is an answer, which Game.replay takes from the log without asking the computers, so a number taken from g.rng here would move every later shuffle.
+  discard(pl, opts, rng) {
     let best = -1e9, pick = [];
     for (const t of opts) { pl.hand[t]--; const v = arrange(pl.hand).v; pl.hand[t]++; if (v > best + 1e-9) { best = v; pick = [t]; } else if (Math.abs(v - best) < 1e-9) pick.push(t); }
-    return pick[Math.floor(Math.random() * pick.length)];
+    return pick[Math.floor((rng || Math.random)() * pick.length)];
   },
   chi(pl, c, plans) {
     const before = arrange(pl.hand).v; let best = null, bv = before + 1;
@@ -256,12 +261,19 @@ const AI = {
 
 class Game {
   // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty / passPenalty may be overridden per game.
+  // opts.rng: where every random number of the game comes from (first dealer, every shuffle), a function like Math.random, which is the default; opts.seed (a number)
+  // is short for rng: mulberry32(seed). Without either the game takes its numbers from Math.random (whatever Math.random is at the time) in the same order as it always has.
+  // Every answer io gives the game is written down in this.log (see ask); Game.replay plays a game again from a log.
   constructor(io, opts) {
     opts = opts || {};
     const base = MODES[opts.mode || 'qidong'];
     if (!base) throw new Error('unknown mode: ' + opts.mode);
     const pick = (k, d) => (opts[k] != null ? opts[k] : d);
     this.io = io; this.xingBonus = pick('xingBonus', 1);
+    // rng and log are not numbers, strings or booleans, so save() leaves them out and the save format is what it was
+    this.rng = typeof opts.rng === 'function' ? opts.rng : opts.seed != null ? mulberry32(opts.seed) : () => Math.random();
+    const given = {}; for (const k of Object.keys(opts)) if (k !== 'rng' && k !== 'seed') given[k] = opts[k];
+    this.log = { seed: opts.rng == null && opts.seed != null ? opts.seed : null, opts: given, answers: [], rounds: 0, newMatch: [] };
     // dealer dealt two 提: false = no extra card and no discard (default); true = draw one, then discard
     this.dealerDoubleTiDraw = !!pick('dealerDoubleTiDraw', false);
     // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
@@ -282,7 +294,14 @@ class Game {
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
     this.players = Array.from({ length: this.n }, () => ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
-    this.dealer = Math.floor(Math.random() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
+    this.dealer = Math.floor(this.rng() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
+  }
+  // every question to io goes through here: the answer is written down in this.log.answers as { q, p, c, a }: the question, the seat, the card asked about (null for
+  // askDiscard and for a 起手 win) and the answer (copied, so that a later change to it is not in the log)
+  async ask(q, p, ...rest) {
+    const a = await this.io[q](p, ...rest), c = q === 'askHu' ? rest[1] : q === 'askDiscard' ? null : rest[0];
+    this.log.answers.push({ q, p, c: c == null ? null : c, a: Array.isArray(a) ? a.map((g) => (Array.isArray(g) ? g.slice() : g)) : a });
+    return a;
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
   addMeld(p, kind, t, cards) { const m = { kind, t, cards, hu: kind === 'chi' ? comboHu(cards) : HU[kind][big(t)] }; this.players[p].melds.push(m); return m; }
@@ -400,7 +419,7 @@ class Game {
     const base = Math.min(...hu.map(r10)), a = hu.map((v) => r10(v) - base), sum = a.reduce((x, y) => x + y, 0);
     return { hu, a, final: a.map((v) => N * v - sum) };
   }
-  newMatch() { const m = this.settleMatch(); this.players.forEach((p, i) => { p.total += m.final[i]; p.score = 0; }); this.matches++; return m; }
+  newMatch() { this.log.newMatch.push(this.log.rounds); const m = this.settleMatch(); this.players.forEach((p, i) => { p.total += m.final[i]; p.score = 0; }); this.matches++; return m; }
   // 放炮不胡罚. lastCard: the 底牌 moment, one card left in the deck, in a game that has the penalty. passFine: what saying no to the card on the table would cost a seat
   // that can win on it right now (0: nothing; a page reads it to tell the player before the answer). forcedHu: 放炮必胡 takes the answer away, but not at the 底牌.
   lastCard() { return this.passPenalty > 0 && this.deck.length === 1; }
@@ -418,7 +437,7 @@ class Game {
     const h = checkHu(pl, c, src);
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
     if (src === 'discard' && this.forcedHu()) return { win: await this.win(p, h, src, from) };
-    if (await this.io.askHu(p, h, c)) return { win: await this.win(p, h, src, from) };
+    if (await this.ask('askHu', p, h, c)) return { win: await this.win(p, h, src, from) };
     pl.passedHu = h.hu; if (src === 'discard') await this.fine(p, c); return null;
   }
   // 一炮多响: does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
@@ -428,7 +447,7 @@ class Game {
     if (pl.dead) return null;
     const h = checkHu(pl, c, 'discard');
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
-    if (this.forcedHu() || await this.io.askHu(p, h, c, also)) return h;
+    if (this.forcedHu() || await this.ask('askHu', p, h, c, also)) return h;
     pl.passedHu = h.hu; await this.fine(p, c); return null;
   }
   async react(P, c, src) {
@@ -461,7 +480,7 @@ class Game {
       if (!m && !(p !== P && pl.hand[c] === 3)) continue;
       // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark, and the
       // card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
-      if (!this.paoAuto && !pl.dead && !(await this.io.askPao(p, c, m ? m.kind : 'kan'))) continue;
+      if (!this.paoAuto && !pl.dead && !(await this.ask('askPao', p, c, m ? m.kind : 'kan'))) continue;
       if (m) { if (m.kind === 'wei' && src === 'discard' && this.mingPao) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
       else { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
       stink(p); this.cur = null; await this.emit('meld', { p, kind: 'pao', c });
@@ -471,7 +490,7 @@ class Game {
       const pl = P_[p];
       if (p === P || pl.dead || pl.mingpao || pl.hand[c] !== 2 || pl.noPeng.has(c)) continue;
       if (!discardable(pl).some((t) => t !== c)) continue;
-      if (await this.io.askPeng(p, c)) {
+      if (await this.ask('askPeng', p, c)) {
         pl.hand[c] = 0; this.addMeld(p, 'peng', c, [c, c, c]);
         stink(p); this.cur = null; await this.emit('meld', { p, kind: 'peng', c });
         return this.after(p);
@@ -483,7 +502,7 @@ class Game {
       if (pl.dead || pl.mingpao || pl.noChi.has(c)) continue;
       const plans = chiPlans(pl, c);
       if (!plans.length) continue;
-      const plan = await this.io.askChi(p, c, plans);
+      const plan = await this.ask('askChi', p, c, plans);
       if (plan) {
         let first = true;
         for (const g of plan) { for (const t of g) pl.hand[t]--; if (first) { pl.hand[c]++; first = false; } this.addMeld(p, 'chi', -1, g.slice()); }
@@ -497,9 +516,9 @@ class Game {
     return { type: 'draw', p: (P + 1) % N };
   }
   async playRound() {
-    this.round++;
+    this.round++; this.log.rounds++;
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
-    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
+    for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
     this.deck = deck; this.cur = null; this.nDiscards = 0; this.fines = Array(this.n).fill(0);
     const N = this.n;
     for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; }
@@ -507,11 +526,11 @@ class Game {
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= this.minHu) { if (await this.io.askHu(D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
+      if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
       // 祁东 only: 3 提 or 5 坎 as dealt wins at once as 天胡, for any seat, asked in turn from the dealer on (the dealer only when the
       // opening hand was not a win anyway: then the question above was the one question). Paid like a win on a flipped card. Saying no costs nothing: no 过胡 mark.
       if (this.scoring === 'share') for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
-        if (oh && oh.hu >= this.minHu && await this.io.askHu(p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
+        if (oh && oh.hu >= this.minHu && await this.ask('askHu', p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
@@ -531,7 +550,7 @@ class Game {
         const opts = discardable(pl);
         // 死手: must discard but has nothing to discard; cannot win or claim for the rest of the round
         if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % N }; continue; }
-        const t = await this.io.askDiscard(p, opts); pl.hand[t]--; pl.played++; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
+        const t = await this.ask('askDiscard', p, opts); pl.hand[t]--; pl.played++; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
         await this.emit('discard', { p, c: t }); r = await this.react(p, t, 'discard');
       }
       if (r.win) return r.win;
@@ -554,19 +573,21 @@ class Game {
   // Game.load(io, data): a new game that stands where the saved one stood. Throws on anything that is not a save this engine wrote and can go on from (another version, an unknown
   // rule set, wrong shapes, cards that do not add up to four of each, a point the game cannot be taken up from): the caller shows such a save as unreadable. Nothing of data is
   // trusted or kept: every value is checked and copied. Then:  at 'discard':  await game.resumeRound()  plays the round to its end, as playRound would have;  at 'end':  playRound().
-  static load(io, data) {
+  // extra.rng / extra.seed: the random source of the game that comes back (as for new Game); without them it is Math.random, as before.
+  static load(io, data, extra) {
     const bad = (why) => { throw new Error('存档读不了：' + why); };
     const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi, cards = (a, max) => Array.isArray(a) && a.length <= max && a.every((t) => int(t, 0, 19));
     if (!data || typeof data !== 'object' || data.v !== Game.SAVE_VERSION) bad('版本不对');
     if (typeof data.mode !== 'string' || !Object.prototype.hasOwnProperty.call(MODES, data.mode)) bad('没有这种玩法');
     const flat = data.flat, opts = { mode: data.mode };
     if (!flat || typeof flat !== 'object' || Array.isArray(flat)) bad('flat');
-    const g0 = new Game(io, { mode: data.mode }), keys = Object.keys(g0).filter((k) => ['number', 'string', 'boolean'].indexOf(typeof g0[k]) >= 0);
+    const own = extra && (extra.rng || extra.seed != null) ? { rng: extra.rng, seed: extra.seed } : {};
+    const g0 = new Game(io, { mode: data.mode, rng: own.rng || own.seed != null ? () => 0 : undefined }), keys = Object.keys(g0).filter((k) => ['number', 'string', 'boolean'].indexOf(typeof g0[k]) >= 0);
     // only the fields this engine has, each of the type it has here; a field the save does not have (it was written before the field existed) keeps the rule set's value
     for (const k of keys) if (Object.prototype.hasOwnProperty.call(flat, k)) { if (typeof flat[k] !== typeof g0[k] || (typeof flat[k] === 'number' && !Number.isFinite(flat[k]))) bad(k); opts[k] = flat[k]; }
     if (flat.n !== g0.n || flat.deal !== g0.deal || flat.minHu !== g0.minHu) bad('玩法的人数或张数变了');
     if (['share', 'fangpao'].indexOf(opts.scoring) < 0) bad('scoring');
-    const g = new Game(io, opts);            // the constructor reads the switches as options, so g.mode is put together as it was
+    const g = new Game(io, Object.assign({}, opts, own));            // the constructor reads the switches as options, so g.mode is put together as it was
     for (const k of keys) if (k in opts) g[k] = opts[k];
     if (!int(g.dealer, 0, g.n - 1) || !int(g.round, 0, 1e9) || !int(g.matches, 0, 1e9) || !int(g.nDiscards, 0, 1e9)) bad('庄或局数');
     const at = data.at; if (!at || (at.type !== 'discard' && at.type !== 'end') || (at.type === 'discard' && !int(at.p, 0, g.n - 1))) bad('at');
@@ -624,4 +645,38 @@ class Game {
   }
 }
 Game.SAVE_VERSION = 1;
-if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
+// Game.replay(log, io, extra): plays the game of a log (a game's g.log, or the same as JSON) again and gives back { game, results }: one result per round, as playRound
+// returned it. The game gets log.opts and the random source of log.seed (a game that had an rng of its own instead: pass a fresh one as extra.rng); every question is
+// answered from log.answers in order, and newMatch is called where it was. io is optional: its event gets every event of the replay (and the game as a third argument); a question that is not the one
+// written down next (another kind, seat or card, or an answer it cannot take: a card that is not among the ones to discard, a 吃 plan not among the plans), or that
+// comes after the last answer, goes to io's own ask function, and from then on every question does
+// (without one the replay throws). game.replayed tells how it went: used (answers taken from the log) and off (the index of the first answer not used, or null).
+Game.replay = async function (log, io, extra) {
+  io = io || {};
+  const rng = extra && extra.rng ? { rng: extra.rng } : log.seed != null ? { seed: log.seed } : null;
+  if (!rng) throw new Error('replay: the log has no seed; pass extra.rng');
+  const rec = { used: 0, off: null }, ans = log.answers, rio = { event: io.event ? (t, d) => io.event(t, d, game) : undefined };
+  for (const q of ['askHu', 'askPeng', 'askPao', 'askChi', 'askDiscard']) {
+    rio[q] = async (p, ...rest) => {
+      const x = rec.off == null ? ans[rec.used] : null;
+      const c = q === 'askHu' ? rest[1] : q === 'askDiscard' ? null : rest[0], key = (v) => JSON.stringify(v);
+      const fits = x && x.q === q && x.p === p && x.c === (c == null ? null : c) &&
+        (q === 'askDiscard' ? rest[0].indexOf(x.a) >= 0 : q === 'askChi' ? x.a == null || rest[1].some((pl) => key(pl) === key(x.a)) : true);
+      if (fits) { rec.used++; return Array.isArray(x.a) ? x.a.map((g) => (Array.isArray(g) ? g.slice() : g)) : x.a; }
+      if (rec.off == null) rec.off = rec.used;
+      if (!io[q]) throw new Error('replay: answer ' + rec.used + ' of the log is not for this question (' + q + ', seat ' + p + ', card ' + c + ')');
+      return io[q](p, ...rest);
+    };
+  }
+  let game = null;
+  game = new Game(rio, Object.assign({}, log.opts, rng));
+  game.replayed = rec;
+  const results = [];
+  for (let r = 0; r < log.rounds; r++) {
+    for (const at of log.newMatch) if (at === r) game.newMatch();
+    results.push(await game.playRound());
+  }
+  for (const at of log.newMatch) if (at === log.rounds) game.newMatch();
+  return { game, results };
+};
+if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mulberry32, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };

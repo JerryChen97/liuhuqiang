@@ -158,7 +158,7 @@ async function positions() {
 }
 
 // ---- 2. switched off, whole games are what they were on main ----
-// 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). A seeded Math.random deals and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
+// 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). One seeded stream deals (the rng option) and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
 // scores after every round go into one hash. MAIN: the hashes main's engine.js gives (it does not know the option and ignores it).
 const MAIN = {
   qidong: 'b829209d7488bce8e328244cba16fd17b32151634657e8aca8478c223826ddd1', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '19ea061c27be8c6b7570fa4356cddbbba03b9d690247a2652f4f8ceaa4326c71', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
@@ -166,19 +166,19 @@ const MAIN = {
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
 const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
-function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const seeded = E.mulberry32;
 async function games(opts, rounds, seed) {
   const real = Math.random, rnd = seeded(seed), H = crypto.createHash('sha256');
-  Math.random = rnd;
+  Math.random = () => { throw new Error('Math.random was called: the game and the computers take their numbers from rnd'); };
   let g, multi = 0, paoWins = 0, wins = 0;
   try {
     const io = {
       askHu: async (p, h, c) => { H.update('?hu' + p + ',' + h.hu + ',' + c); return rnd() > 0.15; }, askPeng: async (p, c) => { H.update('?peng' + p + ',' + c); return rnd() > 0.15; },
       askPao: async (p, c, kind) => { H.update('?pao' + p + ',' + c + kind); return rnd() > 0.3; },
-      askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans), askDiscard: async (p, o) => E.AI.discard(g.players[p], o),
+      askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans), askDiscard: async (p, o) => E.AI.discard(g.players[p], o, rnd),
       event: async (type, d) => { H.update(type + JSON.stringify(d)); }
     };
-    g = new E.Game(io, opts);
+    g = new E.Game(io, Object.assign({ rng: rnd }, opts));
     for (let i = 0; i < rounds; i++) {
       const r = await g.playRound();
       if (r.type === 'win') { wins++; if (r.src === 'discard') paoWins++; if (r.winners) multi++; }
