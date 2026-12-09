@@ -7,6 +7,8 @@
 // 2. One answer changed (a 胡 / 碰 / 跑 turned around, another 吃 plan or none, another card to discard): the replay is the same game up to that answer and another one
 //    from the first event after it, for every kind of question.
 // 3. Without rng: a game with Math.random replaced by a seeded stream is the same game as one with { seed } of that stream. Saves have the same fields as before.
+// 4. Logs changed by hand: another seat, a card that cannot be played, a yes or no that is not true or false, answers left over, a new match where none is over,
+//    the log of a loaded game. None of them may give a game without saying so: the replay throws, or tells where it went off the log (with an io to go on with, at the changed answer). Seed 0 is a seed.
 // Usage: node test/replay.js [rounds=2000]. SEED=n picks other games. Exits 1 on any failure.
 const E = require('../engine.js');
 const ROUNDS = +process.argv[2] || 2000, SEED = +process.env.SEED || 20261209;
@@ -140,7 +142,7 @@ async function part3() {
     eq(name + ': the saves are the same', sa, sb);
     // a save loaded with a seed takes no number from Math.random
     const g = E.Game.load({}, sb, { seed: 5 });
-    eq(name + ': loaded with a seed', [g.dealer, g.round, typeof g.rng, g.log.seed], [b.g.dealer, n, 'function', 5]);
+    eq(name + ': loaded with a seed', [g.dealer, g.round, typeof g.rng, g.log.seed, g.log.loaded], [b.g.dealer, n, 'function', 5, true]);
     rounds += 2 * n;
   }
   // a game that has an rng of its own (not a seed) is replayed with a fresh one of the same
@@ -153,9 +155,45 @@ async function part3() {
   console.log('part 3:', rounds, 'rounds');
 }
 
+// ---- 4. logs changed by hand ----
+async function part4() {
+  const r = E.mulberry32(SEED + 3), kinds = {};
+  const outcome = async (log, k) => { try { const rp = await replay(log, (gref) => chooser(E.mulberry32(1), gref)); const off = rp.game.replayed.off; return off == null ? 'quiet' : k == null || off === k ? 'off' : 'late'; } catch (e) { return 'threw'; } };
+  const pick = (log, f) => { const idx = log.answers.map((x, i) => (f(x) ? i : -1)).filter((i) => i >= 0); return idx.length ? idx[Math.floor(r() * idx.length)] : -1; };
+  const changes = {
+    seat: (log) => { const k = pick(log, () => true); if (k < 0) return false; const x = log.answers[k]; x.p = (x.p + 1) % (log.opts.mode === 'lengjiang' ? 3 : 4); return { k }; },
+    'card not to play': (log, asked) => { const k = pick(log, (x) => x.q === 'askDiscard'); if (k < 0) return false; const no = [...Array(20).keys()].filter((t) => asked[k].args[0].indexOf(t) < 0); log.answers[k].a = no[Math.floor(r() * no.length)]; return { k }; },
+    'yes as a string': (log) => { const k = pick(log, (x) => x.q === 'askPeng' && x.a === false); if (k < 0) return false; log.answers[k].a = 'no'; return { k }; },
+    'answer left over': (log) => { log.answers.push(Object.assign({}, log.answers[log.answers.length - 1])); return { k: log.answers.length - 1 }; },
+    'one round less': (log) => { if (log.rounds < 2) return false; log.rounds--; log.newMatch = log.newMatch.filter((at) => at <= log.rounds); return true; },
+    'new match where none is over': (log) => { const at = 1 + Math.floor(r() * (log.rounds - 1)); if (log.newMatch.indexOf(at) >= 0) return false; log.newMatch.push(at); log.newMatch.sort((a, b) => a - b); return true; }
+  };
+  for (let i = 0; i < 24; i++) {
+    const opts = Object.assign(pickOpts(r), { seed: Math.floor(r() * 2 ** 32) }), dec = Math.floor(r() * 2 ** 32), name = JSON.stringify(opts);
+    const a = await play(opts, 6 + Math.floor(r() * 10), dec, true), orig = JSON.stringify(a.g.log);
+    for (const [what, change] of Object.entries(changes)) {
+      const log = JSON.parse(orig), how = change(log, a.asked);
+      if (!how) continue;
+      const got = await outcome(log, how.k);
+      kinds[what] = (kinds[what] || 0) + 1;
+      if (got === 'quiet') fail(name + ': ' + what + ': the replay gave a game without saying it went off the log');
+      if (got === 'late') fail(name + ': ' + what + ': the replay took the changed answer ' + how.k + ' and went off the log only later');
+    }
+  }
+  // a log of a loaded game is refused
+  const b = await play({ mode: 'qidong', seed: 0 }, 2, 11);
+  eq('seed 0 is a seed', b.g.log.seed, 0);
+  eq('seed 0: replayed', (await replay(JSON.parse(JSON.stringify(b.g.log)))).game.replayed, { used: b.g.log.answers.length, off: null });
+  const g = E.Game.load({}, b.g.save({ type: 'end' }), { seed: 0 });
+  let threw = false; try { await E.Game.replay(g.log, {}); } catch (e) { threw = true; }
+  eq('the log of a loaded game: replay throws', threw, true);
+  console.log('part 4: changed logs', JSON.stringify(kinds));
+  for (const what of Object.keys(changes)) if (!(kinds[what] >= 5)) fail('part 4: too few logs changed by', what, kinds[what]);
+}
+
 (async () => {
   Math.random = noRandom;
-  try { await part1(); await part2(); await part3(); } catch (e) { fail('threw', e.stack); } finally { Math.random = realRandom; }
+  try { await part1(); await part2(); await part3(); await part4(); } catch (e) { fail('threw', e.stack); } finally { Math.random = realRandom; }
   console.log(checks + ' checks, ' + fails + ' failures');
   process.exit(fails ? 1 : 0);
 })();

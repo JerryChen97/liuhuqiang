@@ -297,10 +297,11 @@ class Game {
     this.dealer = Math.floor(this.rng() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
   }
   // every question to io goes through here: the answer is written down in this.log.answers as { q, p, c, a }: the question, the seat, the card asked about (null for
-  // askDiscard and for a 起手 win) and the answer (copied, so that a later change to it is not in the log)
+  // askDiscard and for a 起手 win) and the answer (copied, so that a later change to it is not in the log; a yes or no as true or false, which is how the game reads it)
   async ask(q, p, ...rest) {
     const a = await this.io[q](p, ...rest), c = q === 'askHu' ? rest[1] : q === 'askDiscard' ? null : rest[0];
-    this.log.answers.push({ q, p, c: c == null ? null : c, a: Array.isArray(a) ? a.map((g) => (Array.isArray(g) ? g.slice() : g)) : a });
+    const yn = q === 'askHu' || q === 'askPeng' || q === 'askPao';
+    this.log.answers.push({ q, p, c: c == null ? null : c, a: yn ? !!a : Array.isArray(a) ? a.map((g) => (Array.isArray(g) ? g.slice() : g)) : a });
     return a;
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
@@ -635,6 +636,7 @@ class Game {
       for (let i = 0; i < g.n; i++) if (total(g.players[i]) < target(g.players[i], g.deal)) bad('别家的张数不对');      // a 死手 keeps one card more than the others
     } else if (seen.some((x) => x > 4)) bad('牌不齐');
     g.at = { type: at.type, p: at.type === 'discard' ? at.p : null };
+    g.log.loaded = true;                                              // its log starts in the middle of a round: Game.replay will not take it
     return g;
   }
   // plays on a game that load gave back at 'discard': the seat is asked again which card to play, and the round runs to its end exactly as it would have without the save
@@ -650,9 +652,11 @@ Game.SAVE_VERSION = 1;
 // answered from log.answers in order, and newMatch is called where it was. io is optional: its event gets every event of the replay (and the game as a third argument); a question that is not the one
 // written down next (another kind, seat or card, or an answer it cannot take: a card that is not among the ones to discard, a 吃 plan not among the plans), or that
 // comes after the last answer, goes to io's own ask function, and from then on every question does
-// (without one the replay throws). game.replayed tells how it went: used (answers taken from the log) and off (the index of the first answer not used, or null).
+// (without one the replay throws). game.replayed tells how it went: used (answers taken from the log) and off (the index of the first answer not used, or null; also
+// set when the replay ends with answers of the log left over). A log of a game that Game.load gave back, or one that has a new match where no match is over, throws.
 Game.replay = async function (log, io, extra) {
   io = io || {};
+  if (log.loaded) throw new Error('replay: the log is of a game taken up from a save, it does not start at the deal');
   const rng = extra && extra.rng ? { rng: extra.rng } : log.seed != null ? { seed: log.seed } : null;
   if (!rng) throw new Error('replay: the log has no seed; pass extra.rng');
   const rec = { used: 0, off: null }, ans = log.answers, rio = { event: io.event ? (t, d) => io.event(t, d, game) : undefined };
@@ -661,7 +665,7 @@ Game.replay = async function (log, io, extra) {
       const x = rec.off == null ? ans[rec.used] : null;
       const c = q === 'askHu' ? rest[1] : q === 'askDiscard' ? null : rest[0], key = (v) => JSON.stringify(v);
       const fits = x && x.q === q && x.p === p && x.c === (c == null ? null : c) &&
-        (q === 'askDiscard' ? rest[0].indexOf(x.a) >= 0 : q === 'askChi' ? x.a == null || rest[1].some((pl) => key(pl) === key(x.a)) : true);
+        (q === 'askDiscard' ? rest[0].indexOf(x.a) >= 0 : q === 'askChi' ? x.a == null || rest[1].some((pl) => key(pl) === key(x.a)) : typeof x.a === 'boolean');
       if (fits) { rec.used++; return Array.isArray(x.a) ? x.a.map((g) => (Array.isArray(g) ? g.slice() : g)) : x.a; }
       if (rec.off == null) rec.off = rec.used;
       if (!io[q]) throw new Error('replay: answer ' + rec.used + ' of the log is not for this question (' + q + ', seat ' + p + ', card ' + c + ')');
@@ -672,11 +676,17 @@ Game.replay = async function (log, io, extra) {
   game = new Game(rio, Object.assign({}, log.opts, rng));
   game.replayed = rec;
   const results = [];
+  // between rounds: a new match where the log has one (none is over there: the log is wrong); once the replay has gone off the log, wherever a match is over
+  const between = (r) => {
+    if (rec.off != null) { if (game.matchOver()) game.newMatch(); return; }
+    for (const at of log.newMatch) if (at === r) { if (!game.matchOver()) throw new Error('replay: the log starts a new match where none is over'); game.newMatch(); }
+  };
   for (let r = 0; r < log.rounds; r++) {
-    for (const at of log.newMatch) if (at === r) game.newMatch();
+    between(r);
     results.push(await game.playRound());
   }
-  for (const at of log.newMatch) if (at === log.rounds) game.newMatch();
+  between(log.rounds);
+  if (rec.off == null && rec.used < ans.length) rec.off = rec.used;
   return { game, results };
 };
 if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mulberry32, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
