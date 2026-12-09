@@ -2931,10 +2931,11 @@ async function arrangeChecks(browser) {
 // and answer() / act() / pick() play a whole hand to the result page and on into the next through the page's own buttons. One phone and the desktop, each rule set on both.
 // A question is answered so that every kind of answer is used: 胡 / 碰 / 跑 yes, 吃 the last way (through the box when there are several), the last card that may be played.
 const FACADE_DOM = `(()=>{const s=__app.state(),st=document.getElementById('stage'),on=(sel)=>[...st.querySelectorAll(sel)].filter((b)=>!b.disabled);
-return {s,json:JSON.stringify(JSON.parse(JSON.stringify(s)))===JSON.stringify(s),start:!!st.querySelector('[data-act=start]'),saves:!!st.querySelector('[data-act=sv-close]'),
+const pure=(v)=>v===null||typeof v==='string'||typeof v==='boolean'||(typeof v==='number'&&Number.isFinite(v))||(Array.isArray(v)?v.every(pure):!!v&&typeof v==='object'&&Object.getPrototypeOf(v)===Object.prototype&&Object.values(v).every(pure));
+return {s,json:pure(s),start:!!st.querySelector('[data-act=start]'),saves:!!st.querySelector('[data-act=sv-close]'),
 next:!!st.querySelector('.ov [data-act=next]'),mode:(st.querySelector('[data-mode][aria-pressed=true]')||{}).dataset,
 sw:Object.fromEntries(['fang','must','ming','paoauto','multi'].map((k)=>[k,(st.querySelector('[data-act='+k+']')||{getAttribute:()=>null}).getAttribute('aria-checked')])),
-fan:st.querySelectorAll('.fan button').length,cards:on('.fan button').map((b)=>+b.dataset.t),acts:on('[data-act]').map((b)=>b.dataset.act),plans:st.querySelectorAll('[data-plan]').length,deck:(st.textContent.match(/剩\s*(\d+)\s*张/)||[])[1]}})()`;
+fan:st.querySelectorAll('.fan button').length,cards:on('.fan button').map((b)=>+b.dataset.t),acts:on('[data-act]').map((b)=>b.dataset.act),plans:st.querySelectorAll('[data-plan]').length,deck:(st.textContent.match(/剩\\s*(\\d+)\\s*张/)||[])[1]}})()`;
 async function facadeOne(browser, mode, w, h, isPhone) {
   const tag = browser.browserType().name() + ' facade ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h + ' ' + mode;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
@@ -2966,7 +2967,7 @@ async function facadeOne(browser, mode, w, h, isPhone) {
   if (d.s.screen !== 'table' || d.s.mode !== mode || !d.s.rules || d.s.round !== 1 || !d.s.fastest) fail(tag, 'after start: ' + JSON.stringify({ screen: d.s.screen, mode: d.s.mode, round: d.s.round, fastest: d.s.fastest }));
   const SEAL = { hu: 'hu', peng: 'peng', pao: 'pao', chi: 'chi' }, asked = {}, bad = {};
   const once = (k, what) => { if (!bad[k]) fail(tag, what); bad[k] = 1; };
-  let results = 0, chooser = 0, last = null;
+  let results = 0, chooser = 0, last = null, deckSeen = 0;
   for (let i = 0; i < 4000 && results < 2; i++) {
     d = await look(); const s = d.s;
     if (!d.json) once('json', 'state() is not plain JSON at the table');
@@ -2990,23 +2991,34 @@ async function facadeOne(browser, mode, w, h, isPhone) {
     if (!a) { await pg.waitForTimeout(30); continue; }
     if (s.flying) await pg.waitForTimeout(30);
     asked[a.type] = (asked[a.type] || 0) + 1;
+    // what reaches the game: the answer is caught on its way (U.pending.resolve) and compared with what answer() was given
+    await pg.evaluate("(()=>{const p=U.pending;window.__got=undefined;if(!p)return;const r=p.resolve;p.resolve=(v)=>{window.__got=JSON.stringify(v===undefined?null:v);r(v)}})()");
+    const k = asked[a.type];
+    let want;
     if (a.type === 'discard') {
-      const want = a.options.slice().sort((x, y) => x - y).join(), got = [...new Set(d.cards)].sort((x, y) => x - y).join();
-      if (s.autoArrange && want !== got) once('opts', 'the cards that may be played: state ' + want + ', enabled on the page ' + got);
-      await pg.evaluate((t) => __app.answer(t), a.options[a.options.length - 1]);
+      const may = a.options.slice().sort((x, y) => x - y).join(), on = [...new Set(d.cards)].sort((x, y) => x - y).join();
+      if (s.autoArrange && may !== on) once('opts', 'the cards that may be played: state ' + may + ', enabled on the page ' + on);
+      const t = a.options[k % a.options.length]; want = t;
+      await pg.evaluate((x) => __app.answer(x), t);
     } else {
       if (d.acts.indexOf(SEAL[a.type]) < 0 && !(a.type === 'hu' && s.lizhi)) once('seal' + a.type, 'asked ' + a.type + ' but its button is not enabled (' + d.acts.join() + ')');
       if (a.type === 'chi') {
         if (!a.options.length) once('plans', 'asked 吃 with no ways in state');
         if (a.options.length > 1) chooser++;
-        await pg.evaluate((x) => __app.answer(x), a.options.length - 1);
-      } else await pg.evaluate("__app.answer(true)");
+        const x = k % 3 === 0 && a.options.length === 1 ? null : a.options.length - 1; want = x === null ? null : a.options[x];
+        await pg.evaluate((y) => __app.answer(y), x);
+      } else { const y = a.type === 'hu' || k % 3 !== 0; want = y; await pg.evaluate((z) => __app.answer(z), y); }   // 胡 always (a hand must end), 碰 跑 now and then 过
     }
+    const got = await pg.evaluate('window.__got');
+    if (got !== undefined && got !== JSON.stringify(want)) once('got' + a.type, 'answer(' + a.type + ') gave the game ' + got + ', not ' + JSON.stringify(want));
+    if (got === undefined && !s.lizhi) once('gotnone' + a.type, 'answer(' + a.type + ') did not answer the question that was asked');
+    if (d.deck != null) deckSeen++;
     const after = (await look()).s.ask;
     if (after && JSON.stringify(after) === JSON.stringify(a) && a.type !== 'discard') once('ans' + a.type, 'answer(' + a.type + ') left the same question');
   }
   if (results < 2) fail(tag, 'the facade did not play two hands to the result page (' + results + ', asked ' + JSON.stringify(asked) + ')');
   if (!asked.discard) fail(tag, 'no card was played through answer()');
+  if (!deckSeen) fail(tag, 'the page never showed 剩 N 张: the deck was not compared');
   // the hands were saved (本地存档): opened again, the start page has the way into the list of saved games, and back
   await pg.reload(); await pg.waitForTimeout(300);
   d = await look();
