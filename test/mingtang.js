@@ -165,6 +165,13 @@ eq('rule-page example: 80 / 70 / 0 -> +90 / +60 / -150', [m.a, m.final], [[80, 7
 gl.players.forEach((p, i) => { p.score = [105, -10, 40][i]; });
 m = gl.settleMatch(); eq('rounds half up, negatives allowed', [m.a, m.final], [[120, 0, 50], [190, -170, -20]]);
 eq('results cancel out', m.final.reduce((a, b) => a + b, 0), 0);
+// rounding to tens is half away from zero on both sides: 14 -> 10, 15 -> 20, -14 -> -10, -15 -> -20, -25 -> -30
+gl.players.forEach((p, i) => { p.score = [-14, -15, 15][i]; });
+m = gl.settleMatch(); eq('-14 -> -10, -15 -> -20, 15 -> 20', [m.a, m.final], [[10, 0, 40], [-20, -50, 70]]);
+gl.players.forEach((p, i) => { p.score = [-25, 24, 5][i]; });
+m = gl.settleMatch(); eq('-25 -> -30, 24 -> 20, 5 -> 10', [m.a, m.final], [[0, 50, 40], [-90, 60, 30]]);
+gl.players.forEach((p, i) => { p.score = [-4, -5, 0][i]; });
+m = gl.settleMatch(); eq('-4 -> 0, -5 -> -10', [m.a, m.final], [[10, 0, 10], [10, -20, 10]]);
 gl.players.forEach((p, i) => { p.score = [50, 50, 50][i]; });
 eq('all equal settles to zero', gl.settleMatch().final, [0, 0, 0]);
 gl.players.forEach((p, i) => { p.score = [100, 30, 40][i]; });
@@ -188,7 +195,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.dealer = 2; w.nDiscards = 2; res = await w.win(1, plain, 'discard', 2); eq('the second discard is no 地胡', res.unit, 17);
   w.dealer = 1; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2); eq('地胡 needs the dealer to be the one who discards', res.unit, 17);
   res = await w.win(0, plain, 'self', 0, { tian: true }); eq('天胡 = 100, paid by nobody', [res.unit, res.pays], [100, [100, 0, 0]]);
-  w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('地胡 and 一点珠 stack: 100 × 2, capped at 200', res.unit, 200);
+  w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('大炮: 地胡 with 一点珠 is still 100 on both sides (dapao 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
   w.deck = []; w.nDiscards = 9; res = await w.win(1, small, 'flip', 2); eq('海底 on a flip: 34 × 2', res.unit, 68);
   // 一块匾 doubles, and the discarder loses the doubled number (what the winner gains), at most 100: 17 胡 -> 34 -> loses 34; 51 胡 -> 102 -> loses 100
   const blockRed = (hu) => pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), hu);
@@ -200,6 +207,18 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   const d = new E.Game({}, { mode: 'lengjiang' }); d.dealer = 1;
   res = await d.huang(); eq('黄庄 in 冷江 as it is played now: the dealer loses 10, nobody else', [res.pays, d.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
+  // 大炮, dapao 200: 地胡 on a hand with 红胡 / 十三红 / 一点珠 / 一块匾 / 乌胡 is 200 on both sides (the dealer loses all of it, not 100); any other hand 100
+  const d2 = new E.Game({}, { mode: 'lengjiang', dapao: 200 }); d2.deck = [5, 6, 7];
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, small, 'discard', 2); eq('dapao 200: 地胡 with 一点珠 is 200, the dealer loses 200', [res.unit, res.pays], [200, [0, 200, -200]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, big, 'discard', 2); eq('dapao 200: 地胡 with 红胡 is 200', [res.unit, res.pays], [200, [0, 200, -200]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, plain, 'discard', 2); eq('dapao 200: 地胡 with no such 名堂 is 100', [res.unit, res.pays], [100, [0, 100, -100]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, blockRed(17), 'discard', 2); eq('dapao 200: 地胡 with 一块匾 is 200', res.unit, 200);
+  // cap 0: no cap on what a winner gains; the discarder of an ordinary 放炮 still loses at most 100
+  const nc = new E.Game({}, { mode: 'lengjiang', cap: 0 }); nc.deck = [5, 6, 7]; nc.dealer = 0; nc.nDiscards = 7;
+  res = await nc.win(1, big, 'self', 1); eq('cap 0: 30 胡 红胡 自摸 = 100 × 2 × 2 = 400', [res.unit, res.pays], [400, [0, 400, 0]]);
+  res = await nc.win(1, big, 'discard', 2); eq('cap 0: 30 胡 红胡 on a discard = 200, the discarder loses 100', [res.unit, res.pays], [200, [0, 200, -100]]);
+  nc.deck = []; res = await nc.win(1, pad(BLACK(), 30), 'self', 1); eq('cap 0: 30 胡 乌胡 海底自摸 = 100 × 2 × 2 = 400', res.unit, 400);
+  nc.deck = [5, 6, 7]; nc.dealer = 2; nc.nDiscards = 1; res = await nc.win(1, small, 'discard', 2); eq('cap 0: 大炮 stays 100', [res.unit, res.pays], [100, [0, 100, -100]]);
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
@@ -305,12 +324,12 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   { const got = []; for (const k of ['A', 'B', 'C']) { const t = await play(k, 'discard', false); got.push([t.res.unit, t.res.pays[2]]); }
     eq('冷江 放炮: the discarder loses what the winner gets (30, 40, 100)', got, [[30, -30], [40, -40], [100, -100]]);
     // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D0 (一块匾 with nothing on the table) on the dealer's first discard does
-    // (地胡 100 × 一块匾 2 = 200; 地胡 is the rule pages' 名堂)
+    // (大炮: 地胡 is fixed at 100 on both sides, the 一块匾 does not double it)
     const g = new E.Game({ askHu: async () => true, askPeng: async () => false, askChi: async () => null, event: async () => {} }, { mode: 'lengjiang' });
     g.dealer = 2; g.nDiscards = 1; g.deck = [0, 0, 0, 0, 0]; g.players.forEach((p) => { p.passedHu = 0; p.noChi = new Set(); p.noPeng = new Set(); p.score = 0; });
     g.players[1].hand = cnt(D0.hand); g.players[1].melds = [];
     const res = (await g.react(2, D0.card, 'discard')).win;
-    eq('冷江 放炮 above 100 (D0 on the dealer\'s first discard: 地胡 100 × 一块匾 2 = 200): the discarder loses 100, not 200', [res.h.hu, res.mingtang.names.map((n) => n.name).sort(), res.unit, res.pays], [27, ['一块匾', '地胡'].sort(), 200, [0, 200, -100]]); }
+    eq('冷江 大炮 (D0 on the dealer\'s first discard, with 一块匾): 100 on both sides', [res.h.hu, res.mingtang.names.map((n) => n.name).sort(), res.unit, res.pays], [27, ['一块匾', '地胡'].sort(), 100, [0, 100, -100]]); }
   // 谁的累计满或超过 100，这一局结算: the 胡息 add up over real rounds; 99 is not enough, 100 is, above 100 is
   { let t = await play('A', 'self', false, [0, 39, 0]);
     eq('冷江 累计: 39 + 60 = 99 does not end the match', [t.g.players.map((p) => p.score), t.g.matchOver()], [[0, 99, 0], false]);

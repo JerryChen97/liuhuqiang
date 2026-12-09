@@ -2325,7 +2325,7 @@ async function flyChecks(browser) {
 //     who pays 3 shares) and its gain.
 //  2. 祁东, 满姐 discards, 阿祁 says 胡 first: the person is asked once, and the question says 阿祁 也胡这张（一炮多响）. 胡: three winners, the person second. 过: two
 //     winners, the person gets nothing.
-//  3. 冷江, the dealer's first discard: 地胡 for both, one capped at 200 (the page says 封顶), the discarder loses 100 to each; both winners are over 100, so the match
+//  3. 冷江, the dealer's first discard: 地胡 for both, a fixed 100 each (大炮, not doubled), the discarder loses 100 to each; both winners are over 100, so the match
 //     ends on this page: 结算 column and the 本盘结束 line with both names.
 //  4. With 一炮多响 off the same position 1 is an ordinary result page of the first winner (no .mw block).
 // On every page: the panel keeps checkPanel's margins, nothing in it is wider than it, the button 下一局 is whole inside the panel and the stage, and every winner's block
@@ -2422,12 +2422,12 @@ async function multiPages(browser, name, w, h, isPhone) {
   r = await pg.evaluate('window.__mh');
   { const v = await pg.evaluate(() => ({ mw: document.querySelectorAll('#stage .mw, #stage .mr').length, h2: document.querySelector('#stage .ov h2').textContent, rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => tr.children[1].textContent) }));
     if (r.winners || v.mw || v.h2 !== '老周 胡了' || J(v.rows) !== J(['-9', '+9', '0', '0'])) fail(tag, '祁东 with 一炮多响 off: want the ordinary page of 老周 alone (-9 / +9 / 0 / 0), got ' + J({ winners: !!r.winners, v })); await checkPanel(pg, tag, '祁东 with 一炮多响 off'); pages++; }
-  // 3. 冷江: the dealer's first discard, 地胡 for both, one of them capped, the match ends
+  // 3. 冷江: the dealer's first discard, 地胡 (大炮) for both, 100 each, the match ends
   await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0, dealer: 0, nDiscards: 1 });
   r = await pg.evaluate('window.__mh');
-  await page('冷江, both computers win the dealer\'s first discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一盘', pays: [-200, 100, 200], sum: 100,
-    parts: [{ unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 15 胡息　名堂 地胡 算 100　本局 100 胡', '你 放炮，扣 100 胡息'] }, { unit: 200, gain: 200, loss: 100, cards: 21, lines: ['合计 20 胡息　名堂 地胡 算 100 红胡 ×2 卡胡 ×2　本局 200 胡（封顶）', '你 放炮，扣 100 胡息'] }],
-    rows: [['你', '-200', '-200', '-700差 0'], ['老周 下局庄', '+100', '100', '+200差 300'], ['阿祁', '+200', '200', '+500差 400']], has: ['本盘结束', '老周、阿祁 满 100 胡'] });
+  await page('冷江, both computers win the dealer\'s first discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一盘', pays: [-200, 100, 100], sum: 0,
+    parts: [{ unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 15 胡息　名堂 地胡 大炮　本局 100 胡', '你 放炮，扣 100 胡息'] }, { unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 20 胡息　名堂 地胡 大炮 红胡 ×2 卡胡 ×2　本局 100 胡', '你 放炮，扣 100 胡息'] }],
+    rows: [['你', '-200', '-200', '-600差 0'], ['老周 下局庄', '+100', '100', '+300差 300'], ['阿祁', '+100', '100', '+300差 300']], has: ['本盘结束', '老周、阿祁 满 100 胡'] });
   // ... and not the first discard: 15 and 80, nobody at 100, the match goes on
   await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0 });
   r = await pg.evaluate('window.__mh');

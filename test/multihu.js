@@ -32,7 +32,7 @@ const QD = { A: '一二壹贰叁四五六七八九肆伍陆', B: '一二贰柒�
 // 冷江 hands that win on 三 with 20 cards:
 //   L  一二(三) 3 + 壹贰叁 6 + 贰柒拾 6 = 15 胡息, seven red cards, no 名堂: 15 胡 (the dealer's first discard: 地胡, counts as 100)
 //   R  碰 四, 碰 五 on the table 1 + 1, 一二(三) 3 + 贰柒拾 6 + 贰柒拾 6 + 二七十 3 = 20 胡息 (卡胡 ×2), ten red cards (红胡 ×2): 80 胡;
-//      the dealer's first discard: 地胡 100 × 2 × 2 = 400, capped at 200
+//      the dealer's first discard: 大炮, a fixed 100 (地胡 is not doubled)
 const LJ = { L: { hand: '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒' }, R: { hand: '一二贰柒拾贰柒拾二七十四五六', melds: [meld('peng', '四'), meld('peng', '五')] }, X: { hand: '一一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆' } };
 
 // o.seats: { seat: hand string | { hand, melds } }; o.say: (p) => answer to 胡 (default yes); o.act: [seat, 'discard' | 'flip']; o.dealer; o.nDiscards; o.scores;
@@ -139,13 +139,13 @@ async function positions() {
   eq(n + ': the discarder loses 15 + 80 = 95; nobody has 100 yet', [r.pays, r.scores, r.g.matchOver(), r.dealer], [[-95, 15, 80], [-95, 15, 80], false, 1]);
   n = '冷江, the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
-  eq(n + ': 地胡 for both: 100, and 100 × 2 × 2 = 400 capped at 200', [r.parts, r.w.winners.map((x) => x.mingtang.names.map((y) => y.id))], [[[1, 15, 100, [-100, 100, 0], null], [2, 20, 200, [-100, 0, 200], null]], [['di'], ['di', 'honghu', 'kahu']]]);
-  eq(n + ': the discarder loses at most 100 to each winner: 200 in all', [r.pays, r.dealer], [[-200, 100, 200], 1]);
-  eq(n + ': both winners are over 100: the match is over and settles by the formula it always had (tens, less the lowest, 3 × own − everybody\'s sum)', [r.g.matchOver(), r.g.settleMatch()], [true, { hu: [-200, 100, 200], a: [0, 300, 400], final: [-700, 200, 500] }]);
-  // tens: -50, 110, 110; less the lowest: 0, 160, 160; 3 × own − 320
+  eq(n + ': 地胡 (大炮) for both: 100 each, the 红胡 and 卡胡 of seat 2 do not double it', [r.parts, r.w.winners.map((x) => x.mingtang.names.map((y) => y.id))], [[[1, 15, 100, [-100, 100, 0], null], [2, 20, 100, [-100, 0, 100], null]], [['di'], ['di', 'honghu', 'kahu']]]);
+  eq(n + ': the discarder loses 100 to each winner: 200 in all', [r.pays, r.dealer], [[-200, 100, 100], 1]);
+  eq(n + ': both winners are on 100: the match is over and settles by the formula it always had (tens, less the lowest, 3 × own − everybody\'s sum)', [r.g.matchOver(), r.g.settleMatch()], [true, { hu: [-200, 100, 100], a: [0, 300, 300], final: [-600, 300, 300] }]);
+  // tens (half away from zero): -60, 110, 110; less the lowest: 0, 170, 170; 3 × own − 340
   n = '冷江, both winners cross 100 from where they stood (seat 1 at 90, seat 2 at 30, the discarder at 40)';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], scores: [40, 90, 30] });
-  eq(n, [r.scores, r.g.matchOver(), r.g.settleMatch().final, r.g.settleMatch().final.reduce((a, b) => a + b, 0)], [[-55, 105, 110], true, [-320, 160, 160], 0]);
+  eq(n, [r.scores, r.g.matchOver(), r.g.settleMatch().final, r.g.settleMatch().final.reduce((a, b) => a + b, 0)], [[-55, 105, 110], true, [-340, 170, 170], 0]);
   n = '冷江, only seat 2 says 胡';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
   eq(n, [r.asked.map((a) => a[0]), r.who, 'winners' in r.w, r.pays, r.passed, r.dealer], [[1, 2], [2], false, [-80, 0, 80], [0, 15, 0], 2]);
@@ -161,8 +161,9 @@ async function positions() {
 // 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). A seeded Math.random deals and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
 // scores after every round go into one hash. MAIN: the hashes main's engine.js gives (it does not know the option and ignores it).
 const MAIN = {
-  qidong: 'b829209d7488bce8e328244cba16fd17b32151634657e8aca8478c223826ddd1', lengjiang: '4f97b3fcaa1a104e36f2c39dae02d39502df99ecd22a726fb37de6dceb1ca3ac', 'qidong-must': '19ea061c27be8c6b7570fa4356cddbbba03b9d690247a2652f4f8ceaa4326c71', 'lengjiang-strict': '5710255c34290146aa58943d06404c8116ef97beb1cba94ad02c2454c3b6d947'
+  qidong: 'b829209d7488bce8e328244cba16fd17b32151634657e8aca8478c223826ddd1', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '19ea061c27be8c6b7570fa4356cddbbba03b9d690247a2652f4f8ceaa4326c71', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
 };
+// The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
 const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
 function seeded(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }

@@ -17,7 +17,7 @@ const eq = (name, got, want) => { checks++; if (JSON.stringify(got) !== JSON.str
 // ---- 1. the table of rule sets
 const MODE_WANT = {
   qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30 }      // 放炮不胡罚 (provisional): a drawn round costs the dealer 10, saying no to a discard that wins costs 30
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100 }      // 放炮不胡罚 (provisional): a drawn round costs the dealer 10, saying no to a discard that wins costs 30
 };
 eq('the rule sets, in the order the start page lists them', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 for (const id of Object.keys(MODE_WANT)) {
@@ -30,8 +30,8 @@ for (const id of Object.keys(MODE_WANT)) {
 
 // ---- 2. the game that is made from each of them. io is not used until a round is played.
 const GAME_WANT = {
-  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, passPenalty: 0, xingBonus: 1, dealerDoubleTiDraw: false },
-  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, xingBonus: 1, dealerDoubleTiDraw: false }
+  qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 0, passPenalty: 0, dapao: 100, xingBonus: 1, dealerDoubleTiDraw: false },
+  lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100, xingBonus: 1, dealerDoubleTiDraw: false }
 };
 for (const id of Object.keys(GAME_WANT)) {
   const g = new E.Game({}, { mode: id });

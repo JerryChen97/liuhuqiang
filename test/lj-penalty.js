@@ -11,6 +11,7 @@
 // Part 2: whole seeded games. 祁东 (as it is played, and with 放炮必胡 and 跑牌自己决定) must hash exactly as main's engine.js does (commit 240434a): 3000 rounds each, every seat
 // declines a win now and then. 冷江 with both penalties set to 0 is main's 冷江 as well; 冷江 as it is played now is another game.
 // The hashes in MAIN were made by this script: ENGINE=<main's engine.js> PRINT=1 node test/lj-penalty.js.
+// The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // Usage: node test/lj-penalty.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
 const path = require('path'), crypto = require('crypto');
@@ -184,7 +185,7 @@ async function positions() {
 // Every question, every event with everything in it, every result and the scores after every round go into one hash.
 const MAIN = {
   qidong: 'cdd8794a8f0b6e59e617146cbc911a47d37266a2a85a274a26845076c421180d', 'qidong-must-pao': '1980169813bea5579b096578f7493a90b16c974bae84470d5c31391584fe6ae2', 'qidong-single-nofang': 'c53128613b64017d30a3e01d06032ffae82a12a2677c500eb86c34a4d063101a',
-  'lengjiang-as-main': '8ea0d7928373871670e6209d2e2be52c6b54518fcfe55d860b78f773786f417b', 'lengjiang-strict-as-main': '1efe67dc3744bc7956a83cd05c2e6fe7585efd0f858ba76ada23088efdb89377'
+  'lengjiang-as-main': 'd8ebff622c67142a1a21c890c4da69c1a760a3c79a115be8197f7450dea04959', 'lengjiang-strict-as-main': '2e09a15f011c53134f9df8147eeed99aa0ff8073b81fea5ca1b351534feb61d5'
 };
 const SEEDED = {
   qidong: [{ mode: 'qidong' }, 3000], 'qidong-must-pao': [{ mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 3000], 'qidong-single-nofang': [{ mode: 'qidong', multiHu: false, mingPao: false }, 3000],
