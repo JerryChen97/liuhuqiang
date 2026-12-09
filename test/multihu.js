@@ -13,13 +13,10 @@
 //     below were made with main's engine.js, commit 49592a9, by this very script: ENGINE=<main's engine.js> PRINT=1 node test/multihu.js).
 // Usage: node test/multihu.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
-const path = require('path'), crypto = require('crypto');
-const E = require(process.env.ENGINE ? path.resolve(process.env.ENGINE) : '../engine.js');
-const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
-const tl = (s) => Array.from(s).map((ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch)));
-let bad = 0, checks = 0;
-const eq = (where, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAIL', where + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); } };
-const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++); return h; };
+const crypto = require('crypto');
+const kit = require('./kit.js'), E = kit.E;      // kit.E is ENGINE's engine.js when ENGINE is set
+const tl = kit.cards, hand0 = kit.hand;
+const { eq, done } = kit.check();
 const meld = (kind, ch) => { const t = tl(ch)[0]; return { kind, t, cards: Array(kind === 'ti' || kind === 'pao' ? 4 : 3).fill(t), hu: { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3] }[kind][t >= 10 ? 1 : 0] }; };
 
 // The card on the table is 三 in every position; the 醒 card that is turned is 四. Red cards are 二 七 十 贰 柒 拾.
@@ -166,26 +163,23 @@ const MAIN = {
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
 const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
-const seeded = E.mulberry32;
 async function games(opts, rounds, seed) {
-  const real = Math.random, rnd = seeded(seed), H = crypto.createHash('sha256');
-  Math.random = () => { throw new Error('Math.random was called: the game and the computers take their numbers from rnd'); };
+  const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
   let g, multi = 0, paoWins = 0, wins = 0;
-  try {
-    const io = {
-      askHu: async (p, h, c) => { H.update('?hu' + p + ',' + h.hu + ',' + c); return rnd() > 0.15; }, askPeng: async (p, c) => { H.update('?peng' + p + ',' + c); return rnd() > 0.15; },
-      askPao: async (p, c, kind) => { H.update('?pao' + p + ',' + c + kind); return rnd() > 0.3; },
-      askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans), askDiscard: async (p, o) => E.AI.discard(g.players[p], o, rnd),
-      event: async (type, d) => { H.update(type + JSON.stringify(d)); }
-    };
-    g = new E.Game(io, Object.assign({ rng: rnd }, opts));
+  await kit.withRandom(kit.noRandom('Math.random was called: the game and the computers take their numbers from rnd'), async () => {
+    const io = kit.scriptedIo({      // 吃 and the card to discard: the computers (AI.chi, AI.discard with its ties from rnd)
+      askHu: (p, h, c) => { H.update('?hu' + p + ',' + h.hu + ',' + c); return rnd() > 0.15; }, askPeng: (p, c) => { H.update('?peng' + p + ',' + c); return rnd() > 0.15; },
+      askPao: (p, c, kind) => { H.update('?pao' + p + ',' + c + kind); return rnd() > 0.3; },
+      event: (type, d) => { H.update(type + JSON.stringify(d)); }
+    }, { rng: rnd, keepEvents: false });
+    g = io.game = new E.Game(io, Object.assign({ rng: rnd }, opts));
     for (let i = 0; i < rounds; i++) {
       const r = await g.playRound();
       if (r.type === 'win') { wins++; if (r.src === 'discard') paoWins++; if (r.winners) multi++; }
       H.update(JSON.stringify(r) + JSON.stringify(g.players.map((p) => [p.score, p.total])) + g.dealer);
       if (g.matchOver()) { H.update(JSON.stringify(g.settleMatch())); g.newMatch(); }
     }
-  } finally { Math.random = real; }
+  });
   return { hash: H.digest('hex'), multi, paoWins, wins };
 }
 async function sameAsMain() {
@@ -206,6 +200,5 @@ async function sameAsMain() {
   if (!process.env.PRINT) await positions();
   await sameAsMain();
   if (process.env.PRINT) return;
-  console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'multihu: all ' + checks + ' checks passed');
-  process.exit(bad ? 1 : 0);
+  process.exit(done({ name: 'multihu' }));
 })();

@@ -11,19 +11,15 @@
 //   * A 死手 is not asked: its 跑 stays automatic. The computers are not asked either way (they always say yes, in ui.js).
 //   * paoAuto true (the default of both rule sets) never calls askPao.
 // Usage: node test/pao.js. Exits 1 on any failure.
-const E = require('../engine.js');
-const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
-const nm = (t) => (t < 10 ? SN[t] : BN[t - 10]);
-const tl = (s) => Array.from(s).map((ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch)));
-let bad = 0, checks = 0;
-const fail = (where, what) => { bad++; console.log('FAIL', where + ':', what); };
-const eq = (where, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) fail(where, 'got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); };
+const E = require('../engine.js'), kit = require('./kit.js');
+const nm = E.cname, tl = kit.cards;
+const K = kit.check(), eq = K.eq;
 
 // Card 五 (4) is the card on the table in every position. JUNK cannot make a group with 五 (no 三 四 六 七 伍) and never forms three of a kind.
 const C = 4, JUNK = '一二八九十壹贰叁陆柒捌玖拾';
 const junk = (n, skip) => { const pool = Array.from(JUNK).filter((ch) => !(skip || '').includes(ch)); if (n > pool.length * 2) throw new Error('not enough junk'); return Array.from({ length: n }, (_, i) => pool[i % pool.length]).join(''); };
 const meld = (kind, ch) => { const t = tl(ch)[0]; return { kind, t, cards: Array(kind === 'ti' || kind === 'pao' ? 4 : 3).fill(t), hu: { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3] }[kind][t >= 10 ? 1 : 0] }; };
-const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++); return h; };
+const hand0 = kit.hand;
 
 // o.opts: Game options. o.seats: { seat: { hand: 'string of cards', melds: [...], dead: true } }. o.say: who says yes to what (hu, pao: seat → bool, chi: seat → plan index or -1).
 // o.act: [seat, card, 'flip' | 'discard']. Returns what the engine asked, did and left behind.
@@ -181,6 +177,6 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
     eq('option: paoAuto false is taken, and shows in game.mode', [mk({ paoAuto: false }).paoAuto, mk({ mode: 'lengjiang', paoAuto: false }).paoAuto, mk({ paoAuto: false }).mode.paoAuto], [false, false, false]);
     eq('option: paoAuto true given explicitly', [mk({ paoAuto: true }).paoAuto, mk({ mode: 'lengjiang', paoAuto: true }).mode.paoAuto], [true, true]);
     eq('option: it does not touch the other switches', [mk({ paoAuto: false }).mingPao, mk({ paoAuto: false }).huDiscard, mk({ paoAuto: false }).mustHuDiscard], [true, true, false]); }
-  console.log('pao.js', { checks, failures: bad });
-  if (bad) process.exit(1);
+  console.log('pao.js', { checks: K.checks, failures: K.fails });
+  if (K.fails) process.exit(1);
 })().catch((e) => { console.error(e); process.exit(1); });

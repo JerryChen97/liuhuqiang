@@ -10,13 +10,10 @@
 // 4. Logs changed by hand: another seat, a card that cannot be played, a yes or no that is not true or false, answers left over, a new match where none is over,
 //    the log of a loaded game. None of them may give a game without saying so: the replay throws, or tells where it went off the log (with an io to go on with, at the changed answer). Seed 0 is a seed.
 // Usage: node test/replay.js [rounds=2000]. SEED=n picks other games. Exits 1 on any failure.
-const E = require('../engine.js');
+const E = require('../engine.js'), kit = require('./kit.js');
 const ROUNDS = +process.argv[2] || 2000, SEED = +process.env.SEED || 20261209;
-let fails = 0, checks = 0;
-const fail = (...a) => { fails++; if (fails <= 10) console.log('FAIL', ...a); };
-const eq = (name, a, b) => { checks++; const x = JSON.stringify(a), y = JSON.stringify(b); if (x !== y) fail(name, x.slice(0, 300), '!==', y.slice(0, 300)); };
-const realRandom = Math.random;
-const noRandom = () => { throw new Error('Math.random was called'); };
+const { eq, fail, done } = kit.check({ limit: 10, width: 300 });
+const noRandom = kit.noRandom('Math.random was called');
 
 // switches picked by a seeded source; the rest of a rule set as it is
 function pickOpts(r) {
@@ -130,8 +127,7 @@ async function part3() {
   const r = E.mulberry32(SEED + 2); let rounds = 0;
   for (let i = 0; i < 8; i++) {
     const opts = pickOpts(r), s = Math.floor(r() * 2 ** 32), dec = Math.floor(r() * 2 ** 32), n = 15, name = JSON.stringify(opts);
-    Math.random = E.mulberry32(s); let a;
-    try { a = await play(opts, n, dec); } finally { Math.random = noRandom; }
+    const a = await kit.withRandom(E.mulberry32(s), () => play(opts, n, dec));
     const b = await play(Object.assign({}, opts, { seed: s }), n, dec);
     eq(name + ': without rng, Math.random seeded, is the game of { seed }: the first event that differs', diffAt(a.trace, b.trace), -1);
     eq(name + ': and the results', a.results, b.results);
@@ -192,8 +188,6 @@ async function part4() {
 }
 
 (async () => {
-  Math.random = noRandom;
-  try { await part1(); await part2(); await part3(); await part4(); } catch (e) { fail('threw', e.stack); } finally { Math.random = realRandom; }
-  console.log(checks + ' checks, ' + fails + ' failures');
-  process.exit(fails ? 1 : 0);
+  try { await kit.withRandom(noRandom, async () => { await part1(); await part2(); await part3(); await part4(); }); } catch (e) { fail('threw', e.stack); }
+  process.exit(done());
 })();

@@ -1,7 +1,7 @@
 // Unit checks of the 放炮罚 pieces that 冷江字牌 plays by: each 名堂 on a hand-built winning hand, how they stack, the 200 cap,
 // the boundaries of the red-card counts, the 冷江 local rule's worked example and the rule pages' one for the match settlement,
 // and who pays what. Every expected value is written out here by hand. Exits 1 on any failure.
-const E = require('../engine.js');
+const E = require('../engine.js'), kit = require('./kit.js');
 let bad = 0;
 const eq = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a !== b) { bad++; console.log('FAIL', name, 'got', a, 'want', b); } };
 // card index: 0-9 = 一..十, 10-19 = 壹..拾; 二 七 十 (1, 6, 9) and 贰 柒 拾 (11, 16, 19) are the red ones
@@ -222,20 +222,12 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
-  const stackedDeck = (order) => {          // the game's rng for playRound's shuffle (from the back, j = floor(random x (i + 1))) that deals `order` first
-    const left = Array(20).fill(4); order.forEach((t) => { if (--left[t] < 0) throw new Error('more than four of ' + t); });
-    const full = order.slice(); for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) full.push(t);
-    const want = Array(80); full.forEach((t, m) => { want[79 - m] = t; });          // deck.pop() takes from the end
-    const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
-    const rs = []; for (let i = 79; i > 0; i--) { const j = deck.slice(0, i + 1).lastIndexOf(want[i]); rs[i] = (j + 0.5) / (i + 1); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-    let i = 79; return () => rs[i--];
-  };
   const dealerHand = [10, 10, 10, 11, 11, 11, 12, 12, 12, 0, 1, 2, 3, 4, 5, 13, 14, 15, 17, 17], c0 = 17;          // 壹壹壹 贰贰贰 叁叁叁 一二三 四五六 肆伍陆 捌捌 + 捌
   const others = []; { const left = Array(20).fill(4); dealerHand.concat([c0]).forEach((t) => { left[t]--; }); for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) others.push(t); }
   const order = []; for (let k = 0; k < 20; k++) { order.push(dealerHand[k]); order.push(others[k]); order.push(others[20 + k]); } order.push(c0);          // dealer 0, then 1 and 2
   const tianRound = async (sayHu) => {
     const asked = []; const g = new E.Game({ askHu: async (p, h, c) => { asked.push([p, h.hu, c]); return sayHu; }, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0], event: async () => {} }, { mode: 'lengjiang' });
-    g.dealer = 0; g.rng = stackedDeck(order); const run = g.playRound();
+    g.dealer = 0; g.rng = kit.stackedDeck(order); const run = g.playRound();
     return { asked, res: await run, g };
   };
   { const t = await tianRound(true);
