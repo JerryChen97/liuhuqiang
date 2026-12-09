@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -247,7 +247,8 @@ const mingtang={names:[{id:'honghu',name:'红胡',kind:'x2'},{id:'sanshihu',name
 G.players.forEach((p,i)=>{p.score=[-10,112,99][i]});
 U.result={type:'win',winner:1,h:{card:16,groups,hu:30},src:'discard',from:N-1,xing:null,unit:200,pays:[0,200,-100],mingtang};
 U.match={hu:[-10,112,99],a:[0,120,110],final:[-230,130,100]};render();})()`;
-const state = (pg) => pg.evaluate("U.result ? 'result' : (U.pending ? U.pending.type : '')");
+// 'result' on the result page, else the type of the question the player is being asked ('' when none): read through window.__app (facade.js), as new checks do
+const state = (pg) => pg.evaluate("(({ screen, ask }) => screen === 'result' ? 'result' : (ask ? ask.type : ''))(__app.state())");
 
 // The player's own 庄 is the same gold chip as on the computers' name tags, first in the score row at the lower left
 // (desktop and phone); the old grey "· 庄" is gone. The chip is only there when the player is dealer, is not covered,
@@ -412,7 +413,7 @@ async function settleFlow(browser, name, w, h) {
     const st = await state(pg);
     if (st === 'result') {
       hands++;
-      const r = await pg.evaluate("({type:U.result.type,match:!!U.match,label:document.querySelector('[data-act=next]').textContent,cols:document.querySelectorAll('.panel thead th').length})");
+      const r = await pg.evaluate("(({result})=>({type:result.type,match:result.match,label:document.querySelector('[data-act=next]').textContent,cols:document.querySelectorAll('.panel thead th').length}))(__app.state())");
       if (r.type === 'win') {
         if (!r.match) fail(tag, 'a player is past 100 胡 but no settlement is shown');
         if (r.label !== '下一盘') fail(tag, 'the button says ' + r.label + ' instead of 下一盘');
@@ -433,9 +434,9 @@ async function settleFlow(browser, name, w, h) {
         await pg.tap('[data-act=next]');
       }
     }
-    else if (st === 'discard') await pg.evaluate('U.pending.resolve(U.pending.opts[0])');
-    else if (st === 'hu' || st === 'peng') await pg.evaluate('U.pending.resolve(' + (st === 'hu') + ')');
-    else if (st === 'chi') await pg.evaluate('U.pending.resolve(null)');
+    else if (st === 'discard') await pg.evaluate('__app.answer(__app.state().ask.options[0])');      // the same answers as before, now through the page's buttons
+    else if (st === 'hu' || st === 'peng') await pg.evaluate('__app.answer(' + (st === 'hu') + ')');
+    else if (st === 'chi') await pg.evaluate('__app.answer(null)');
     await pg.waitForTimeout(60);
   }
   if (!done) fail(tag, 'no hand ended with a win in ' + hands + ' hand(s)');
@@ -2925,6 +2926,102 @@ async function arrangeChecks(browser) {
   // part 6 minutes of the CI's ui job; ARR_GAMES=1 ONLY=arrange runs only these
   await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
 }
+// ---- window.__app (ONLY=facade): the way browser checks read the page and press its buttons (facade.js) --------------------------------------
+// state() agrees with the page (the screen, the rule set and switches on the start page, the hand on the table, the question's buttons, the result page), is plain JSON,
+// and answer() / act() / pick() play a whole hand to the result page and on into the next through the page's own buttons. One phone and the desktop, each rule set on both.
+// A question is answered so that every kind of answer is used: 胡 / 碰 / 跑 yes, 吃 the last way (through the box when there are several), the last card that may be played.
+const FACADE_DOM = `(()=>{const s=__app.state(),st=document.getElementById('stage'),on=(sel)=>[...st.querySelectorAll(sel)].filter((b)=>!b.disabled);
+return {s,json:JSON.stringify(JSON.parse(JSON.stringify(s)))===JSON.stringify(s),start:!!st.querySelector('[data-act=start]'),saves:!!st.querySelector('[data-act=sv-close]'),
+next:!!st.querySelector('.ov [data-act=next]'),mode:(st.querySelector('[data-mode][aria-pressed=true]')||{}).dataset,
+sw:Object.fromEntries(['fang','must','ming','paoauto','multi'].map((k)=>[k,(st.querySelector('[data-act='+k+']')||{getAttribute:()=>null}).getAttribute('aria-checked')])),
+fan:st.querySelectorAll('.fan button').length,cards:on('.fan button').map((b)=>+b.dataset.t),acts:on('[data-act]').map((b)=>b.dataset.act),plans:st.querySelectorAll('[data-plan]').length,deck:(st.textContent.match(/剩\s*(\d+)\s*张/)||[])[1]}})()`;
+async function facadeOne(browser, mode, w, h, isPhone) {
+  const tag = browser.browserType().name() + ' facade ' + (isPhone ? 'phone ' : 'desktop ') + w + 'x' + h + ' ' + mode;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  const look = () => pg.evaluate(FACADE_DOM);
+  let d = await look();
+  if (!d.json) fail(tag, 'state() is not plain JSON');
+  if (d.s.screen !== 'start' || !d.start) fail(tag, 'start page: state says ' + d.s.screen + ', the 开始 button is ' + (d.start ? '' : 'not ') + 'there');
+  if (d.s.phone !== isPhone) fail(tag, 'state().phone is ' + d.s.phone);
+  if (d.s.ask || d.s.hand || d.s.players.length || d.s.result) fail(tag, 'start page: state has table fields ' + JSON.stringify(d.s));
+  // the rule set and its switches
+  await pg.evaluate((m) => __app.pick(m), mode); d = await look();
+  if (d.s.mode !== mode || !d.mode || d.mode.mode !== mode) fail(tag, 'pick: state says ' + d.s.mode + ', the page ' + (d.mode && d.mode.mode));
+  if (d.s.seats !== ENGINE_MODES[mode].n) fail(tag, 'seats: ' + d.s.seats);
+  const swDom = (x) => ({ fang: x.sw.fang, must: x.sw.must, ming: x.sw.ming, pao: x.sw.paoauto, multi: x.sw.multi });
+  for (const flip of [null, 'ming']) {
+    if (flip) { await pg.evaluate((a) => __app.act(a), flip); d = await look(); }
+    const dom = swDom(d);
+    for (const k of Object.keys(dom)) if (dom[k] !== null && dom[k] !== String(d.s.switches[k])) fail(tag, 'switch ' + k + (flip ? ' after ' + flip : '') + ': state ' + d.s.switches[k] + ', page ' + dom[k]);
+  }
+  await pg.evaluate("__app.act('ming')");          // back to the rule set's own 打明跑
+  let threw = await pg.evaluate("(()=>{try{__app.act('no-such-button');return false}catch(e){return true}})()");
+  if (!threw) fail(tag, 'act() of a button that is not there did not throw');
+  threw = await pg.evaluate("(()=>{try{__app.answer(0);return false}catch(e){return true}})()");
+  if (!threw) fail(tag, 'answer() with nothing asked did not throw');
+  await pg.evaluate("__app.act('start')"); await pg.evaluate("__app.act('fast')");          // 快 (the address) → 最快
+  d = await look();
+  if (d.s.screen !== 'table' || d.s.mode !== mode || !d.s.rules || d.s.round !== 1 || !d.s.fastest) fail(tag, 'after start: ' + JSON.stringify({ screen: d.s.screen, mode: d.s.mode, round: d.s.round, fastest: d.s.fastest }));
+  const SEAL = { hu: 'hu', peng: 'peng', pao: 'pao', chi: 'chi' }, asked = {}, bad = {};
+  const once = (k, what) => { if (!bad[k]) fail(tag, what); bad[k] = 1; };
+  let results = 0, chooser = 0, last = null;
+  for (let i = 0; i < 4000 && results < 2; i++) {
+    d = await look(); const s = d.s;
+    if (!d.json) once('json', 'state() is not plain JSON at the table');
+    if (s.screen === 'result') {
+      if (!d.next) once('next', 'state says result but the page has no 下一局 button');
+      if (!s.result || (s.result.type === 'win' && !s.result.winners.length)) once('res', 'result page: ' + JSON.stringify(s.result));
+      if (s.ask) once('resask', 'result page: a question in state');
+      results++; last = s.result;
+      if (results < 2) {
+        await pg.evaluate("__app.act('next')"); await pg.waitForTimeout(100);
+        const n = (await look()).s; if (n.screen !== 'table' || n.round !== 2) fail(tag, 'next: ' + n.screen + ', round ' + n.round);
+      }
+      continue;
+    }
+    if (s.screen !== 'table') { once('scr', 'state says ' + s.screen + ' during a hand'); break; }
+    if (d.next) once('nonext', 'state says table but the result page is shown');
+    const inHand = s.hand.reduce((a, b) => a + b, 0);
+    if (d.fan !== inHand || s.players[0].cards !== inHand) once('fan', 'the hand: state ' + inHand + ' cards (' + s.players[0].cards + '), the page ' + d.fan);
+    if (d.deck != null && +d.deck !== s.deck) once('deck', 'the deck: state ' + s.deck + ', the page ' + d.deck);
+    const a = s.ask;
+    if (!a) { await pg.waitForTimeout(30); continue; }
+    if (s.flying) await pg.waitForTimeout(30);
+    asked[a.type] = (asked[a.type] || 0) + 1;
+    if (a.type === 'discard') {
+      const want = a.options.slice().sort((x, y) => x - y).join(), got = [...new Set(d.cards)].sort((x, y) => x - y).join();
+      if (s.autoArrange && want !== got) once('opts', 'the cards that may be played: state ' + want + ', enabled on the page ' + got);
+      await pg.evaluate((t) => __app.answer(t), a.options[a.options.length - 1]);
+    } else {
+      if (d.acts.indexOf(SEAL[a.type]) < 0 && !(a.type === 'hu' && s.lizhi)) once('seal' + a.type, 'asked ' + a.type + ' but its button is not enabled (' + d.acts.join() + ')');
+      if (a.type === 'chi') {
+        if (!a.options.length) once('plans', 'asked 吃 with no ways in state');
+        if (a.options.length > 1) chooser++;
+        await pg.evaluate((x) => __app.answer(x), a.options.length - 1);
+      } else await pg.evaluate("__app.answer(true)");
+    }
+    const after = (await look()).s.ask;
+    if (after && JSON.stringify(after) === JSON.stringify(a) && a.type !== 'discard') once('ans' + a.type, 'answer(' + a.type + ') left the same question');
+  }
+  if (results < 2) fail(tag, 'the facade did not play two hands to the result page (' + results + ', asked ' + JSON.stringify(asked) + ')');
+  if (!asked.discard) fail(tag, 'no card was played through answer()');
+  // the hands were saved (本地存档): opened again, the start page has the way into the list of saved games, and back
+  await pg.reload(); await pg.waitForTimeout(300);
+  d = await look();
+  if (d.s.screen !== 'start' || !d.start) fail(tag, 'opened again: state says ' + d.s.screen);
+  await pg.evaluate("__app.act('sv-open')"); d = await look();
+  if (d.s.screen !== 'saves' || !d.saves) fail(tag, 'saves: state says ' + d.s.screen + ', the list is ' + (d.saves ? '' : 'not ') + 'there');
+  await pg.evaluate("__app.act('sv-close')"); d = await look();
+  if (d.s.screen !== 'start' || !d.start || d.saves) fail(tag, 'back from the saves: state says ' + d.s.screen);
+  console.log(tag, JSON.stringify({ results, asked, chooser, last: last && { type: last.type, winners: last.winners } }));
+  await ctx.close();
+}
+async function facadeChecks(browser) {
+  for (const mode of ['qidong', 'lengjiang']) { await facadeOne(browser, mode, 390, 700, true); await facadeOne(browser, mode, 1280, 800, false); }
+}
+
 // ---- 本地存档 (ONLY=saves) ---------------------------------------------------------------------------------------------
 // The game is saved by itself into localStorage (hnzp.saves.v1) each time the player is asked for a card and when a round has ended; the start page then has 继续上次的牌局 and 存档.
 // On 320×568, 375×620 and the desktop, 祁东 and 冷江 (one of them with 手动理牌):
@@ -3222,7 +3319,7 @@ async function savesChecks(browser) {
     for (const name of (process.env.BROWSERS || 'chromium').split(',')) { const browser = await pw[name].launch(); for (const [w, h] of GEOM_PHONES) { await startSwitches(browser, name, w, h, true, true); await resultPages(browser, name, w, h, true); } await startSwitches(browser, name, 1280, 800, false, true); await resultPages(browser, name, 1280, 800, false); await browser.close(); }
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
-  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], LAST = ['arrange', 'multi', 'ring', 'saves'],
+  const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'facade', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], LAST = ['arrange', 'multi', 'ring', 'saves'],
     shardOf = (k) => (LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js, ui-2.js, ui-3.js (CI jobs)      // ONLY=dealer,melds: just those parts
   { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
     const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
@@ -3253,6 +3350,7 @@ async function savesChecks(browser) {
     if (part('speed')) await speedChecks(browser, name);
     if (part('huwhy')) await huWhyChecks(browser);
     if (part('chi')) await chiChecks(browser);
+    if (part('facade')) await facadeChecks(browser);
     if (part('lizhi')) await lizhiChecks(browser);
     if (part('curside')) await cursideChecks(browser);
     if (part('fly')) await flyChecks(browser);
