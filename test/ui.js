@@ -2040,7 +2040,7 @@ async function cursideChecks(browser) {
 }
 
 // ---- 飞牌 (ONLY=fly): 吃 碰 偎 提 跑, a card nobody wanted and the winning card fly to their places ----
-// ui.js (flySnap / flyGo) animates, on the redraw of a meld, drop or win event, the tiles of the page as it is after the redraw. Three kinds of page, on both rule sets, three
+// fly.js (flySnap / flyGo) animates, on the redraw of a meld, drop or win event, the tiles of the page as it is after the redraw. Three kinds of page, on both rule sets, three
 // phones and the desktop:
 // 1. flyStep: a game started through the real page with the events frozen; the table 'mid' of the curside checks with a card on it; then, for every seat and every kind of
 //    event (FLY_KINDS: 吃, 吃 with a 比, 碰, 偎, 提, 偎 that becomes 提, 跑, 碰 that becomes 跑, drop, a win on another seat's card, a win on one's own flip), the state is
@@ -2553,7 +2553,7 @@ async function tabRings(browser, name, w, h, isPhone) {
 //    along a stack), every card can be hit: 600 px², the bar of the deep stack gate, on the phones that gate knows (360 px wide and more); on 320x568, which it does not know, 440 px²
 //    (464 was measured on the fullest fan, 10 stacks with one of 4 cards; 600 scaled to that screen would be 474), the buttons of 手动理牌 lie on no card, on no other button and inside the stage;
 //  - whole games from a fixed seed with random moves between the plays: the cards on the table are always the cards of the hand, nothing throws.
-const ARR_KEY = 'hnzp.arrange.v1';          // ARR_KEY in ui.js
+const ARR_KEY = 'hnzp.arrange.v1';          // ARR_KEY in arrange.js
 const STK = require('../stacks.js'), ENG = require('../engine.js'), ARR_COMBOS = require('./hucheck.js').COMBOS;
 const ARR_LAY = { 14: '一二三 五五 七 八 九九九 壹贰 肆 陆', 15: '一二三 五五 七 八 九九九 壹贰 肆 陆 拾', 20: '一二三 五五 七 八 九九九 壹贰 肆陆 柒柒捌 拾拾玖', 21: '一二三 五五 七 八 九九九 壹贰 肆陆 柒柒捌 玖拾拾四' };
 const arrL = (s) => s.split(' ').map((g) => [...g].map((c) => CARD_NAMES.indexOf(c))), arrS = (lay) => lay.map((g) => g.map((t) => CARD_NAMES[t]).join('')).join(' ');
