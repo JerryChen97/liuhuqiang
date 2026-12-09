@@ -2530,7 +2530,7 @@ async function tabRings(browser, name, w, h, isPhone) {
 // Here, on four phones and the desktop, 祁东 (14 and 15 cards) and 冷江 (20 and 21):
 //  - a new player's page has the switch on: no button, note or mark of 手动理牌 is on the table, and the fan is the buttons of stacksOf, disabled as before;
 //  - the switch: start page and chip say the same, a tap flips it, it is stored and survives loading the page again; the top bar keeps every chip inside the stage and clear of the
-//    others in every state (自动 / 手动, 最快, 再点一次：换玩法);
+//    others in every state (自动 / 手动, 最快, 换玩法 armed);
 //  - off: the fan starts as stacksOf; a card goes to another stack and out into a stack of its own by tap + ◀ ▶, by dragging (mouse, and a real touch in Chromium) and with the arrow
 //    keys; a stack of 4 takes no more and 10 stacks (MAXSTACKS) cannot become 11 (each with its line of words); an emptied stack is gone; after every step the table is the model's layout;
 //  - where a dragged card is let go decides what happens, never the direction the drag began in: on another stack or in a gap it moves; only past the upper edge of the fan is it
@@ -2687,12 +2687,11 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
   await press('#stage [data-act=autoarr]'); r = await read();
   if (r.auto !== false || r.stored !== 'manual') fail(tag, 'the chip was pressed: 自动理牌 is ' + r.auto + ', stored ' + r.stored);
   arrTopCheck(tag, 'switch off', r); arrCheck(tag, 'switch just turned off', r, stacksOf(r.hand));
-  // (the phone's bar has no room for the chip beside 再点一次：换玩法: it steps aside for those 3 s)
+  // (with 换玩法 armed the bar holds still: the chip only turns red, 保存并退出 is under the bar)
   for (const auto of [false, true]) {
     await pg.evaluate("U.auto=" + auto + ";U.fast=true;U.speed='fast';G.round=128;G.deck.length=80;U.menuArm=0;render()"); arrTopCheck(tag, (auto ? 'on' : 'off') + ', 最快, 第 128 局', await read());
     await pg.evaluate("U.menuArm=Date.now();render()"); r = await read();
-    if (isPhone) { if (r.chip) fail(tag, '换玩法 armed on the phone: the 理牌 chip is still in the bar'); r.chip = null; r.topbar.forEach((a, i) => { if (!arrIn(a.box, r.stage)) fail(tag, '换玩法 armed: "' + a.text + '" of the top bar is outside the stage'); r.topbar.forEach((b, j) => { if (i < j && arrOv(a.box, b.box) > 0.5) fail(tag, '换玩法 armed: "' + a.text + '" and "' + b.text + '" overlap'); }); }); }
-    else arrTopCheck(tag, (auto ? 'on' : 'off') + ', 最快, 第 128 局, 换玩法 armed', r);
+    arrTopCheck(tag, (auto ? 'on' : 'off') + ', 最快, 第 128 局, 换玩法 armed', r);
   }
   await pg.evaluate("U.auto=false;U.menuArm=0;G.round=1;G.deck.length=40;render()");
   const off = await hint();
@@ -3005,11 +3004,20 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   await pg.screenshot({ path: path.join(OUT, name + '-saves-resumed-' + w + 'x' + h + '-' + mode + '.png') });
   await pg.evaluate('U.lizhi=null');
   // ---- 保存并退出: the armed bar, a copy is made, the start page is back
+  // the first tap on 换玩法: every chip of the top bar stays where it was (a second tap meant for one of them lands on it), the chip turns red, and the line under the bar says
+  // 再点一次「换玩法」就换 and offers 保存并退出, inside the stage and clear of every chip that was there before
+  const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const r=e.getBoundingClientRect();return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
+  const chips0 = await pg.evaluate(CHIPS);
   await press('[data-act=menu]'); await pg.waitForTimeout(60);
-  const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const b=q.parentElement,st=document.getElementById('stage').getBoundingClientRect();const rs=[...b.children].map((e)=>e.getBoundingClientRect()).filter((r)=>r.width);
-return {text:q.textContent,out:rs.filter((r)=>r.left<st.left-0.5||r.right>st.right+0.5).length,over:rs.filter((r,i)=>i&&r.left<rs[i-1].right-0.5).length,area:q.getBoundingClientRect().width*q.getBoundingClientRect().height,menu:b.querySelector('[data-act=menu]').textContent}})()`);
-  if (!bar || bar.text !== '保存并退出' || bar.menu !== '再点一次：换玩法') fail(tag, 'after one tap on 换玩法 the bar must offer 保存并退出 beside 再点一次：换玩法: ' + JSON.stringify(bar));
-  else if (bar.out || bar.over) fail(tag, 'the armed top bar leaves the stage or its chips lie on each other: ' + JSON.stringify(bar));
+  const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const d=q.closest('.mdrop'),st=document.getElementById('stage').getBoundingClientRect(),r=q.getBoundingClientRect(),m=document.querySelector('#stage [data-act=menu]');
+const before=${JSON.stringify(chips0)},hit=before.filter((c)=>Math.min(r.right,c[4])-Math.max(r.left,c[2])>0.5&&Math.min(r.bottom,c[5])-Math.max(r.top,c[3])>0.5).map((c)=>c[0]);
+return {text:q.textContent,say:d?d.textContent.replace(q.textContent,''):null,inStage:r.left>=st.left-0.5&&r.right<=st.right+0.5&&r.top>=st.top-0.5&&r.bottom<=st.bottom+0.5,hit,area:r.width*r.height,menu:m.textContent,red:getComputedStyle(m).backgroundColor,chips:${CHIPS}}})()`);
+  if (!bar || bar.text !== '保存并退出' || bar.say !== '再点一次「换玩法」就换' || bar.menu !== '换玩法' || bar.red !== 'rgb(200, 64, 42)') fail(tag, 'after one tap on 换玩法 the line under the bar must say 再点一次「换玩法」就换 and offer 保存并退出, the chip turned red: ' + JSON.stringify(bar));
+  else {
+    const fa = chips0.filter((c) => c[0] === 'fast').map((c) => (c[4] - c[2]) * (c[5] - c[3]))[0];
+    if (!bar.inStage || bar.hit.length || !(bar.area >= fa - 1)) fail(tag, '保存并退出 must be inside the stage, no smaller than the 速度 chip (' + fa + ' px²), and on no chip that was in the bar before: ' + JSON.stringify([bar.inStage, bar.hit, bar.area]));
+    if (JSON.stringify(bar.chips.map((c) => [c[0]].concat(c.slice(2)))) !== JSON.stringify(chips0.map((c) => [c[0]].concat(c.slice(2))))) fail(tag, 'the chips of the top bar moved when 换玩法 was tapped once: ' + JSON.stringify(chips0) + ' → ' + JSON.stringify(bar.chips));
+  }
   if (bar) { await press('[data-act=svquit]'); await pg.waitForTimeout(350); }
   const st1 = await pg.evaluate(`({started:U.started,row:${SV_ROW}})`), ids1 = JSON.parse(await stored()).slots.map((x) => x.name);
   if (st1.started || st1.row.open !== '存档（2）' || ids1.length !== 2 || ids1[1] !== ENGINE_MODES[mode].name + ' 第 ' + b0.round + ' 局') fail(tag, '保存并退出 must make a named copy and go back to the start page: ' + JSON.stringify([st1.started, st1.row.open, ids1]));
