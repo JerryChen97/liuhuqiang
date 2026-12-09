@@ -346,7 +346,8 @@ async function run(variant, R) {
       const over = g.players.some((p) => p.score >= 100);
       if (over !== g.matchOver()) viol('matchOver', { over });
       if (over) {
-        const rd = g.players.map((p) => (p.score < 0 ? -1 : 1) * Math.round(Math.abs(p.score) / 10) * 10 + 0),   // half away from zero: -15 -> -20 lo = Math.min(...rd), a = rd.map((v) => v - lo), sum = a.reduce((x, y) => x + y, 0);
+        // tens, half away from zero: -15 -> -20
+        const rd = g.players.map((p) => (p.score < 0 ? -1 : 1) * Math.round(Math.abs(p.score) / 10) * 10 + 0), lo = Math.min(...rd), a = rd.map((v) => v - lo), sum = a.reduce((x, y) => x + y, 0);
         const fin = a.map((v) => (N - 1) * v - (sum - v)), m = g.settleMatch();
         if (m.final.join() !== fin.join() || m.a.join() !== a.join()) viol('settlement', { m, fin });
         if (fin.reduce((x, y) => x + y, 0) !== 0) viol('settlementSum', { fin });
