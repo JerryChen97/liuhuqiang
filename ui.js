@@ -101,7 +101,7 @@ function backs(n) {
   return h;
 }
 // 囤 × 番 (祁东) shows running points; 放炮罚 shows the 胡息 of the running match (full: with the 100 to reach)
-const scoreText = (pl, full) => G.scoring !== 'fangpao' ? (pl.score > 0 ? '+' : '') + pl.score + ' 分' : full ? '本盘 ' + pl.score + ' / ' + G.matchTarget + ' 胡' : pl.score + ' 胡';
+const scoreText = (pl, full) => SCORE_VIEW[G.scoring].score(pl, full);
 // the 庄 mark: one helper for every seat, so the human seat gets the same gold chip as the three computers
 const dealerTag = (i) => (G.dealer === i ? ' <span class="zh">庄</span>' : '');
 function pill(i, style) {
@@ -212,33 +212,64 @@ const qdTable = (r) => '<table style="border-collapse:collapse;min-width:260px">
 // change for the round on top (it is what the round comes to, so it is in view without scrolling), then every winner's hand and sum, one under the other: .mw, with the
 // winner's seat, share and gain in data- attributes for test/ui.js. The hands do not all fit on a phone, so .mrb scrolls inside the panel and the button stays under it.
 function multiHtml(r) {
-  const fp = G.scoring === 'fangpao', n = r.winners.length;
+  const v = SCORE_VIEW[G.scoring], n = r.winners.length;
   return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:14px"><h2 style="margin:0;white-space:nowrap;font:900 56px ' + SERIF + ';color:#E8B84A;letter-spacing:6px">一炮多响</h2>' +
     '<span class="mut">' + NAMES[r.from] + ' 打出 ' + cname(r.h.card) + '，' + ['', '', '两', '三'][n] + '家同胡</span></div>' +
-    '<div class="mres">' + (fp ? fpTable(r) : qdTable(r)) + r.winners.map((x) => '<div class="mw" data-w="' + x.winner + '" data-unit="' + x.unit + '" data-gain="' + x.pays[x.winner] + '" data-loss="' + (-x.pays[r.from]) + '">' +
-      '<div class="mwh"><b class="gold">' + NAMES[x.winner] + ' 胡了</b>' + (x.winner === r.winner ? ' <span class="zh">下局庄</span>' : '') + ' <span class="mut">+' + x.pays[x.winner] + (fp ? ' 胡' : ' 分') + '</span></div>' + (fp ? fpPart(x, r) : qdPart(x, r)) + '</div>').join('') + '</div>' + (fp ? fpBanner() : '');
+    '<div class="mres">' + v.table(r) + r.winners.map((x) => '<div class="mw" data-w="' + x.winner + '" data-unit="' + x.unit + '" data-gain="' + x.pays[x.winner] + '" data-loss="' + (-x.pays[r.from]) + '">' +
+      '<div class="mwh"><b class="gold">' + NAMES[x.winner] + ' 胡了</b>' + (x.winner === r.winner ? ' <span class="zh">下局庄</span>' : '') + ' <span class="mut">+' + x.pays[x.winner] + v.unit + '</span></div>' + v.part(x, r) + '</div>').join('') + '</div>' + v.banner();
 }
 function resultHtml() {
   const r = U.result; if (!r) return '';
-  const fp = G.scoring === 'fangpao', N = G.n, cn = ['', '', '两', '三'][N - 1];
+  const v = SCORE_VIEW[G.scoring];
   let body;
-  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px ' + SERIF + '">黄牌</h2><p class="mut" style="margin:0 0 24px">' + (fp && r.pays[G.dealer] < 0 ? '牌墩摸完没有人胡，庄家（' + NAMES[G.dealer] + '）扣 ' + (-r.pays[G.dealer]) + ' 胡息，庄家不变。' : '牌墩摸完没有人胡，庄家不变。') + '</p>' + (fp ? fpTable(r) + fpBanner() : '');
+  if (r.type === 'huang') body = '<h2 style="margin:0 0 12px;font:900 56px ' + SERIF + '">黄牌</h2><p class="mut" style="margin:0 0 24px">' + v.huang(r) + '</p>' + v.huangMore(r);
   else if (r.winners) return '<div class="ov"><div class="panel mr" style="max-height:' + (U.H - (U.phone ? 64 : 100)) + 'px"><div class="mrb">' + multiHtml(r) + '</div><div class="act"><button class="big" data-act="next">' + (U.match ? '下一盘' : '下一局') + '</button></div></div></div>';
   else {
     const w = r.winner, win = '<h2 style="margin:0;white-space:nowrap;font:900 56px ' + SERIF + ';color:#E8B84A;letter-spacing:6px">' + (w === 0 ? '胡了' : NAMES[w] + ' 胡了') + '</h2>';
-    if (fp) {
-      const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮' : r.from === w ? '自摸' : NAMES[r.from] + ' 翻出（堂出）';
-      body = '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
-        '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + fpPart(r, r) + fpTable(r) + '</div>' + fpBanner();
-    } else {
-      const op = r.h.opening;
-      const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (op ? '' : r.from === w ? '自摸，' : NAMES[r.from] + ' 翻出，') + cn + '家各付一份';
-      body = '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">' + (op ? '起手 ' + (op === '3ti' ? '3 提' : '5 坎') + '，直接胡' : '胡 ' + cname(r.h.card)) + ' · ' + how + '</span></div>' +
-        '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
-    }
+    body = v.win(r, win);
   }
   return '<div class="ov"><div class="panel">' + body + '<div class="act"><button class="big" data-act="next">' + (U.match ? '下一盘' : '下一局') + '</button></div></div></div>';
 }
+// 算分 as the page shows it, one entry per value of Game's `scoring` (engine.js SCORERS). G is the game in play; m (rules) is a rule set of MODES, before a game starts.
+//   score(pl, full)  a seat's running score (full: the long form under the player's own hand)
+//   unit             after a winner's gain on the 一炮多响 page
+//   part(x, r) / table(r) / banner()  one winner's hand and sum / everybody's change / the end of a match (r: the result, x: it or one of its winners)
+//   huang(r) / huangMore(r)  the sentence of a drawn round / what follows it
+//   win(r, win)      the page of one winner under its heading
+//   chip()           the chip of the top bar (desktop) that says how the game is scored, or ''
+//   rules(m)         the start page's line 算分：…
+const SCORE_VIEW = {
+  // 囤 × 番 (祁东) shows running points
+  share: {
+    score: (pl) => (pl.score > 0 ? '+' : '') + pl.score + ' 分',
+    unit: ' 分',
+    part: (x, r) => qdPart(x, r), table: (r) => qdTable(r), banner: () => '',
+    huang: () => '牌墩摸完没有人胡，庄家不变。', huangMore: () => '',
+    win(r, win) {
+      const w = r.winner, cn = ['', '', '两', '三'][G.n - 1], op = r.h.opening;
+      const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (op ? '' : r.from === w ? '自摸，' : NAMES[r.from] + ' 翻出，') + cn + '家各付一份';
+      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">' + (op ? '起手 ' + (op === '3ti' ? '3 提' : '5 坎') + '，直接胡' : '胡 ' + cname(r.h.card)) + ' · ' + how + '</span></div>' +
+        '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
+    },
+    chip: () => '',
+    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红 3 番，自摸 2 番。'
+  },
+  // 放炮罚 (冷江) shows the 胡息 of the running match (full: with the 100 to reach)
+  fangpao: {
+    score: (pl, full) => (full ? '本盘 ' + pl.score + ' / ' + G.matchTarget + ' 胡' : pl.score + ' 胡'),
+    unit: ' 胡',
+    part: (x, r) => fpPart(x, r), table: (r) => fpTable(r), banner: () => fpBanner(),
+    huang: (r) => (r.pays[G.dealer] < 0 ? '牌墩摸完没有人胡，庄家（' + NAMES[G.dealer] + '）扣 ' + (-r.pays[G.dealer]) + ' 胡息，庄家不变。' : '牌墩摸完没有人胡，庄家不变。'),
+    huangMore: (r) => fpTable(r) + fpBanner(),
+    win(r, win) {
+      const w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮' : r.from === w ? '自摸' : NAMES[r.from] + ' 翻出（堂出）';
+      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
+        '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + fpPart(r, r) + fpTable(r) + '</div>' + fpBanner();
+    },
+    chip: () => '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>',
+    rules: (m) => '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '')
+  }
+};
 // ---- 本地存档: saves.js (loaded before this file). Its state on U is set up here, where U is ----
 U.sv = null; U.svNote = ''; U.svSaid = false; U.svMsg = '';
 U.gid = null;
@@ -252,7 +283,7 @@ function startHtml() {
   // with 跑牌自动进行 off a 跑 is asked, so the third one moves 跑 from what happens by itself to what the player decides.
   return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' + svRow() +
     '<div class="modes">' + modes + '</div>' +
-    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + (m.scoring === 'fangpao' ? '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '') : '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红 3 番，自摸 2 番。') + '</li></ul>' +
+    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + SCORE_VIEW[m.scoring].rules(m) + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
     // 放炮必胡 means something only while 放炮 is on: with 放炮 off the switch is not drawn at all (it keeps its value for when 放炮 is turned on again)
     (U.fang ? '<button class="chip tog" data-act="must" role="switch" aria-checked="' + U.must + '">放炮必胡：' + (U.must ? '开' : '关') + '</button>' : '') +
@@ -596,7 +627,7 @@ function draw() {
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
-    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(54, 20, 32) +
+    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + SCORE_VIEW[G.scoring].chip() + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(54, 20, 32) +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div class="dkp" style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
