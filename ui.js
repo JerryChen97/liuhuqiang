@@ -56,8 +56,8 @@ function layNow() {
   return U.lay;
 }
 const fanStep = (n) => (n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0);
-// the chip of the top bar. The phone's bar is full: the chip is shorter there (自动理牌 / 手动理牌), and steps aside for the 3 s that 换玩法 asks for its second tap
-const arrChip = (h) => (U.phone && Date.now() - U.menuArm < 3000 ? '' : '<button class="chip" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开，点一下改成自己理牌' : '关，点一下改回自动') + '" style="border:0;cursor:pointer;height:' + h + 'px">' + (U.phone ? (U.auto ? '自动理牌' : '手动理牌') : '理牌：' + (U.auto ? '自动' : '手动')) + '</button>');
+// the chip of the top bar. The phone's bar is full: the chip is shorter there (自动理牌 / 手动理牌)
+const arrChip = (h) => ('<button class="chip" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开，点一下改成自己理牌' : '关，点一下改回自动') + '" style="border:0;cursor:pointer;height:' + h + 'px">' + (U.phone ? (U.auto ? '自动理牌' : '手动理牌') : '理牌：' + (U.auto ? '自动' : '手动')) + '</button>');
 const ARR_ERR = { full: '这一摞已经有 4 张了', end: '这一边没有地方可放了' };
 const arrErr = (err) => (err === 'cap' ? '已经有 ' + U.lay.length + ' 摞，不能再新开一摞' : ARR_ERR[err] || '');
 const arrNote = () => (!U.auto && U.arrNote ? '<br><span class="mut arn" style="font-size:12px">' + U.arrNote + '</span>' : '');
@@ -319,7 +319,7 @@ function svAuto(at) {
 const svUiSig = () => JSON.stringify([U.lizhi ? [U.lizhi.sig, !!U.lizhi.auto] : null, !U.auto && U.lay ? U.lay : null]);
 function svTouch() { if (U.started && !U.result && U.pending && U.pending.type === 'discard' && U.svUi != null && U.svUi !== svUiSig()) { U.svUi = svUiSig(); svAuto({ type: 'discard', p: 0 }); } }
 const svNote = () => (U.svNote ? '<br><span class="mut svw" style="font-size:12px">' + U.svNote + '</span>' : '');
-// 保存并退出 (the chip beside 再点一次：换玩法): a copy of the 'auto' slot, which is the game as it stood when the player was last asked for a card, under a name of its own
+// 保存并退出 (the chip under the top bar once 换玩法 was tapped, menuDrop): a copy of the 'auto' slot, which is the game as it stood when the player was last asked for a card, under a name of its own
 function svQuit() {
   // gid: the 'auto' slot must be this game's, not one of a game left before 开始 was pressed (a new game is at 第 1 局 too)
   const s = svRead(), a = s.slots.find((x) => x.id === 'auto'), o = a && svOpen(a);
@@ -693,7 +693,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + (Date.now() - U.menuArm < 3000 ? '' : '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>') + menuChip(34) + '</div>' +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div class="dkp" aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
     (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
@@ -708,9 +708,16 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
 // Switching rule set restarts the page (scores start from zero again), so the chip needs a second tap within 3 s.
+// 换玩法 takes two taps within 3 s. After the first the chip turns red and keeps its place and size, so that nothing else in the top bar moves; the line under the bar says so and
+// offers 保存并退出 (menuDrop), below the bar, where no chip of the bar was: a second tap meant for 速度 or 理牌 cannot land on it
 function menuChip(h) {
   const armed = Date.now() - U.menuArm < 3000;
-  return (armed ? '<button class="chip" data-act="svquit" aria-label="保存并退出：把这一局另存一份，回到开局页" style="border:0;cursor:pointer;height:' + h + 'px">保存并退出</button>' : '') + '<button class="chip" data-act="menu" style="border:0;cursor:pointer;height:' + h + 'px' + (armed ? ';background:#C8402A;color:#fff' : '') + '">' + (armed ? '再点一次：换玩法' : '换玩法') + '</button>';
+  return '<button class="chip" data-act="menu"' + (armed ? ' aria-label="再点一次换玩法"' : '') + ' style="border:0;cursor:pointer;height:' + h + 'px' + (armed ? ';background:#C8402A;color:#fff' : '') + '">换玩法</button>';
+}
+function menuDrop(top, right, h) {
+  if (!(Date.now() - U.menuArm < 3000)) return '';
+  return '<div class="mdrop" style="position:absolute;right:' + right + 'px;top:' + top + 'px;z-index:30;display:flex;align-items:center;gap:8px;padding:4px 4px 4px 10px;border-radius:10px;background:rgba(15,24,21,.88)">' +
+    '<span style="font-size:13px;color:#EFEADB;white-space:nowrap">再点一次「换玩法」就换</span><button class="chip" data-act="svquit" aria-label="保存并退出：把这一局另存一份，回到开局页" style="border:0;cursor:pointer;height:' + h + 'px">保存并退出</button></div>';
 }
 // Desktop seats around the table: 对家 on top (four players only), 上家 or 对家's neighbour on the left, 下家 on the right.
 function seatTop(i) {
@@ -777,7 +784,7 @@ function draw() {
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
-    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' +
+    '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + (G.scoring === 'fangpao' ? '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>' : '') + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(54, 20, 32) +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
     // center
     '<div style="position:absolute;left:' + ((N === 3 ? 430 : 400) + (side === 'left' ? 80 : 0)) + 'px;top:356px;width:160px;text-align:center"><div class="dkp" style="position:relative;height:62px">' + (G.deck.length ? '<div class="s bk" style="width:150px;height:46px;left:0;top:12px"></div><div class="s bk" style="width:150px;height:46px;left:5px;top:6px"></div><div class="s bk" style="width:150px;height:46px;left:10px;top:0"></div>' : '') + '</div><div style="font-size:13px;color:#D9E0D8;margin-top:6px">牌墩剩 <b class="gold" style="font-size:17px">' + G.deck.length + '</b> 张</div></div>' + cur +
