@@ -3012,6 +3012,52 @@ return {text:q.textContent,out:rs.filter((r)=>r.left<st.left-0.5||r.right>st.rig
       return { asked, n0, n1: JSON.parse(localStorage.getItem(k2)).slots.length, msg: U.msg, started: U.started }; }, SV_KEY);
     if (!fresh.asked && (fresh.n1 !== fresh.n0 || !fresh.started || fresh.msg !== '这一局还没有能存的进度：等轮到你打牌时再存')) fail(tag, '保存并退出 right after 开始 copied the game left before, or said nothing: ' + JSON.stringify(fresh));
     await load(); }
+  // ---- 开始 while the 'auto' slot holds a game: that game is kept as the slot 'prev' (开新局之前的牌局), one such slot only, not when a copy of it is on the list already,
+  // not when the list is full; taking it up swaps it with the running game; a renamed 'prev' is a slot of its own; taking up any other slot keeps the running game as 'prev'
+  { const before = await stored(), autoA = JSON.parse(before).slots.find((x) => x.id === 'auto');
+    const ids = () => stored().then((t) => JSON.parse(t).slots), gidOf = (sl, id) => { const x = sl.find((y) => y.id === id); return x ? x.data.gid : null; };
+    const fresh = async () => { await load(); await pickMode(); await press('[data-act=start]'); await play((q) => q.t === 'discard'); };
+    const goList = async (name) => { await load(); await press('[data-act=sv-open]'); await pg.waitForTimeout(60); const L = await pg.evaluate(SV_LIST), i = L ? L.rows.findIndex((x) => x.name === name) : -1;
+      if (i < 0) { fail(tag, 'the list must show ' + name + ': ' + JSON.stringify(L && L.rows.map((x) => x.name))); return false; } await press('[data-act=sv-go-' + i + ']'); await pg.waitForTimeout(300); return true; };
+    await pg.evaluate(([k2, g]) => localStorage.setItem(k2, JSON.stringify({ v: 1, slots: [g, { id: 'sdup', name: '同一刻的副本', t: g.t, data: g.data }] })), [SV_KEY, autoA]);
+    await fresh(); const s1 = await ids(), gB = gidOf(s1, 'auto');
+    if (s1.length !== 2 || s1.some((x) => x.id === 'prev') || gB === autoA.data.gid) fail(tag, '开始 must not keep a game whose copy of the same moment is on the list: ' + JSON.stringify(s1.map((x) => x.id)));
+    await fresh(); const s2 = await ids(), p2 = s2.filter((x) => x.id === 'prev'), gC = gidOf(s2, 'auto');
+    if (p2.length !== 1 || p2[0].data.gid !== gB || gC === gB) fail(tag, '开始 must keep the game left as 开新局之前的牌局: ' + JSON.stringify(s2.map((x) => x.id + ':' + x.data.gid)));
+    await fresh(); const s3 = await ids(), p3 = s3.filter((x) => x.id === 'prev'), gD = gidOf(s3, 'auto');
+    if (p3.length !== 1 || p3[0].data.gid !== gC || s3.length !== s2.length) fail(tag, 'a second 开始 must put the game just left in place of the older 开新局之前的牌局: ' + JSON.stringify(s3.map((x) => x.id + ':' + x.data.gid)));
+    if (await goList('开新局之前的牌局')) {
+      const s4 = await ids(), on = await pg.evaluate('({started:U.started,gid:U.gid})');
+      if (!on.started || on.gid !== gC || gidOf(s4, 'auto') !== gC || gidOf(s4, 'prev') !== gD || s4.length !== s3.length) fail(tag, '继续 on 开新局之前的牌局 must swap it with the running game: ' + JSON.stringify([on, s4.map((x) => x.id + ':' + x.data.gid)]));
+    }
+    // 改名 makes it a slot of its own: the next 开始 leaves it alone
+    await load(); await press('[data-act=sv-open]'); await pg.waitForTimeout(60);
+    { const L = await pg.evaluate(SV_LIST), i = L ? L.rows.findIndex((x) => x.name === '开新局之前的牌局') : -1;
+      if (i < 0) fail(tag, 'after 继续 on it, the game that was running must be 开新局之前的牌局 in the list'); else await press('[data-act=sv-ren-' + i + ']'); await pg.waitForTimeout(40); await pg.fill('#stage .svin', '留着的那局'); await press('[data-act=sv-ok-' + i + ']'); await pg.waitForTimeout(60); }
+    await fresh(); const s5 = await ids(), kept = s5.find((x) => x.name === '留着的那局'), gE = gidOf(s5, 'auto');
+    if (!kept || kept.id === 'prev' || kept.data.gid !== gD || gidOf(s5, 'prev') !== gC) fail(tag, 'a renamed 开新局之前的牌局 must stay, and the game left goes into a new one: ' + JSON.stringify(s5.map((x) => x.id + ':' + x.name + ':' + x.data.gid)));
+    // 继续 on another slot keeps the running game
+    if (await goList('留着的那局')) { const s6 = await ids(); if (gidOf(s6, 'auto') !== gD || gidOf(s6, 'prev') !== gE) fail(tag, '继续 on a saved copy must keep the running game as 开新局之前的牌局: ' + JSON.stringify(s6.map((x) => x.id + ':' + x.data.gid))); }
+    // 继续 on an older copy of the running game itself keeps the later moment of it
+    if (await goList('同一刻的副本')) {
+      const p0 = await pg.evaluate('G.players[0].played||0'); await pg.evaluate('U.pending.resolve(U.pending.opts[0])'); await play((q) => q.t === 'discard' && q.played > p0);
+      const later = (await ids()).find((x) => x.id === 'auto');
+      if (await goList('同一刻的副本')) { const s8 = await ids(), pv = s8.find((x) => x.id === 'prev');
+        if (!pv || pv.data.gid !== autoA.data.gid || pv.t !== later.t) fail(tag, '继续 on an older copy of the running game must keep its later moment as 开新局之前的牌局: ' + JSON.stringify(s8.map((x) => x.id + ':' + x.t))); }
+    }
+    // a full list: 开始 keeps nothing more
+    await pg.evaluate(([k2, g]) => { const st = JSON.parse(localStorage.getItem(k2)); st.slots = st.slots.filter((x) => x.id !== 'prev'); let i = 0; while (st.slots.length < 10) { const c = JSON.parse(JSON.stringify(g)); c.id = 'full' + i++; c.name = '满' + i; c.data.gid = 'z' + i; st.slots.push(c); } localStorage.setItem(k2, JSON.stringify(st)); }, [SV_KEY, autoA]);
+    const g0 = gidOf(await ids(), 'auto'); await fresh(); const s7 = await ids();
+    if (s7.length !== 10 || s7.some((x) => x.id === 'prev') || gidOf(s7, 'auto') === g0) fail(tag, 'with ten slots 开始 must keep no 开新局之前的牌局 and still save the new game: ' + JSON.stringify(s7.map((x) => x.id)));
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load();
+    // a slot the page cannot draw: 继续 on the start page and in the list say so where the player looks
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load();
+    const fl = await pg.evaluate(() => { const d0 = draw; draw = () => { draw = d0; throw new Error('test'); }; document.querySelector('#stage [data-act=sv-cont]').click(); const m = document.querySelector('#stage .svr .svm'); return { started: U.started, line: m ? m.textContent : null }; });
+    if (fl.started || !fl.line || fl.line.indexOf('读不了') < 0) fail(tag, '继续 that fails must say so under the row of saves: ' + JSON.stringify(fl));
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load(); await press('[data-act=sv-open]'); await pg.waitForTimeout(60);
+    const fg = await pg.evaluate(() => { const d0 = draw; draw = () => { draw = d0; throw new Error('test'); }; document.querySelector('#stage [data-act=sv-go-1]').click(); const m = document.querySelector('#stage .svm'); return { list: !!U.sv, line: m ? m.textContent : null }; });
+    if (!fg.list || fg.line !== '这份存档读不了') fail(tag, '继续 in the list that fails must keep the list open and say so: ' + JSON.stringify(fg));
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load(); }
   // ---- the copy is taken up from the list, a card is played, the round is played out; on the result page the page is loaded again
   await press('[data-act=sv-open]'); await pg.waitForTimeout(60); await press('[data-act=sv-go-1]'); await pg.waitForTimeout(300);
   const again = JSON.parse(await pg.evaluate(SV_STATE));
