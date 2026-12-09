@@ -2968,7 +2968,10 @@ async function facadeOne(browser, mode, w, h, isPhone) {
   const SEAL = { hu: 'hu', peng: 'peng', pao: 'pao', chi: 'chi' }, asked = {}, bad = {};
   const once = (k, what) => { if (!bad[k]) fail(tag, what); bad[k] = 1; };
   let results = 0, chooser = 0, last = null, deckSeen = 0;
-  for (let i = 0; i < 4000 && results < 2; i++) {
+  // at least two hands, and on until the player has played a card and the page has shown 剩 N 张 (a hand can end before the player is asked anything:
+  // a win at the deal, or a computer winning on the first cards), at most 8
+  const enough = () => results >= 2 && asked.discard && deckSeen;
+  for (let i = 0; i < 16000 && !enough() && results < 8; i++) {
     d = await look(); const s = d.s;
     if (!d.json) once('json', 'state() is not plain JSON at the table');
     if (s.screen === 'result') {
@@ -2976,9 +2979,9 @@ async function facadeOne(browser, mode, w, h, isPhone) {
       if (!s.result || (s.result.type === 'win' && !s.result.winners.length)) once('res', 'result page: ' + JSON.stringify(s.result));
       if (s.ask) once('resask', 'result page: a question in state');
       results++; last = s.result;
-      if (results < 2) {
+      if (!enough() && results < 8) {
         await pg.evaluate("__app.act('next')"); await pg.waitForTimeout(100);
-        const n = (await look()).s; if (n.screen !== 'table' || n.round !== 2) fail(tag, 'next: ' + n.screen + ', round ' + n.round);
+        const n = (await look()).s; if (n.screen !== 'table' || n.round === s.round) fail(tag, 'next: ' + n.screen + ', round ' + n.round + ' after round ' + s.round);
       }
       continue;
     }
