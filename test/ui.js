@@ -1127,7 +1127,7 @@ function lzSetup({ hand, own, names, keep }) {
   for (const ch of hand) G.players[0].hand[names.indexOf(ch)]++;
   G.players[0].melds = [{ kind: own || 'peng', t: 19, cards: [19, 19, 19], hu: G.minHu }];
   for (let i = 1; i < N; i++) for (const t of [8, 8, 9, 9, 11, 11]) G.players[i].hand[t]++;          // 九九 十十 贰贰: none of the cards put on the table below can be claimed by a computer
-  U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.msg = ''; if (!keep) { U.lizhi = null; U.lzNote = 0; }
+  U.result = null; U.match = null; U.over = false; U.pending = null; U.chooser = false; U.sel = null; U.msg = ''; if (!keep) { U.lizhi = null; U.lzNote = 0; }
   window.__seen = [];
   if (!window.__render0) { window.__render0 = render; render = function () { window.__render0(); window.__seen.push([U.msg, U.pending ? U.pending.type : null]); }; }          // every redraw: what the table said and what it asked
   render();
@@ -1346,6 +1346,11 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   try { await pg.waitForFunction("U.msg.indexOf('坐庄') >= 0", null, { timeout: 5000 }); } catch (e) { fail(tag, 'the new round was not dealt'); }
   const dealt = await read();
   if (before !== '12' || dealt.lizhi !== null || dealt.tag || (dealt.pill && dealt.pill.on)) fail(tag, 'a new deal: 立直 was ' + JSON.stringify(before) + ' before and is ' + JSON.stringify(dealt.lizhi) + ' after (mark ' + JSON.stringify(dealt.tag) + '), want it on before and gone after');
+  // a round that has just ended (黄牌 here; a win is the same): while its message is up and before the result page, 立直 is not on offer although the hand still waits and nothing is asked
+  await set({});
+  const ended = await pg.evaluate(async () => { const n0 = document.querySelectorAll('#stage [data-act=lizhi]').length, p = G.emit('huang', { pays: G.players.map(() => 0) });
+    await new Promise((r) => setTimeout(r, 30)); const n1 = document.querySelectorAll('#stage [data-act=lizhi]').length; await p; return { n0, n1, n2: document.querySelectorAll('#stage [data-act=lizhi]').length }; });
+  if (ended.n0 !== 1 || ended.n1 || ended.n2) fail(tag, 'a round that has ended must not offer 立直 until the next deal: buttons before / during / after the 黄牌 message ' + JSON.stringify(ended));
   console.log(tag, JSON.stringify({ pill: off.seals[0] && off.seals[0].slice(3), seal: chi.slice(5), forced: LZ_FORCED.length }));
   await ctx.close();
 }

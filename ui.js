@@ -323,7 +323,7 @@ function svQuit() {
 function svResume(slot) {
   const o = svOpen(slot); if (!o) return false;
   const at = o.g.at;
-  G = o.g; if (at.type === 'end') G.at = null; U.gid = typeof slot.data.gid === 'string' ? slot.data.gid : svGid(); setSeats(G.n); U.started = true; U.sv = null; U.pending = null; U.sel = null; U.chooser = false; U.pick = G.mode.id;
+  G = o.g; U.over = false; if (at.type === 'end') G.at = null; U.gid = typeof slot.data.gid === 'string' ? slot.data.gid : svGid(); setSeats(G.n); U.started = true; U.sv = null; U.pending = null; U.sel = null; U.chooser = false; U.pick = G.mode.id;
   U.result = o.ui.result; U.match = at.type === 'end' && G.matchOver() ? G.settleMatch() : null;
   U.lizhi = o.ui.lizhi; U.lzNote = 0; U.lay = U.auto ? null : o.ui.lay; U.mv = null; U.gone = null; U.lastDrop = o.ui.lastDrop; U.mc = G.players.map((pl) => pl.melds.length);
   U.msg = '接着打：第 ' + G.round + ' 局' + (at.type === 'end' ? '已经打完' : '，轮到你打牌');
@@ -471,7 +471,7 @@ function tingBox(style, cols, other) {
 const lzName = () => (G && G.mode && G.mode.id === 'lengjiang' ? '听牌' : '立直');
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
 function lzCan() {
-  if (!U.started || U.result || U.pending || !G.ting) return false;
+  if (!U.started || U.result || U.over || U.pending || !G.ting) return false;      // U.over: the round has ended (胡 or 黄牌) and its result page is not up yet
   const ws = G.ting(0); return !!ws && tingOn(ws);
 }
 function lzCheck() {
@@ -798,7 +798,7 @@ const io = {
     if (type === 'deal') { U.lastDrop = null; U.lay = null; U.mv = null; U.gone = null; }      // a new hand is laid out afresh (手动理牌)
     U.arrNote = ''; U.svNote = '';
     if (U.lzNote > 0) U.lzNote--;
-    if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; } else lzCheck();
+    if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; U.over = type !== 'deal'; } else lzCheck();
     if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
     else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + cname(d.c) + '</b>';
     else if (type === 'discard') U.msg = n + '打出 <b>' + cname(d.c) + '</b>';
@@ -854,7 +854,7 @@ document.addEventListener('click', (e) => {
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
   if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
   if (act === 'multi') { U.multi = !U.multi; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
+  if (act === 'start') { U.over = false; setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
