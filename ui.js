@@ -259,22 +259,11 @@ function svRead() {
   return { v: 1, slots: o.slots.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && /^[a-z0-9]{1,24}$/.test(x.id) && !ids[x.id] && (ids[x.id] = true)).slice(0, 3 * SAVE_MAX) };
 }
 function svWrite(store) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(store)); return true; } catch (e) { return false; } }
-// a deep copy of v with nothing in it that could be markup or a trap: numbers, booleans, null, short plain strings, lists and plain objects
-function svClean(v, depth) {
-  if (v == null || typeof v === 'boolean') return v == null ? null : v;
-  if (typeof v === 'number') { if (!Number.isFinite(v)) throw new Error('number'); return v; }
-  if (typeof v === 'string') { if (!/^[0-9A-Za-z_一-鿿]{0,16}$/.test(v)) throw new Error('string'); return v; }
-  if (typeof v !== 'object' || depth > 8) throw new Error('shape');
-  if (Array.isArray(v)) { if (v.length > 120) throw new Error('long'); return v.map((x) => svClean(x, depth + 1)); }
-  const o = {}, ks = Object.keys(v); if (ks.length > 40) throw new Error('wide');
-  for (const k of ks) { if (!/^[A-Za-z]\w{0,19}$/.test(k)) throw new Error('key'); o[k] = svClean(v[k], depth + 1); }
-  return o;
-}
 // the page's part of a slot, checked against the game g it belongs to. Throws when it cannot be used.
 function svUi(raw, g) {
   const u = raw && typeof raw === 'object' ? raw : {}, seat = (p) => Number.isInteger(p) && p >= 0 && p < g.n, out = { result: null, lizhi: null, lay: null, lastDrop: null };
   if (g.at.type === 'end') {
-    const r = svClean(u.result, 0);
+    const r = VIEW.svClean(u.result, 0);      // view.js: a deep copy with nothing in it that could be markup or a trap
     if (!r || (r.type !== 'win' && r.type !== 'huang') || !Array.isArray(r.pays) || r.pays.length !== g.n || r.pays.some((x) => typeof x !== 'number')) throw new Error('result');
     if (r.type === 'win' && (!seat(r.winner) || !seat(r.from) || !r.h || !Array.isArray(r.h.groups) || (g.scoring === 'fangpao' ? !r.mingtang : !r.qd))) throw new Error('result');
     out.result = r;
@@ -420,9 +409,7 @@ function chooserHtml() {
 }
 // ---- 听牌 hint (Game.ting): which cards complete the hand and how many copies of each are still unseen ----
 // While a discard is being chosen, U.pending.ting[t] is the hint for the hand without card t.
-// A card that wins only by some of the ways it can arrive gets a tag: 自摸 = own flip, 翻出 = flipped from the deck by anyone,
-// 打出 = discarded by another player, 别家 = another player's flip or discard.
-const WAYS = { self: '仅自摸', flip: '仅别家翻', discard: '仅打出', 'self,flip': '仅翻出', 'self,discard': '别家翻不胡', 'flip,discard': '仅别家' };
+// Which cells, in which order, with which tags: VIEW.tingCells (view.js).
 function tingOpts() {
   const p = U.pending; if (!p || p.type !== 'discard' || !G.ting) return null;
   if (!p.ting) { p.ting = {}; for (const t of p.opts) p.ting[t] = G.ting(0, t) || []; }
@@ -433,12 +420,8 @@ const tingLeft = (ws) => ws.reduce((a, w) => a + (w.ok.length ? w.left : 0), 0);
 const tingKinds = (ws) => ws.filter((w) => w.ok.length && w.left).length;
 // hot: the card on the table and the way it arrived, when the hand is waiting; the wait it completes is ringed
 function tingCells(ws, max, hot) {
-  const list = ws.filter((w) => w.ok.length).concat(ws.filter((w) => !w.ok.length)), cut = list.length > max ? max - 1 : list.length;
-  return '<div class="tgw">' + list.slice(0, cut).map((w) => {
-    const tag = w.ok.length ? (w.all ? '' : WAYS[w.ok.join()]) : w.passed ? '过胡' : '差 ' + w.lack + ' 胡';
-    const now = hot && hot.c === w.c && w.ok.indexOf(hot.src) >= 0;
-    return '<div class="tgc' + (now ? ' now' : w.ok.length && w.left ? '' : ' off') + '" data-c="' + w.c + '">' + T(w.c) + '<b>' + w.left + '</b>' + (tag ? '<small>' + tag + '</small>' : '') + '</div>';
-  }).join('') + (cut < list.length ? '<div class="tgc more">+' + (list.length - cut) + '</div>' : '') + '</div>';
+  const v = VIEW.tingCells(ws, max, hot);
+  return '<div class="tgw">' + v.cells.map((w) => '<div class="tgc' + (w.look === 'on' ? '' : ' ' + w.look) + '" data-c="' + w.c + '">' + T(w.c) + '<b>' + w.left + '</b>' + (w.tag ? '<small>' + w.tag + '</small>' : '') + '</div>').join('') + (v.more ? '<div class="tgc more">+' + v.more + '</div>' : '') + '</div>';
 }
 // What the hint box says: the waits of the hand as it stands; or, while choosing a discard, the waits after
 // playing the selected card (with nothing selected: which cards can be played to leave a waiting hand).
@@ -756,13 +739,11 @@ function render() {
   if (e) e.focus({ preventScroll: true });
 }
 // Why 胡 is grey while 吃 / 碰 / 跑 is asked: the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
-// the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win.
+// the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win (VIEW.huWhy, view.js).
 function huWhy(p) {
   const me = G.players[0], cur = G.cur; if (!cur || cur.c !== p.c) return '';
-  const h = checkHu(me, p.c, cur.p === 0 ? 'self' : cur.src), reach = h && h.hu >= G.minHu;
-  if (reach && h.hu > me.passedHu && !me.dead && (cur.src !== 'discard' || G.huDiscard)) return '';
-  const say = reach && h.hu <= me.passedHu ? '过胡了，这张胡不了' : !h && shownHu(me) >= G.minHu ? '胡息够了，但这张凑不成牌' : '这张胡不了';
-  return '<br><span class="mut why" style="font-size:12px">' + say + '</span>';
+  const say = VIEW.huWhy(checkHu(me, p.c, cur.p === 0 ? 'self' : cur.src), { minHu: G.minHu, huDiscard: G.huDiscard, passedHu: me.passedHu, dead: me.dead, src: cur.src, shown: shownHu(me) });
+  return say ? '<br><span class="mut why" style="font-size:12px">' + say + '</span>' : '';
 }
 function draw() {
   const st = document.getElementById('stage');

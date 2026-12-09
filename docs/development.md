@@ -95,6 +95,7 @@ python3 -m http.server
 
 - `engine.js`：规则引擎和电脑出牌逻辑，不依赖浏览器，可在 Node 里直接运行。玩法在 `MODES` 里定义（人数、每人张数、起胡线、放炮、放炮必胡、翻醒、打明跑、算分方式），`new Game(io, { mode: 'lengjiang' })` 选择。算分有两种：`share`（几胡几分，祁东）和 `fangpao`（放炮罚：名堂、累计、满 100 胡结算，冷江）。冷江里没人确认过的三项是 `new Game` 的选项，能按局覆盖：`mustHuDiscard`（放炮必胡）、`mingPao`（打明跑）、`huangPenalty`（黄庄庄家扣几胡），默认是不必胡、不打明跑、不扣。
 - `ui.js`：牌桌界面和交互。
+- `view.js`：由牌局状态算出显示内容的纯函数，挂在 `VIEW` 下（经典脚本，`index.html` 里排在 `ui.js` 前面；Node 里 `require('../view.js')`）。只放“输入数据 → 输出数据”的计算：不读 DOM，不读 `G`、`U`，要用的值都作为参数传进来，不改传进来的东西。`ui.js` 读牌局和页面、调它、再拼成 HTML。现在有：`VIEW.tingCells`（听牌框里显示哪几格、顺序、小字、亮还是灰还是圈出、放不下时“+N”）、`VIEW.huWhy`（吃 / 碰 / 跑问话下面那行“为什么胡不了”的字）、`VIEW.svClean`（存档里的结果只许是数、真假、null、短的普通字符串、列表和普通对象，深度、长度、键数和键名有上限）。检查是 `test/view.js`（`test:engine-2` 里），预期全部手写，覆盖每个分支和边界（空、正好放下 / 多一个、死手、过胡、放炮关着、冷江起胡 15 等）；往 `view.js` 加函数时同时在那里加手写的用例。
 - `facade.js`：浏览器测试用的门面 `window.__app`（经典脚本，`index.html` 里排在 `ui.js` 后面，`file://` 下照样能用）。玩家看不到它，它不改任何游戏行为：`state()`、`vm()` 只读，`answer()`、`act()`、`pick()` 只是找到页面上的按钮去点，和玩家点的是同一条路径。字段一览写在文件开头的注释里，字段名固定，以后只加不改。
 - 随机数、回答记录和重放（`engine.js`）：
   - 随机源：`new Game(io, { rng })` 里的 `rng` 是一个像 `Math.random` 那样给出 [0, 1) 的函数，引擎自己的随机数（第一局的庄家、每局洗牌）都从它取；`{ seed: 数字 }` 是 `rng: mulberry32(seed)` 的简写（`mulberry32` 也导出了，给测试用）。都不给时照旧从 `Math.random` 取，取数的顺序和以前一样。电脑打牌时几张一样好的牌里随便挑一张，这一挑是 io 的回答，不算引擎的随机：要可重放，给 `AI.discard(pl, opts, rng)` 传 io 自己的随机源（不要传 `g.rng`，重放时不会再问电脑，会把后面的洗牌带偏）。
@@ -162,5 +163,5 @@ npm run lint
 `npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 的 engine 任务在 `npm test` 之前跑它，红了 `npm test` 不跑。
 
 - eslint 只开会抓真错的规则（eslint:recommended 里的错误类：没定义的名字、没用到的变量、重复的键、重复声明、到不了的代码、自己赋给自己、改 const、`typeof` 写错、和 NaN 比较等，完整列表在 `eslint.config.js` 的 `RULES`），不开任何格式和风格规则，也不要加：仓库里的文件不整体重排。没用到的参数不报；故意不用的变量以 `_` 开头。
-- 页面的四个脚本（`index.html` 按 `engine.js`、`stacks.js`、`tutorial.js`、`ui.js` 的顺序加载）共用一个全局作用域：每个文件可以用别的三个文件顶层声明的名字，这些名字由 `eslint.config.js` 从文件里自己读出来，加新的顶层函数不用改配置。`test/` 下按 Node 检查；浏览器检查（`test/ui*.js`、`test/notrim.js`）里交给 `page.evaluate` 的函数在页面里跑，所以这些文件另外认浏览器和页面的全局名字（代价：这几个文件的 Node 部分写错成页面里的名字时不报）。
+- 页面的五个脚本（`index.html` 按 `engine.js`、`stacks.js`、`tutorial.js`、`view.js`、`ui.js` 的顺序加载）共用一个全局作用域：每个文件可以用别的几个文件顶层声明的名字，这些名字由 `eslint.config.js` 从文件里自己读出来，加新的顶层函数不用改配置。`test/` 下按 Node 检查；浏览器检查（`test/ui*.js`、`test/notrim.js`）里交给 `page.evaluate` 的函数在页面里跑，所以这些文件另外认浏览器和页面的全局名字（代价：这几个文件的 Node 部分写错成页面里的名字时不报）。
 - `tsc` 只查 `engine.js`（文件开头 `// @ts-check`）和 `test/kit.js`，不严格模式（`strict: false`），不生成文件。`ui.js`、`stacks.js`、`tutorial.js` 暂不查：大量 DOM 和跨文件全局名字，要加很多注释才能过，收益不如先把引擎守住。
