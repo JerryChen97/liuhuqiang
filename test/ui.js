@@ -1194,7 +1194,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (m.off.length) fail(tag, what + ': outside the stage ' + m.off.join(', '));
   };
   const FOUR = [['chi', true], ['peng', true], ['pass', true], ['hu', true]];
-  // what the player reads for it is 听牌 on 冷江 and 立直 on 祁东 (lzName in ui.js). LZ is the word of this rule set; the other rule set's word must be nowhere on the table
+  // what the player reads for it is 听牌 on 冷江 and 立直 on 祁东 (lzName in lizhi.js). LZ is the word of this rule set; the other rule set's word must be nowhere on the table
   // (立直 on 冷江; 听牌中 / 听牌已取消 / a 听牌 button or label on 祁东, where the word 听牌 alone is the title of the hint box of the waits).
   const LZ = mode === 'lengjiang' ? '听牌' : '立直';
   const words = async (what) => {

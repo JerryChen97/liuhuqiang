@@ -1,4 +1,4 @@
-// 本地存档: Game.save / Game.load / resumeRound of engine.js, and the store of ui.js is not here (test/ui.js, part saves).
+// 本地存档: Game.save / Game.load / resumeRound of engine.js, and the store of saves.js is not here (test/ui.js, part saves).
 // 1. Same continuation. A seeded game (all seats played by the computers' own choices, with seeded yes / no answers so that 过胡 and 不碰 marks come up) is played for a few rounds
 //    and everything that happens is written down: every question with its answer, every event, the table after each of them, every result and every settlement. At random stable
 //    points (a seat is asked which card to play; a round has ended) the game is saved, sent through JSON.stringify / JSON.parse, loaded into a NEW Game and played on from there with
