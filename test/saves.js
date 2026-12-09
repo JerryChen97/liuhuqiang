@@ -111,6 +111,25 @@ const BAD = {
   'a discard that is no card': (d) => { d.players[0].discards.push(-1); }, 'a player that is null': (d) => { d.players[1] = null; }, 'no hand': (d) => { delete d.players[0].hand; },
   'fines that are no list': (d) => { d.fines = 'x'; }, 'fines of one seat less': (d) => { d.fines.pop(); }, 'a fine below 0': (d) => { d.fines[0] = -30; }
 };
+// the same for a save at a discard, with the reason load must give (the text after 存档读不了：). The broken melds pass the first meld check (a known kind, three or four
+// cards, t and 胡息 in range) and break only the second (cards that fit the kind); 21 good melds break only the length of the list.
+const BAD_WHY = {
+  'a card on the table that is a number': [(d) => { d.cur = 5; }, '桌上的牌'], 'a card on the table that is no card': [(d) => { d.cur = { p: 0, c: 20, src: 'flip' }; }, '桌上的牌'],
+  'a card on the table from no seat': [(d) => { d.cur = { p: 9, c: 1, src: 'flip' }; }, '桌上的牌'], 'a card on the table from another source': [(d) => { d.cur = { p: 0, c: 1, src: 'chi' }; }, '桌上的牌'],
+  'melds that are no list': [(d) => { d.players[0].melds = {}; }, '门子'], '21 melds': [(d) => { d.players[0].melds = Array(21).fill({ kind: 'peng', t: 0, cards: [0, 0, 0], hu: 1 }); }, '门子'],
+  'a meld of two cards': [(d) => { d.players[0].melds.push({ kind: 'chi', t: -1, cards: [0, 1], hu: 0 }); }, '门子'],
+  'a 吃 of four cards': [(d) => { d.players[0].melds.push({ kind: 'chi', t: -1, cards: [0, 1, 2, 2], hu: 0 }); }, '门子'],
+  'a 碰 of four cards': [(d) => { d.players[0].melds.push({ kind: 'peng', t: 3, cards: [3, 3, 3, 3], hu: 1 }); }, '门子'],
+  'a 提 of three cards': [(d) => { d.players[0].melds.push({ kind: 'ti', t: 3, cards: [3, 3, 3], hu: 9 }); }, '门子'],
+  'a 跑 of three cards': [(d) => { d.players[0].melds.push({ kind: 'pao', t: 3, cards: [3, 3, 3], hu: 6 }); }, '门子'],
+  'a 偎 of four cards': [(d) => { d.players[0].melds.push({ kind: 'wei', t: 3, cards: [3, 3, 3, 3], hu: 3 }); }, '门子'],
+  'a 偎 without its card': [(d) => { d.players[0].melds.push({ kind: 'wei', t: -1, cards: [3, 3, 3], hu: 3 }); }, '门子'],
+  'a 碰 of another card': [(d) => { d.players[0].melds.push({ kind: 'peng', t: 3, cards: [3, 3, 4], hu: 1 }); }, '门子'],
+  'no score': [(d) => { delete d.players[1].score; }, 'score'], 'a score that is true': [(d) => { d.players[1].score = true; }, 'score'],
+  'no total': [(d) => { delete d.players[2].total; }, 'total'], 'a total that is false': [(d) => { d.players[2].total = false; }, 'total'], 'a total that is a string': [(d) => { d.players[2].total = '0'; }, 'total'],
+  'another seat a card short (the card in the deck)': [(d) => { const q = d.players[(d.at.p + 1) % d.players.length], t = q.hand.findIndex((x) => x > 0); q.hand[t]--; d.deck.push(t); }, '别家的张数不对'],
+  'another seat a card short (the card among its discards)': [(d) => { const q = d.players[(d.at.p + 2) % d.players.length], t = q.hand.findIndex((x) => x > 0); q.hand[t]--; q.discards.push(t); }, '别家的张数不对']
+};
 async function badData() {
   rs = 99; ps = 99;
   let good = null;
@@ -126,6 +145,21 @@ async function badData() {
     if (JSON.stringify(data) !== before) fail('bad data: ' + name + ': load changed the data');
     n++;
   }
+  // the same, and the message says which check refused it (a save broken in one way is refused by that check, not by another one before it)
+  for (const name of Object.keys(BAD_WHY)) {
+    const [fn, why] = BAD_WHY[name], d = JSON.parse(good.json); fn(d);
+    let msg = null; try { E.Game.load({}, d); } catch (e) { msg = e.message; }
+    if (msg !== '存档读不了：' + why) fail('bad data: ' + name + ': want 存档读不了：' + why + ', got ' + (msg == null ? 'no error' : msg));
+    n++;
+  }
+  // a save taken at the end of a round may have fewer than four of a card (the 醒 card turned after a win is gone), never more
+  { const end = snaps.find((s) => s.at.type === 'end'), cnt = (d) => { const c = Array(20).fill(0); d.deck.forEach((t) => c[t]++); for (const p of d.players) { p.hand.forEach((x, t) => { c[t] += x; }); p.discards.forEach((t) => c[t]++); p.melds.forEach((m) => m.cards.forEach((t) => c[t]++)); } return c; };
+    const four = (d) => cnt(d).indexOf(4);
+    for (const [name, fn] of [['a fifth card in the deck', (d) => { d.deck.push(four(d)); }], ['a fifth card among the discards', (d) => { d.players[1].discards.push(four(d)); }]]) {
+      const d = JSON.parse(end.json); fn(d); let msg = null; try { E.Game.load({}, d); } catch (e) { msg = e.message; }
+      if (msg !== '存档读不了：牌不齐') fail('bad data at the end of a round: ' + name + ': want 存档读不了：牌不齐, got ' + (msg == null ? 'no error' : msg)); n++;
+    }
+    { const d = JSON.parse(end.json); d.players[0].discards.length ? d.players[0].discards.pop() : d.deck.pop(); try { E.Game.load({}, d); } catch (e) { fail('a save at the end of a round with a card fewer is refused: ' + e.message); } n++; } }
   // a meld whose 胡息 was changed, in a save that has one
   { const d = JSON.parse(good.json), m = d.players.find((p) => p.melds.length).melds[0]; m.hu += 1; let threw = false; try { E.Game.load({}, d); } catch (e) { threw = true; } if (!threw) fail('bad data: a meld with another 胡息 loaded'); n++; }
   // written before a switch existed: the field is missing, the rule set's value is used; fields this engine does not know are not taken
