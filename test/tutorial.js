@@ -269,7 +269,6 @@ function meldSpec(where, m) {
 }
 
 // 检查函数（FACTS 里 engine 字段指向这里的名字）-------------------------------------------------
-async function playOne(io, opts) { const g = new E.Game(io, opts); return g; }
 const noop = { askHu: async () => false, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0] };
 async function tryHu(handStr, c, mode) {          // 用引擎自己的 tryHu：不够起胡线时不会问胡
   const asked = []; const g = new E.Game(Object.assign({}, noop, { askHu: async (p, h) => { asked.push(h.hu); return true; } }), { mode: mode || 'qidong' });
@@ -402,7 +401,7 @@ const CHECKS = {
     eq('提 没有将', E.checkHu(pl0('一二 四五六 七八九 十拾', ti), tl('三')[0], 'flip'), null);
   },
   async deal() {          // 发牌：庄家 15、闲家 14；庄家先打（庄家起手两提、天胡除外）
-    const N = 300; let firstDiscardByDealer = 0, other = 0;
+    const N = 300; let firstDiscardByDealer = 0;
     for (let i = 0; i < N; i++) {
       let first = null, sizes = null, D = null, g;
       const sz = (p) => p.hand.reduce((a, b) => a + b, 0);
@@ -414,7 +413,7 @@ const CHECKS = {
       await g.playRound();
       eq('deal sizes', sizes.map((s, p) => (p === D ? s - 1 : s)), [14, 14, 14, 14]);
       eq('deal dealer extra', sizes[D], 15);
-      if (first) { if (first.type === 'discard' && first.p === D) firstDiscardByDealer++; else { other++; if (first.quads < 2) fail('deal', 'first turn was not a discard by the dealer, quads ' + first.quads); } }
+      if (first) { if (first.type === 'discard' && first.p === D) firstDiscardByDealer++; else { if (first.quads < 2) fail('deal', 'first turn was not a discard by the dealer, quads ' + first.quads); } }
     }
     if (firstDiscardByDealer < N / 2) fail('deal', 'dealer discarded first in only ' + firstDiscardByDealer + ' of ' + N);
   },
@@ -538,7 +537,7 @@ const CHECKS = {
   async paopeng() {       // 碰过的牌：别人从牌墩翻出的第四张能跑，自己翻出的也能跑；别人打出的第四张不能跑
     for (const [c, hu] of [['七', 6], ['柒', 9]]) {
       for (const [P, label] of [[2, 'flipped by another seat'], [0, 'flipped by the player itself']]) {
-        const w = await SC.pao(c, 'peng', 'flip', P), t = w.t;
+        const w = await SC.pao(c, 'peng', 'flip', P);
         eq('paopeng ' + c + ' ' + label + ': nobody was asked, the 碰 became a 跑', [w.r.asked, w.r.g.players[0].melds.map((x) => [x.kind, x.cards.length, x.hu])], [[], [['pao', 4, hu]]]);
       }
       const d = await SC.pao(c, 'peng', 'discard', 2), t = d.t;
@@ -1049,7 +1048,7 @@ Object.assign(CHECKS, {
     };
     // 祁东的牌例：一二 二七十 三四五 六七八 九九玖 加翻出的 三，一共 15 张：二 2 张、三 2 张、九 2 张、玖 1 张、十 1 张，壹 拾 没有
     for (const [top, want] of [['二', 2], ['三', 2], ['九', 2], ['玖', 1], ['十', 1], ['壹', 0], ['拾', 0]]) {
-      const { res, g, h } = await run('qidong', {}, tl(top)[0]);
+      const { res, h } = await run('qidong', {}, tl(top)[0]);
       eq('xing: flipped ' + top, [res.xing && nm(res.xing.card), res.xing && res.xing.count, res.xing && res.xing.fromDeck], [top, want, true]);
       // 这手牌 6 胡 = 1 囤，红字 5 张、别人翻出、没有名堂（1 番）：一份 = 1 囤 + 醒数 × 每醒 1 囤
       eq('xing: one share is the 囤 of the hand (6 胡 = 1) plus one 囤 per 醒 (' + top + ')', [h.hu, res.unit, res.qd.names.length], [6, 1 + want * 1, 0]);
@@ -1329,7 +1328,7 @@ function checkFactText() {
           if (/手里有三张/.test(shown) && !has(3, ['hand', 'plain', 'group'])) fail(where, 'the text says 手里有三张, but the scene has no three in the hand');
           const kinds = new Set(gs.filter((g) => g.kind).map((g) => g.kind));
           for (const m of shown.matchAll(/([二三四五六七八九十])种/g)) if (kinds.size && SN.indexOf(m[1]) + 1 !== kinds.size) fail(where, 'the text says ' + m[1] + ' 种, the scene shows ' + kinds.size + ' kinds');
-          const fanS = (s.scene.find((x) => x.fan) || {}).fan, ctr = (s.scene.find((x) => x.center) || {}).center, one = (re) => { const m = shown.match(re); return m && m[1]; };
+          const fanS = (s.scene.find((x) => x.fan) || {}).fan, ctr = (s.scene.find((x) => x.center) || {}).center;
           const oneAll = (re) => { const m = shownAll.match(re); return m && m[1]; }, cntIn = (ch) => tl(fanS).filter((t) => nm(t) === ch).length;
           const flipped = oneAll(new RegExp('翻出了\\s*([' + TILE + '])')), have = oneAll(new RegExp('手里有\\s*([' + TILE + ']{2})(?![' + TILE + '])'));
           if (flipped && ctr && flipped !== ctr) fail(where, 'the text says 翻出了 ' + flipped + ', the card on the table is ' + ctr);

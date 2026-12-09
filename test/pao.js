@@ -48,7 +48,7 @@ async function play(o) {
     discards: T.map((i) => g.players[i].discards.slice()), noChi: T.map((i) => [...g.players[i].noChi].sort((a, b) => a - b)), noPeng: T.map((i) => [...g.players[i].noPeng].sort((a, b) => a - b)),
     passedHu: T.map((i) => g.players[i].passedHu), mingpao: T.map((i) => g.players[i].mingpao), dead: T.map((i) => g.players[i].dead) };
 }
-const J11 = junk(11), J14 = junk(14), NONE = [[], [], [], []];
+const J11 = junk(11), NONE = [[], [], [], []];
 const PAO4 = ['pao', [C, C, C, C], 6], WEI3 = ['wei', [C, C, C], 3], PENG3 = ['peng', [C, C, C], 1];
 const R = { auto: {}, ask: { paoAuto: false } };
 const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); a[seat] = v; return a; };
@@ -166,7 +166,7 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
     else eq(name, [r.melds[0], r.hand[0][C], r.res.type, r.res.p, r.discards], [[], 3, 'draw', 2, [[], [C], []]]);
   }
   // ---- the default: a 跑 is automatic and askPao is never called (the io here has no askPao at all) ----
-  for (const [what, seats, act, kind] of [['偎, flipped', { 0: { hand: J11, melds: [meld('wei', '五')] } }, [1, C, 'flip']], ['偎, discarded', { 0: { hand: J11, melds: [meld('wei', '五')] } }, [2, C, 'discard']], ['碰, flipped', { 0: { hand: J11, melds: [meld('peng', '五')] } }, [3, C, 'flip']], ['碰, own flip', { 0: { hand: J11, melds: [meld('peng', '五')] } }, [0, C, 'flip']], ['three in hand, discarded', { 0: { hand: '五五五' + J11 } }, [1, C, 'discard']]]) {
+  for (const [what, seats, act] of [['偎, flipped', { 0: { hand: J11, melds: [meld('wei', '五')] } }, [1, C, 'flip']], ['偎, discarded', { 0: { hand: J11, melds: [meld('wei', '五')] } }, [2, C, 'discard']], ['碰, flipped', { 0: { hand: J11, melds: [meld('peng', '五')] } }, [3, C, 'flip']], ['碰, own flip', { 0: { hand: J11, melds: [meld('peng', '五')] } }, [0, C, 'flip']], ['three in hand, discarded', { 0: { hand: '五五五' + J11 } }, [1, C, 'discard']]]) {
     const name = 'paoAuto (default): ' + what, r = await play({ name, noAskPao: true, seats, act });
     eq(name + ': no question, automatic 跑', [r.asked, r.melds[0].map((m) => m[0]), r.res.type, r.res.p], [[], ['pao'], 'discard', 0]);
   }

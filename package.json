@@ -2,10 +2,15 @@
   "name": "liuhuqiang",
   "private": true,
   "scripts": {
+    "lint": "eslint . && tsc -p tsconfig.json",
     "test": "node test/kit-check.js && node test/defaults.js && node test/sim.js && node test/hucheck.js && node test/mingtang.js && node test/qidong-mingtang.js && node test/flow.js && node test/pao.js && node test/multihu.js && node test/lj-penalty.js && node test/ting.js && node test/stacks.js && node test/saves.js && node test/replay.js && node test/tutorial.js",
     "test:ui": "node test/ui.js && node test/ui-ting.js && node test/ui-tutorial.js && node test/ui-notrim.js"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "@types/node": "22.20.7",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "playwright": "1.63.0",
+    "typescript": "7.0.2"
   }
 }

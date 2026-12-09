@@ -109,7 +109,7 @@ gq.players[0].score = 500; eq('only 放炮罚 ends a match on 100', gq.matchOver
 // 名堂 as the local 冷江 rule names them, boundary by boundary. Every hand is 21 cards; red cards are 二 七 十 贰 柒 拾 (1 6 9 11 16 19).
 // 红字 1 -> 一点珠 ×2 · 10, 11, 12 -> 红胡 ×2 · 13, 14 -> 十三红 = 100 · 0 -> 乌胡 = 100 · 自摸 ×2 · 海底 ×2 · 一块匾 ×2
 const R3 = (n) => [G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('kan', [11, 11, 11], 6)].slice(0, n);     // n red 坎: 3 red cards each
-const REDS = [1, 6, 9, 11, 16, 19], seen = {};                                  // seen: 名堂 id -> the name the engine shows, collected from the hands below
+const seen = {};                                  // seen: 名堂 id -> the name the engine shows, collected from the hands below
 const bounds = (what, groups, hu, ctx, wantReds, wantIds, wantX) => {
   const size = groups.reduce((a, g) => a + g.cards.length, 0), r = mt(pad(groups, hu), ctx);
   r.names.forEach((n) => { seen[n.id] = n.name; });

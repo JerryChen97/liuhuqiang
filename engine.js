@@ -1,3 +1,4 @@
+// @ts-check   (checked by `npm run lint`: tsc, see tsconfig.json)
 'use strict';
 const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
 const cname = (t) => (t < 10 ? SN[t] : BN[t - 10]);
@@ -259,6 +260,11 @@ const AI = {
   }
 };
 
+/**
+ * A seat. The fields after `discards` are set when a round starts (playRound).
+ * @typedef {{ score: number, total: number, hand: number[], melds: any[], discards: number[],
+ *   noChi?: Set<number>, noPeng?: Set<number>, passedHu?: number, dead?: boolean, mingpao?: boolean, played?: number }} Player
+ */
 class Game {
   // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty / passPenalty may be overridden per game.
   // opts.rng: where every random number of the game comes from (first dealer, every shuffle), a function like Math.random, which is the default; opts.seed (a number)
@@ -293,7 +299,7 @@ class Game {
     this.passPenalty = this.scoring === 'fangpao' ? pick('passPenalty', base.passPenalty || 0) : 0;
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
-    this.players = Array.from({ length: this.n }, () => ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
+    this.players = Array.from({ length: this.n }, () => /** @type {Player} */ ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
     this.dealer = Math.floor(this.rng() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.deck = []; this.cur = null;
   }
   // every question to io goes through here: the answer is written down in this.log.answers as { q, p, c, a }: the question, the seat, the card asked about (null for
