@@ -29,46 +29,9 @@ U.speed = (() => {
 function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
-// ---- 自动理牌: on (the default) the hand is laid out by stacksOf, as it always was. Off, the player decides which card lies in which stack ----
-// The choice is made on the start page (the 自动理牌 switch under the speed row) or with the 理牌 chip on the table, and is remembered in localStorage like the speed
-// (not available: only for this page; anything else stored there: on). Nothing in engine.js knows about it: the hand there is counts per card, the stacks are only here.
-// Off: U.lay is the layout (a list of stacks, left to right, each 1 to 4 cards: stacks.js). It starts as what stacksOf gives, on every deal and whenever the switch is turned off;
-// 整理一下 makes it that again. Cards that leave the hand leave their stacks and nothing else moves (laySync). The layout is not stored. It is drawn exactly like the automatic one
-// (stacks, fanned out from one pivot); a stack that is one legal meld has a small note above its first card (stackMeld: 坎 3, 一句话 0, 对 ...), which changes no rule.
-// Moving a card: drag it onto another stack or between two stacks: where the finger lets go decides (arrFate), and the card shows it while it is dragged (a gold ring or bar where it
-// would land; 打出 on the card once it is past the upper edge of the fan, which plays it: the old swipe, only longer); anywhere else it goes back and nothing is played;
-// or tap / click it (U.mv, the card held: it is lifted like a selected card) and press ◀ ▶; or focus it and press the left / right arrow key. Tapping also selects the card
-// for 打出 as before when it can be played, and a second click on the desktop still plays it.
-const ARR_KEY = 'hnzp.arrange.v1';
+// ---- 自动理牌 / 手动理牌: arrange.js (loaded before this file). Its state on U is set up here, where U is ----
 U.auto = (() => { let raw = null; try { raw = localStorage.getItem(ARR_KEY); } catch (e) { /* 当作没选过 */ } return raw !== 'manual'; })();
 U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
-function setAuto(on) { U.auto = !!on; arrReset(); try { localStorage.setItem(ARR_KEY, U.auto ? 'auto' : 'manual'); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
-// back to what stacksOf gives (the next draw builds it); a card selected for 打出 stays selected, at its new place
-function arrReset() {
-  U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
-  if (U.sel && G) { const t = U.sel.t; U.sel = null; if (!U.auto) layNow(); (U.auto ? stacksOf(G.players[0].hand) : U.lay).some((g, gi) => g.some((x, k) => x === t && (U.sel = { g: gi, k, t }))); if (!U.auto && U.sel) U.mv = { g: U.sel.g, k: U.sel.k }; }
-}
-function layNow() {
-  const hand = G.players[0].hand;
-  if (!U.lay) { U.lay = stacksOf(hand); U.mv = null; }
-  else { const r = laySync(U.lay, hand, U.gone); if (r.changed) { U.lay = r.lay; U.mv = null; } }
-  U.gone = null;
-  return U.lay;
-}
-const fanStep = (n) => (n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0);
-// the chip of the top bar. The phone's bar is full: the chip is shorter there (自动理牌 / 手动理牌)
-const arrChip = (h) => ('<button class="chip" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开，点一下改成自己理牌' : '关，点一下改回自动') + '" style="border:0;cursor:pointer;height:' + h + 'px">' + (U.phone ? (U.auto ? '自动理牌' : '手动理牌') : '理牌：' + (U.auto ? '自动' : '手动')) + '</button>');
-const ARR_ERR = { full: '这一摞已经有 4 张了', end: '这一边没有地方可放了' };
-const arrErr = (err) => (err === 'cap' ? '已经有 ' + U.lay.length + ' 摞，不能再新开一摞' : ARR_ERR[err] || '');
-const arrNote = () => (!U.auto && U.arrNote ? '<br><span class="mut arn" style="font-size:12px">' + U.arrNote + '</span>' : '');
-// the buttons of 手动理牌: 整理一下, and ◀ ▶ which move the held card one place. Desktop: a row left of the foot of the fan. Phone: in the two corners beside the fan, above the bottom bar.
-function arrBar() {
-  if (U.auto) return '';
-  const mv = U.mv ? '' : ' disabled', b = (act, label, txt, dis) => '<button class="chip" data-act="' + act + '" aria-label="' + label + '"' + dis + '>' + txt + '</button>';
-  const tidy = b('tidy', '整理一下：按自动理牌的摆法重新摆一次', '整理一下', ''), l = b('arr-l', '把选中的牌往左挪一步', '◀', mv), r = b('arr-r', '把选中的牌往右挪一步', '▶', mv);
-  return U.phone ? '<div class="arb" style="left:4px;bottom:114px">' + tidy + l + '</div><div class="arb" style="right:4px;bottom:114px">' + r + '</div>'
-    : '<div class="arb" style="left:336px;top:676px">' + tidy + l + r + '</div>';
-}
 function S(t, o) {
   o = o || {}; const back = t == null || t < 0, cls = ['s'];
   if (back) cls.push('bk'); else if (red(t)) cls.push('r');
@@ -274,51 +237,7 @@ function chooserHtml() {
     p.plans.map((pl, i) => '<button class="plan" data-plan="' + i + '">' + pl.map((g) => '<div class="md">' + g.map((t) => S(t)).join('') + '</div>').join('') + '</button>').join('') +
     '</div><div style="margin-top:18px;display:flex;justify-content:flex-end;gap:14px;align-items:center"><button class="chip" data-act="back" style="border:0;cursor:pointer;height:44px;padding:0 18px;font-size:14px">返回</button><button class="seal" data-act="pass">过</button></div></div></div>';
 }
-// ---- 听牌 hint (Game.ting): which cards complete the hand and how many copies of each are still unseen ----
-// While a discard is being chosen, U.pending.ting[t] is the hint for the hand without card t.
-// Which cells, in which order, with which tags: VIEW.tingCells (view.js).
-function tingOpts() {
-  const p = U.pending; if (!p || p.type !== 'discard' || !G.ting) return null;
-  if (!p.ting) { p.ting = {}; for (const t of p.opts) p.ting[t] = G.ting(0, t) || []; }
-  return p.ting;
-}
-const tingOn = (ws) => ws.some((w) => w.ok.length);
-const tingLeft = (ws) => ws.reduce((a, w) => a + (w.ok.length ? w.left : 0), 0);
-const tingKinds = (ws) => ws.filter((w) => w.ok.length && w.left).length;
-// hot: the card on the table and the way it arrived, when the hand is waiting; the wait it completes is ringed
-function tingCells(ws, max, hot) {
-  const v = VIEW.tingCells(ws, max, hot);
-  return '<div class="tgw">' + v.cells.map((w) => '<div class="tgc' + (w.look === 'on' ? '' : ' ' + w.look) + '" data-c="' + w.c + '">' + T(w.c) + '<b>' + w.left + '</b>' + (w.tag ? '<small>' + w.tag + '</small>' : '') + '</div>').join('') + (v.more ? '<div class="tgc more">+' + v.more + '</div>' : '') + '</div>';
-}
-// What the hint box says: the waits of the hand as it stands; or, while choosing a discard, the waits after
-// playing the selected card (with nothing selected: which cards can be played to leave a waiting hand).
-function tingHtml(cols) {
-  if (!U.started || U.result || !G.ting) return '';
-  const me = G.players[0], opts = tingOpts(), max = cols * 2;
-  const why = (ws) => (ws.some((w) => w.passed) ? '过胡，须超过 <b>' + me.passedHu + '</b> 胡' : '胡息不够');
-  if (!opts) {
-    const ws = G.ting(0), cur = G.cur; if (!ws || !ws.length) return '';
-    // another seat's flip that its flipper must 偎/提 itself (a hidden pair, or a 偎 of it on its table) is offered to nobody else: no ring
-    const forced = cur && cur.src === 'flip' && cur.p !== 0 && G.flipForced(cur.p, cur.c);
-    const hot = cur && !forced && (cur.p !== 0 || cur.src === 'flip') ? { c: cur.c, src: cur.p === 0 ? 'self' : cur.src } : null;
-    return '<div class="tgh">' + (tingOn(ws) ? '<b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张' : why(ws) + '，还不能胡') + '</div>' + tingCells(ws, max, hot);
-  }
-  const good = U.pending.opts.filter((t) => tingLeft(opts[t])); // worth playing: something it waits for can still turn up
-  if (U.sel) {
-    const ws = opts[U.sel.t] || [], c = '打 <b>' + cname(U.sel.t) + '</b>';
-    if (tingOn(ws)) return '<div class="tgh">' + c + ' <b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张</div>' + tingCells(ws, max);
-    if (ws.length) return '<div class="tgh">' + c + '：' + why(ws) + '</div>' + tingCells(ws, max);
-    return good.length ? '<div class="tgh">' + c + ' 不听牌</div>' : '';
-  }
-  if (!good.length) return '';
-  good.sort((a, b) => tingLeft(opts[b]) - tingLeft(opts[a]) || a - b);
-  return '<div class="tgh"><b class="gold">可以听牌</b></div>' + good.slice(0, 2).map((t) => '<div class="tgo">打' + T(t) + '听 ' + tingKinds(opts[t]) + ' 种 <b class="gold">' + tingLeft(opts[t]) + '</b> 张</div>').join('') + '<div class="tgn">' + (good.length > 2 ? '另有 ' + (good.length - 2) + ' 张能听 · ' : '') + '点牌看听哪几张</div>';
-}
-// The hint box at the given place, or `other` when there is nothing to say.
-function tingBox(style, cols, other) {
-  const h = tingHtml(cols);
-  return h ? '<div class="tgp" style="' + style + '" aria-live="polite">' + h + '</div>' : other;
-}
+// ---- 听牌 hint: ting.js (loaded before this file) ----
 // ---- 立直: lizhi.js (loaded after this file) ----
 // ---- the card on the table lies toward the seat that flipped or played it ----
 // G.cur.p is that seat. curSide: 'me', 'right' (下家), 'left' (上家) or 'top' (对家, four players only); '' with no card on the table.
@@ -336,124 +255,7 @@ function curHtml(x, y, size) {
   const side = curSide(), slide = U.curIn === G.cur, f = U.phone ? [0, side === 'me' ? 40 : -40] : CUR_FROM[side];
   return S(G.cur.c, { two: true, cls: 'hl cur' + (slide ? ' cin' + (U.fast ? ' q' : '') : ''), style: 'left:' + x + 'px;top:' + y + 'px;' + size + 'transform:rotate(-4deg)' + (slide ? ';--cx:' + f[0] + 'px;--cy:' + f[1] + 'px' : '') });
 }
-// ---- 飞牌 (first step): 吃 碰 偎 提 跑, a card nobody wanted, and the card that wins ----
-// Every event redraws the whole stage, so a card used to be at its new place at once. Now, on the redraw of a meld, drop or win event (io.event):
-//  - meld: the tiles of the meld(s) just shown start where they came from and fly to where they lie. The card on the table (the .cur card of the page before the redraw)
-//    becomes the tile it is in the meld (吃: the first tile of that card in the first group; 碰 偎 提 跑: the last tile); every other new tile comes from that seat's hand:
-//    the player's own from where that card was in the fan before the redraw (found by data-t; not found: the upper middle of the fan), a computer's from its fan of card
-//    backs (phone: from its name pill). A 偎 that becomes a 提 and a 偎 / 碰 that becomes a 跑 fly only the added tile; the tiles that lay there stay.
-//  - drop: the card on the table flies to the tile it is in that seat's discards (the ringed one).
-//  - win: a copy of the card on the table flies to the winner's hand and stays there until the result page covers the table; the result page waits for it (the wait of a win
-//    was 0 and is now the flight and FLY_LAND = 30 ms more, two frames, so that the page never comes a frame before the card lands; a win with no card on the table, 起手 3 提 / 5 坎 or 天胡, has no flight and waits 0 as before).
-// Done with element.animate on the tiles of the page as it is after the redraw (FLIP): the markup of the page is what it was without the flight, and only transform and
-// opacity are animated. While it flies a tile has the class .fly (above the table, and it takes no taps); the class goes when the flight ends. A redraw in the middle of a
-// flight throws the tiles away with their animations, so the page is at its end state at once. The win's copy is the one node added to the stage (.fw, aria-hidden),
-// and the redraw that brings the result page removes it.
-// How long: 慢 420 ms, 中 300, 快 200, 最快 100, and never longer than the wait of the event (flyGo is given that wait); the waits themselves are not changed, but for the win.
-// None under prefers-reduced-motion, and none with ?anim=off in the address (for tests that read places right after an event; nothing on the page sets it).
-const FLY_MS = { slow: 420, mid: 300, fast: 200 }, FLY_FASTEST = 100, FLY_LAND = 30, FLY_EASE = 'cubic-bezier(.2,.7,.3,1)';
-const flyMs = () => (U.fast ? FLY_FASTEST : FLY_MS[U.speed]);
-const FLY_OFF = (() => { try { return new URLSearchParams(location.search).get('anim') === 'off'; } catch (e) { return false; } })();
-if (FLY_OFF) document.documentElement.classList.add('anim-off');
-const flyCalm = () => FLY_OFF || !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
-const flyAt = (e) => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
-// before the redraw: where the card on the table is, and (the player's own meld) where each hand card is
-function flySnap(type, d) {
-  const st = document.getElementById('stage');
-  if (['meld', 'drop', 'win', 'discard', 'flip', 'deal'].indexOf(type) < 0 || !st.animate || flyCalm()) return null;
-  const cur = st.querySelector('.s.cur'), hand = {}, dk = flyDeck(st);
-  if (type === 'discard' || type === 'flip' || type === 'deal') {
-    // the player's own card leaves from where it was in the fan (the one played: U.gone; not found: a card of that kind; then the fan's upper middle); a flip from the 牌墩
-    const own = type === 'discard' && d.p === 0 ? (U.gone && st.querySelector('.fan [data-g="' + U.gone.g + '"][data-k="' + U.gone.k + '"]')) || st.querySelector('.fan [data-t="' + d.c + '"]') : null;
-    return { step2: true, own: own ? flyAt(own) : null, dk: dk ? flyAt(dk) : null };
-  }
-  if (type === 'meld' && d.p === 0) {
-    // 手动理牌: of several copies of a card, the one that leaves its stack (laySync) is the one that flies
-    const bs = !U.auto && U.lay ? laySync(U.lay, G.players[0].hand, U.gone).left.map((x) => st.querySelector('.fan [data-g="' + x.g + '"][data-k="' + x.k + '"]')).filter(Boolean) : st.querySelectorAll('.fan [data-t]');
-    for (const b of bs) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
-  }
-  return { cur: cur ? flyAt(cur) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };
-}
-// after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
-function flyGo(type, d, snap, wait) {
-  if (!snap) return 0;
-  if (snap.step2) return flyGo2(type, d, snap, wait);
-  const st = document.getElementById('stage'), k = U.k, N = G.n, ms = type === 'win' ? flyMs() : Math.min(flyMs(), wait);
-  const seats = U.phone ? (N === 3 ? [2, 1] : [3, 2, 1]) : (N === 3 ? [2, 1] : [2, 3, 1]);      // the computers in the order they are drawn in
-  // the hand of seat p: the upper middle of the player's fan, a computer's card backs (phone: its name pill)
-  const home = (p) => {
-    const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
-    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
-  };
-  let n = 0;
-  const fly = (el, from) => {
-    if (!el || !from) return;
-    const to = flyAt(el), s = from.w ? from.w / to.w : 0.5;
-    const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) scale(' + s.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: FLY_EASE });
-    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++;      // the promise too: WebKit can be late with the finish event
-  };
-  if (type === 'meld') {
-    const pl = G.players[d.p], len = pl.melds.length, add = Math.max(0, Math.min(3, len, len - (snap.had == null ? len - 1 : snap.had)));
-    const cols = d.p === 0 ? (U.phone ? st.querySelectorAll('.mt.col') : (st.querySelectorAll('.row')[seats.length] || st).querySelectorAll('.md'))
-      : U.phone ? ((st.querySelectorAll('.pill')[seats.indexOf(d.p)] || st).parentElement || st).querySelectorAll('.mt') : (st.querySelectorAll('.row')[seats.indexOf(d.p)] || st).querySelectorAll('.md');
-    const tiles = (j) => (cols.length === len && cols[j] ? [...cols[j].querySelectorAll(U.phone ? '.t' : '.s')] : []), hm = home(d.p);
-    const fromHand = (t) => (snap.hand[t] && snap.hand[t].length ? snap.hand[t].shift() : hm);
-    if (!add) { const j = pl.melds.findIndex((m) => m.t === d.c && (m.kind === 'ti' || m.kind === 'pao')); fly(tiles(j < 0 ? len - 1 : j).pop(), snap.cur || hm); }
-    else for (let g = 0; g < add; g++) {
-      const m = pl.melds[len - add + g], els = tiles(len - add + g), tab = g || !snap.cur ? -1 : m.kind === 'chi' ? m.cards.indexOf(d.c) : els.length - 1;
-      els.forEach((el, i) => fly(el, i === tab ? snap.cur : fromHand(m.cards[i])));
-    }
-  } else if (type === 'drop') {
-    const el = st.querySelector('.ds .new, .ds2 .new');
-    if (el && snap.cur) { el.parentElement.animate([{ opacity: 1 }, { opacity: 1 }], { duration: ms }); fly(el, snap.cur); }      // the row is drawn at opacity .9, which would keep the tile under the table
-  } else if (snap.node && !d.h.opening) {
-    const c = snap.node.cloneNode(true), hm = home(d.winner); if (!hm) return 0;
-    c.className = c.className.replace(/\b(hl|cur|cin|q)\b/g, '').trim() + ' fw'; c.setAttribute('aria-hidden', 'true'); st.appendChild(c);
-    const at = flyAt(c);
-    c.animate([{ transform: 'rotate(-4deg)' }, { transform: 'translate(' + ((hm.x - at.x) / k).toFixed(1) + 'px,' + ((hm.y - at.y) / k).toFixed(1) + 'px) rotate(-4deg) scale(.55)' }], { duration: ms, easing: FLY_EASE, fill: 'forwards' }); n++;
-  }
-  return n ? ms : 0;
-}
-// ---- 飞牌, second step: the card that is played, the card that is flipped, the deal; 翻醒 on the result page ----
-//  - discard: the card on the table (.cur) flies from where it left: the player's own from its place in the fan (dragged: from where it was let go), a computer's from its
-//    fan of card backs (phone: its name pill). It replaces the short slide of the card on the table (.cin), which is drawn only when nothing flies.
-//  - flip: the card on the table flies out of the 牌墩 (.dkp; on the phone while the 听牌 box takes its place, out of 剩 N 张 in the top bar).
-//  - deal: every card of the player's fan flies out of the 牌墩, one after another; on the desktop each computer's fan of card backs comes out of it, too (the phone has none).
-//    The whole deal is over within the wait of the event: the last card starts at most DEAL_SPREAD ms after the first, and less when the wait is short.
-//  - 翻醒 (祁东, result page): the 醒 card turns over (.xf), then 中 N 张 shows (.xf2): CSS; none under prefers-reduced-motion or ?anim=off (html.anim-off).
-// As in the first step: FLIP on the page as it is after the redraw, only transform and opacity, .fly while flying, the waits of the game are not changed. A tile keeps its own
-// transform (the fan's turn, the card's tilt): the flight is a translate and a scale put in front of it.
-const DEAL_SPREAD = 360;
-// the 牌墩: its stack of backs; on the phone, while the 听牌 box has its place, the 剩 N 张 of the top bar
-const flyDeck = (st) => st.querySelector('.dkp') || (U.phone ? st.querySelector('.dk') : null);
-function flyGo2(type, d, snap, wait) {
-  const st = document.getElementById('stage'), k = U.k, N = G.n, ms = Math.min(flyMs(), wait);
-  const seats = U.phone ? (N === 3 ? [2, 1] : [3, 2, 1]) : (N === 3 ? [2, 1] : [2, 3, 1]);
-  const dkNow = () => { const e = flyDeck(st); return e ? flyAt(e) : null; };
-  const home = (p) => {
-    const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
-    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
-  };
-  let n = 0, end = 0;
-  // a tile of the fan turns about a point far below it (transform-origin in style.css), where a scale would also move it: tiles of the fan fly at their own size
-  const fly = (el, from, delay) => {
-    if (!el || !from) return;
-    const fan = !!el.closest('.fan'), to = flyAt(el), sc = fan ? 1 : from.w ? Math.min(1.6, Math.max(0.4, from.w / to.w)) : 0.5, base = el.style.transform || '';
-    const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) ' + base + ' scale(' + sc.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 },
-      { transform: 'translate(0px,0px) ' + base + ' scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: FLY_EASE, fill: delay ? 'backwards' : 'none' });
-    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++; end = Math.max(end, (delay || 0) + ms);
-  };
-  if (type === 'discard' || type === 'flip') {
-    const el = st.querySelector('.s.cur'); if (!el) return 0;
-    fly(el, type === 'flip' ? dkNow() || snap.dk : d.p === 0 ? snap.own || home(0) : home(d.p));      // the desktop's 牌墩 steps right for 上家's card: where it is drawn now
-  } else if (type === 'deal') {
-    const from = dkNow(); if (!from) return 0;
-    const deck = { x: from.x, y: from.y, w: 0 }, tiles = [...st.querySelectorAll('.fan [data-t]')], backs = U.phone ? [] : [...st.querySelectorAll('.of')];
-    const all = backs.concat(tiles), spread = Math.max(0, Math.min(DEAL_SPREAD, wait - ms)), step = all.length > 1 ? spread / (all.length - 1) : 0;
-    all.forEach((el, i) => fly(el, deck, Math.round(i * step)));
-  }
-  return n ? end : 0;
-}
+// ---- 飞牌: fly.js (loaded before this file) ----
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
   const back = t == null || t < 0;
@@ -723,85 +525,7 @@ function pickCard(b) {
   if (!p || p.type !== 'discard' || p.opts.indexOf(t) < 0) return;
   if (!U.phone && U.sel && U.sel.g === g && U.sel.k === k) { U.gone = { g, k }; p.resolve(t); } else { U.sel = { g, k, t }; render(); }
 }
-// ---- 手动理牌: taking hold of a card and moving it (see 自动理牌 above) ----
-// A tap or click takes hold of the card (and selects it for 打出 when it can be played now, exactly as with 自动理牌 on); on a card that is held and cannot be played it lets go.
-function arrTap(b) {
-  const p = U.pending, t = +b.dataset.t, g = +b.dataset.g, k = +b.dataset.k, can = p && p.type === 'discard' && p.opts.indexOf(t) >= 0;
-  const had = U.mv && U.mv.g === g && U.mv.k === k;
-  U.arrNote = '';
-  if (can) { U.mv = { g, k }; pickCard(b); return; }
-  U.sel = null; U.mv = had ? null : { g, k }; render();
-}
-// what a move did: the layout, the held card (and the selected one, if it is the same card) at its new place, or the reason it was not done
-function arrDone(r, hold) {
-  if (r.err) { U.arrNote = arrErr(r.err); return false; }
-  const same = U.sel && U.mv && U.sel.g === U.mv.g && U.sel.k === U.mv.k;
-  U.lay = r.lay; U.arrNote = r.cap ? arrErr('cap') : '';
-  if (hold) { U.mv = { g: r.g, k: r.k }; U.sel = same ? { g: r.g, k: r.k, t: U.sel.t } : null; } else { U.mv = null; U.sel = null; }
-  return true;
-}
-// The table is redrawn while the others play. A card that is being dragged then goes on with the new button of the same card; if the hand changed under it, the drag is over.
-function arrRebind(st) {
-  const d = drag, b = st.querySelector('.fan [data-g="' + d.g + '"][data-k="' + d.k + '"]');
-  if (!b || +b.dataset.t !== d.t || !U.lay) { drag = null; return; }
-  d.el = b; d.base = b.style.transform;
-  if (d.mode === 'arr') { b.classList.add('drg'); b.style.transform = 'translate(' + (d.dx / U.k) + 'px,' + (d.dy2 / U.k) + 'px) ' + d.base; arrShow(d, d.x + d.dx, d.y + d.dy2); }
-}
-function arrStep(dir) {
-  if (U.auto || !U.mv || !U.lay) return;
-  arrDone(layStep(U.lay, U.mv.g, U.mv.k, dir), true); render();
-}
-// where a card dragged to (x, y) would go: { stack: j }, { gap: j }, { out: true } (clearly past the upper edge of the fan: the swipe that plays a card) or null (nowhere: under the fan, in
-// its pivot, or in the 12 px between the edge and "past the edge"). The fan is read as angles about its pivot: within 0.3 of a stack's place is that stack, the rest is the gap between two.
-// The cards' heads are 320 from the pivot (a lifted stack of 4 on the phone: higher by its lift), and a card can be dropped up to 12 px above them.
-function arrDropAt(x, y) {
-  const fan = document.querySelector('#stage .fan'); if (!fan || !U.lay) return null;
-  const r = fan.getBoundingClientRect(), n = U.lay.length, step = fanStep(n) || 9.5;
-  const vx = (x - r.left) / U.k - 300, vy = (U.phone ? 330 : 364) - (y - r.top) / U.k, rad = Math.hypot(vx, vy);
-  if (vy <= 0 || rad < 110) return null;
-  const f = Math.atan2(vx, vy) * 180 / Math.PI / step + (n - 1) / 2, j = Math.round(f), on = j >= 0 && j < n && Math.abs(f - j) < 0.3;
-  const edge = 332 + (on ? stackGeo(U.lay[j].length, Math.abs((j - (n - 1) / 2) * step))[1] : 0);
-  if (rad > edge) return rad >= edge + 12 ? { out: true } : null;
-  return on ? { stack: j } : { gap: Math.max(0, Math.min(n, Math.ceil(f))) };
-}
-// What letting go of the dragged card d at (x, y) does. 'tap': it hardly moved, so it is a tap, as with 自动理牌 on (and as there, nothing if it went up more than 6 px). Hardly: under 8 px
-// with a mouse; a finger slips, so under ARR_DRAG stage px for a finger that is lifted within 300 ms (held longer it is a slow, short drag: into the gap beside the card's stack, say);
-// 'move': it lies on another stack or in a gap (r: what layMove says, which may be that there is no room); 'play': it can be played now, lies past the upper edge of the fan and went
-// up 40 stage px or more; '': nothing (on its own place, between the edge and past it, off the fan). When in doubt nothing is played.
-const ARR_DRAG = 40;
-function arrFate(d, x, y) {
-  const dx = x - d.x, dy = y - d.y, p = U.pending;
-  if (Math.hypot(dx, dy) < (d.finger && performance.now() - d.t0 < 300 ? ARR_DRAG * U.k : 8)) return { act: dy < -6 ? '' : 'tap' };
-  const to = arrDropAt(x, y);
-  if (!to) return { act: '' };
-  if (to.out) return { act: -dy >= 40 * U.k && p && p.type === 'discard' && p.opts.indexOf(d.t) >= 0 ? 'play' : '' };
-  const r = layMove(U.lay, d.g, d.k, to);
-  return r.err === 'bad' || r.err === 'same' ? { act: '' } : { act: 'move', to, r };
-}
-// while a card is dragged it shows what letting go would do: the mark where it would land, or 打出 on the card itself (.ply)
-function arrShow(d, x, y) {
-  const f = arrFate(d, x, y);
-  d.el.classList.toggle('ply', f.act === 'play');
-  arrMark(d, f.act === 'move' ? f.to : null);
-}
-// the mark that shows, while a card is dragged, where it would land: a ring on the stack, or a bar between two stacks; red when it cannot go there
-function arrMark(d, to) {
-  const m = document.querySelector('#stage .fan .arm'); if (!m) return;
-  const r = to ? layMove(U.lay, d.g, d.k, to) : { err: 'bad' };
-  if (r.err === 'bad' || r.err === 'same') { m.className = 'arm'; return; }
-  const n = U.lay.length, step = fanStep(n), at = to.stack != null ? to.stack : to.gap - 0.5;
-  m.className = 'arm ' + (to.stack != null ? 'j' : 'g') + (r.err ? ' no' : '');
-  m.style.transform = 'rotate(' + ((at - (n - 1) / 2) * (step || 9.5)).toFixed(1) + 'deg)' + (to.stack != null ? ' translateY(' + (-stackGeo(U.lay[to.stack].length, Math.abs((at - (n - 1) / 2) * step))[1]) + 'px)' : '');
-}
-document.addEventListener('keydown', (e) => {
-  if (U.auto || !U.started || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.altKey || e.ctrlKey || e.metaKey) return;
-  const a = document.activeElement; if (!a || !a.dataset || a.dataset.g == null || !a.closest('#stage .fan') || !U.lay) return;
-  e.preventDefault();
-  const g = +a.dataset.g, k = +a.dataset.k;
-  if (!(U.sel && U.sel.g === g && U.sel.k === k)) U.sel = null;
-  U.mv = { g, k }; arrStep(e.key === 'ArrowLeft' ? -1 : 1);
-  const b = U.mv && document.querySelector('#stage .fan [data-g="' + U.mv.g + '"][data-k="' + U.mv.k + '"]'); if (b) b.focus({ preventScroll: true });
-});
+// ---- 手动理牌, taking hold of a card and moving it: arrange.js ----
 // Hand cards overlap, and phone browsers retarget an imprecise tap to a nearby button, which picks the
 // wrong card. So pointer events on the fan are resolved by the exact touch point, and the browser's own
 // click on the fan is ignored. Dragging a card upwards plays it straight away.

@@ -1,4 +1,4 @@
-// Browser checks for the 听牌 hint (tingHtml in ui.js, Game.ting in engine.js).
+// Browser checks for the 听牌 hint (tingHtml in ting.js, Game.ting in engine.js).
 //  1. A hand-built position whose answer is worked out by hand: which hand card is marked, what the box says
 //     before a card is picked, after picking a card that leaves a waiting hand and one that does not, and which
 //     wait is ringed when a card lands on the table.
