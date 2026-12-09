@@ -23,7 +23,7 @@ function topNames(file) {
 const BROWSER = Object.fromEntries(Object.entries(globals.browser).filter(([k]) => k !== 'AI'));
 const PAGE = ['engine.js', 'stacks.js', 'tutorial.js', 'ui.js', 'facade.js'];      // facade.js: window.__app for the browser checks
 const fromOthers = (file) => Object.assign({}, ...PAGE.filter((f) => f !== file).map(topNames), { TUT: 'readonly' });   // tutorial.js sets window.TUT
-const allPage = Object.assign({}, ...PAGE.map(topNames), { TUT: 'readonly' });
+const allPage = Object.assign({}, ...PAGE.map(topNames), { TUT: 'readonly', __app: 'readonly' });      // facade.js sets window.__app
 
 // Mistakes only, from eslint:recommended's "problem" rules. Every rule here is an error.
 const RULES = {
