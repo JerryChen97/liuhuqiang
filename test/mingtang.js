@@ -222,7 +222,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
-  const stackedDeck = (order) => {          // Math.random for playRound's shuffle (from the back, j = floor(random x (i + 1))) that deals `order` first
+  const stackedDeck = (order) => {          // the game's rng for playRound's shuffle (from the back, j = floor(random x (i + 1))) that deals `order` first
     const left = Array(20).fill(4); order.forEach((t) => { if (--left[t] < 0) throw new Error('more than four of ' + t); });
     const full = order.slice(); for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) full.push(t);
     const want = Array(80); full.forEach((t, m) => { want[79 - m] = t; });          // deck.pop() takes from the end
@@ -235,7 +235,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   const order = []; for (let k = 0; k < 20; k++) { order.push(dealerHand[k]); order.push(others[k]); order.push(others[20 + k]); } order.push(c0);          // dealer 0, then 1 and 2
   const tianRound = async (sayHu) => {
     const asked = []; const g = new E.Game({ askHu: async (p, h, c) => { asked.push([p, h.hu, c]); return sayHu; }, askPeng: async () => false, askChi: async () => null, askDiscard: async (p, o) => o[0], event: async () => {} }, { mode: 'lengjiang' });
-    g.dealer = 0; const saved = Math.random; Math.random = stackedDeck(order); let run; try { run = g.playRound(); } finally { Math.random = saved; }
+    g.dealer = 0; g.rng = stackedDeck(order); const run = g.playRound();
     return { asked, res: await run, g };
   };
   { const t = await tianRound(true);

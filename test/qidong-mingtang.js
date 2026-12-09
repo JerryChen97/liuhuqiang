@@ -58,7 +58,7 @@ async function win(o) {
   return { r, delta: g.players.map((p, i) => p.score - 100 * i), g };
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-// stacked deck: playRound shuffles with Math.random, so the shuffle is steered to leave the deck in the order wanted and Math.random is put back.
+// stacked deck: playRound shuffles with the game's rng (g.rng), so the shuffle is steered to leave the deck in the order wanted; Math.random is not touched.
 // hands: one list of cards per seat (null = filled from what is left, two seats at a time so that nobody gets three of a card);
 // shown: the dealer's extra card; next: the cards the deck gives out after that, in order.
 function stack(g, hands, shown, next) {
@@ -74,8 +74,8 @@ function stack(g, hands, shown, next) {
   const target = seq.reverse(), deck = []; for (let t = 0; t < 20; t++) for (let c = 0; c < 4; c++) deck.push(t);
   const rnd = [];
   for (let i = 79; i > 0; i--) { let j = i; while (deck[j] !== target[i]) j--; rnd.push((j + 0.5) / (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-  const real = Math.random; Math.random = () => (rnd.length ? rnd.shift() : real());
-  return () => { Math.random = real; };
+  g.rng = () => { if (!rnd.length) throw new Error('the stacked deck has no more numbers'); return rnd.shift(); };
+  return () => {};
 }
 // plays one round from a stacked deck. script: hu(p, h, c) -> bool (default yes), peng(p, c) -> bool (default no), discard(p, opts) -> card (default the first).
 async function play(o) {
