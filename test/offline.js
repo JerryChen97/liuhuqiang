@@ -27,6 +27,7 @@ const fileOf = (url) => path.join(DIR, require('crypto').createHash('sha1').upda
 const TYPE = { '.woff2': 'font/woff2', '.css': 'text/css; charset=utf-8', '.bin': 'application/octet-stream' };
 
 async function answer(route) {
+  if (process.env.FONT_DELAY) await new Promise((ok) => setTimeout(ok, +process.env.FONT_DELAY));          // FONT_DELAY=<ms>: every font answer comes that much later, as on a slow CI machine (how the wait for the fonts in test/ui.js 飞牌 was calibrated)
   const url = route.request().url(), file = fileOf(url), headers = { 'access-control-allow-origin': '*' };      // the pages are file://: a font needs the CORS header
   if (fs.existsSync(file)) { stats.local++; return route.fulfill({ status: 200, contentType: TYPE[path.extname(file)], headers, body: fs.readFileSync(file) }); }
   if (stats.network.indexOf(url) < 0) stats.network.push(url);
