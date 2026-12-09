@@ -286,19 +286,26 @@ function svUi(raw, g) {
 }
 // a slot opened: { g, ui }, or null when it cannot be read (broken, another version, changed by something else)
 function svOpen(slot) { try { const g = Game.load(io, slot.data.game); return { g, ui: svUi(slot.data.ui, g) }; } catch (e) { return null; } }
-const svName = (slot) => (slot.id === 'auto' ? '上次的牌局（自动保存）' : typeof slot.name === 'string' && slot.name.trim() ? slot.name.trim().slice(0, 20) : '没有名字的存档');
+const svName = (slot) => (slot.id === 'auto' ? '上次的牌局（自动保存）' : slot.id === 'prev' ? '开新局之前的牌局' : typeof slot.name === 'string' && slot.name.trim() ? slot.name.trim().slice(0, 20) : '没有名字的存档');
 const svTime = (t) => { const d = new Date(typeof t === 'number' ? t : NaN), z = (n) => (n < 10 ? '0' : '') + n; return isNaN(d) ? '' : z(d.getMonth() + 1) + '-' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes()); };
 // what a slot holds, in one line: rule set, round, everybody's score (short names: 我 周 满 祁), and when it was saved
 function svLine(slot, o) {
   const g = o.g, fp = g.scoring === 'fangpao', ava = g.n === 3 ? ['我', '周', '祁'] : ['我', '周', '满', '祁'], time = svTime(slot.t);
   return g.mode.name + ' 第 ' + g.round + ' 局' + (g.at.type === 'end' ? '打完' : '') + (fp ? ' 第 ' + (g.matches + 1) + ' 盘' : '') + ' · ' + g.players.map((pl, i) => ava[i] + ' ' + (!fp && pl.score > 0 ? '+' : '') + pl.score).join('　') + (fp ? ' 胡' : ' 分') + (time ? ' · ' + time : '');
 }
+// the 'auto' slot is about to hold another game (开始 pressed, or a saved copy taken up): the one it holds now is kept as the slot 'prev' (开新局之前的牌局), in place of an older 'prev',
+// so that a tap on 开始 never loses a game. Only a game that can be read, and only when there is room for it: a full list keeps what the player chose to keep. s: the store as read, changed in place
+function svKeepPrev(s, gid) {
+  const a = s.slots.find((x) => x.id === 'auto'); if (!a || !a.data || a.data.gid === gid || !svOpen(a)) return;      // a slot that cannot be read is not worth a place
+  const rest = s.slots.filter((x) => x.id !== 'prev'); if (rest.length >= SAVE_MAX) return;
+  s.slots = rest.concat([{ id: 'prev', name: '', t: a.t, data: a.data }]);
+}
 // the running game into the 'auto' slot. at: where the game stands (Game.save). Never throws: a game must not stop because it cannot be saved
 function svAuto(at) {
   let ok = false;
   try {
     const slot = { id: 'auto', name: '', t: Date.now(), data: { gid: U.gid, game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
-    const s = svRead(); s.slots = [slot].concat(s.slots.filter((x) => x.id !== 'auto')); ok = svWrite(s);
+    const s = svRead(); svKeepPrev(s, U.gid); s.slots = [slot].concat(s.slots.filter((x) => x.id !== 'auto')); ok = svWrite(s);
   } catch (e) { ok = false; }
   if (ok) U.svUi = svUiSig();
   if (!ok && !U.svSaid && at.type === 'discard') { U.svSaid = true;      // said where the player reads it: the result page of a finished round covers the line
@@ -328,7 +335,7 @@ function svResume(slot) {
   U.lizhi = o.ui.lizhi; U.lzNote = 0; U.lay = U.auto ? null : o.ui.lay; U.mv = null; U.gone = null; U.lastDrop = o.ui.lastDrop; U.mc = G.players.map((pl) => pl.melds.length);
   U.msg = '接着打：第 ' + G.round + ' 局' + (at.type === 'end' ? '已经打完' : '，轮到你打牌');
   try { draw(); } catch (e) { G = undefined; U.started = false; U.result = null; U.match = null; U.lizhi = null; U.lay = null; U.lastDrop = null; svBad[slot.id + '/' + slot.t] = true; render(); return false; }
-  if (slot.id !== 'auto') { const s = svRead(); s.slots = [{ id: 'auto', name: '', t: Date.now(), data: slot.data }].concat(s.slots.filter((x) => x.id !== 'auto')); svWrite(s); }      // from now on this is the running game
+  if (slot.id !== 'auto') { const s = svRead(); if (slot.id === 'prev') s.slots = s.slots.filter((x) => x.id !== 'prev'); else svKeepPrev(s, U.gid); s.slots = [{ id: 'auto', name: '', t: Date.now(), data: slot.data }].concat(s.slots.filter((x) => x.id !== 'auto')); svWrite(s); }      // from now on this is the running game
   render(); loop(at); return true;
 }
 const svBad = {};
@@ -341,7 +348,7 @@ function svRow() {
   const s = svRead(); if (!s.slots.length) return '';
   const a = s.slots.find((x) => x.id === 'auto'), o = a && svGood(a);
   return '<div class="svr">' + (o ? '<button class="svc" data-act="sv-cont"><b>继续上次的牌局</b><small>' + esc(svLine(a, o)) + '</small></button>' : '') +
-    '<button class="chip tog" data-act="sv-open" aria-label="存档，共 ' + s.slots.length + ' 份">存档（' + s.slots.length + '）</button></div>';
+    '<button class="chip tog" data-act="sv-open" aria-label="存档，共 ' + s.slots.length + ' 份">存档（' + s.slots.length + '）</button>' + (U.svMsg ? '<small class="gold svm">' + U.svMsg + '</small>' : '') + '</div>';
 }
 // the list: every slot with what it holds; 继续, 改名 (not the 'auto' slot), 删除 (a second tap on the same button deletes). U.sv: { ids (as drawn), arm (id whose 删除 is armed), ren (id being renamed) }
 function savesHtml() {
@@ -360,17 +367,17 @@ function savesHtml() {
 }
 // a click in the list or on the start page's row. true: it was one of ours
 function svClick(act) {
-  if (act === 'sv-open') { U.sv = { arm: null, ren: null, msg: '' }; render(); return true; }
+  if (act === 'sv-open') { U.sv = { arm: null, ren: null, msg: '' }; U.svMsg = ''; render(); return true; }
   if (act === 'sv-close') { U.sv = null; render(); return true; }
-  if (act === 'sv-cont') { const a = svRead().slots.find((x) => x.id === 'auto'); if (!a || !svResume(a)) render(); return true; }
+  if (act === 'sv-cont') { const a = svRead().slots.find((x) => x.id === 'auto'); if (!a || !svResume(a)) { U.svMsg = '上次的牌局读不了，可以在「存档」里删掉它'; render(); } return true; }
   const m = /^sv-(go|ren|del|ok|no)-(\d+)$/.exec(act || ''), v = U.sv; if (!m || !v || !v.ids) return false;
   const id = v.ids[+m[2]], s = svRead(), slot = s.slots.find((x) => x.id === id), arm = v.arm, inp = document.querySelector('#stage .svin');
   v.arm = null; v.msg = '';
   if (!slot) { v.ren = null; render(); return true; }      // gone meanwhile (another tab)
-  if (m[1] === 'go') { if (!svResume(slot)) { v.msg = '这份存档读不了'; render(); } return true; }
+  if (m[1] === 'go') { if (!svResume(slot)) { U.sv = v; v.msg = '这份存档读不了'; render(); } return true; }
   if (m[1] === 'ren') v.ren = slot.id === 'auto' ? null : id;
   else if (m[1] === 'no') v.ren = null;
-  else if (m[1] === 'ok') { const name = inp ? inp.value.trim().slice(0, 20) : ''; if (name) { slot.name = name; if (!svWrite(s)) v.msg = '这个浏览器现在存不了'; } v.ren = null; }
+  else if (m[1] === 'ok') { const name = inp ? inp.value.trim().slice(0, 20) : ''; if (name) { slot.name = name; if (slot.id === 'prev') slot.id = 's' + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36); if (!svWrite(s)) v.msg = '这个浏览器现在存不了'; } v.ren = null; }
   else if (arm !== id) { v.arm = id; v.ren = null; }
   else { s.slots = s.slots.filter((x) => x.id !== id); if (!svWrite(s)) v.msg = '这个浏览器现在删不了'; v.ren = null; }
   render(); return true;
@@ -854,7 +861,7 @@ document.addEventListener('click', (e) => {
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
   if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
   if (act === 'multi') { U.multi = !U.multi; render(); return; }
-  if (act === 'start') { setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
+  if (act === 'start') { U.svMsg = ''; setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;

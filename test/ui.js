@@ -3006,6 +3006,30 @@ return {text:q.textContent,out:rs.filter((r)=>r.left<st.left-0.5||r.right>st.rig
       return { asked, n0, n1: JSON.parse(localStorage.getItem(k2)).slots.length, msg: U.msg, started: U.started }; }, SV_KEY);
     if (!fresh.asked && (fresh.n1 !== fresh.n0 || !fresh.started || fresh.msg !== '这一局还没有能存的进度：等轮到你打牌时再存')) fail(tag, '保存并退出 right after 开始 copied the game left before, or said nothing: ' + JSON.stringify(fresh));
     await load(); }
+  // ---- 开始 while the 'auto' slot holds a game: that game is kept as the slot 'prev' (开新局之前的牌局), one such slot only, and taking it up makes it the running game again
+  { const before = await stored(), autoA = JSON.parse(before).slots.find((x) => x.id === 'auto');
+    await pickMode(); await press('[data-act=start]'); await play((s) => s.t === 'discard');
+    const s1 = JSON.parse(await stored()), p1 = s1.slots.filter((x) => x.id === 'prev'), autoB = s1.slots.find((x) => x.id === 'auto');
+    if (p1.length !== 1 || JSON.stringify(p1[0].data) !== JSON.stringify(autoA.data) || autoB.data.gid === autoA.data.gid) fail(tag, '开始 must keep the game of the auto slot as 开新局之前的牌局: ' + JSON.stringify(s1.slots.map((x) => x.id)));
+    await load(); await pickMode(); await press('[data-act=start]'); await play((s) => s.t === 'discard');
+    const s2 = JSON.parse(await stored()), p2 = s2.slots.filter((x) => x.id === 'prev');
+    if (p2.length !== 1 || JSON.stringify(p2[0].data) !== JSON.stringify(autoB.data) || s2.slots.length !== s1.slots.length) fail(tag, 'a second 开始 must put the game just left in place of the older 开新局之前的牌局: ' + JSON.stringify(s2.slots.map((x) => x.id)));
+    await load(); await press('[data-act=sv-open]'); await pg.waitForTimeout(60);
+    const L0 = await pg.evaluate(SV_LIST), ip = L0 ? L0.rows.findIndex((x) => x.name === '开新局之前的牌局') : -1;
+    if (ip < 0) fail(tag, 'the list must show 开新局之前的牌局: ' + JSON.stringify(L0 && L0.rows.map((x) => x.name)));
+    else {
+      await press('[data-act=sv-go-' + ip + ']'); await pg.waitForTimeout(300);
+      const s3 = JSON.parse(await stored()), on = await pg.evaluate('({started:U.started,gid:U.gid})');
+      if (!on.started || on.gid !== autoB.data.gid || s3.slots.some((x) => x.id === 'prev') || s3.slots.find((x) => x.id === 'auto').data.gid !== autoB.data.gid) fail(tag, '继续 on 开新局之前的牌局 must make it the running game and take it off the list: ' + JSON.stringify([on, s3.slots.map((x) => x.id)]));
+    }
+    // a slot the page cannot draw: 继续 on the start page and in the list say so where the player looks
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load();
+    const fl = await pg.evaluate(() => { const d0 = draw; draw = () => { draw = d0; throw new Error('test'); }; document.querySelector('#stage [data-act=sv-cont]').click(); const m = document.querySelector('#stage .svr .svm'); return { started: U.started, line: m ? m.textContent : null }; });
+    if (fl.started || !fl.line || fl.line.indexOf('读不了') < 0) fail(tag, '继续 that fails must say so under the row of saves: ' + JSON.stringify(fl));
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load(); await press('[data-act=sv-open]'); await pg.waitForTimeout(60);
+    const fg = await pg.evaluate(() => { const d0 = draw; draw = () => { draw = d0; throw new Error('test'); }; document.querySelector('#stage [data-act=sv-go-1]').click(); const m = document.querySelector('#stage .svm'); return { list: !!U.sv, line: m ? m.textContent : null }; });
+    if (!fg.list || fg.line !== '这份存档读不了') fail(tag, '继续 in the list that fails must keep the list open and say so: ' + JSON.stringify(fg));
+    await pg.evaluate(([k2, v]) => localStorage.setItem(k2, v), [SV_KEY, before]); await load(); }
   // ---- the copy is taken up from the list, a card is played, the round is played out; on the result page the page is loaded again
   await press('[data-act=sv-open]'); await pg.waitForTimeout(60); await press('[data-act=sv-go-1]'); await pg.waitForTimeout(300);
   const again = JSON.parse(await pg.evaluate(SV_STATE));
