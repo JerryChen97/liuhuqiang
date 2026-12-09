@@ -6,7 +6,7 @@ const path = require('path');
 const espree = require('espree');
 const globals = require('globals');
 
-// The page loads classic scripts in this order (index.html): engine.js, stacks.js, tutorial.js, ui.js, facade.js.
+// The page loads classic scripts in this order (index.html): engine.js, stacks.js, tutorial.js, view.js, ui.js, facade.js.
 // They share one global scope, so each file may use the top-level names of the others (tutorial.js uses ui.js's S and T at run time).
 // The names are read from the files themselves, so a new top-level function needs no change here.
 function topNames(file) {
@@ -21,7 +21,7 @@ function topNames(file) {
 }
 // globals.browser lists a few names the page also declares at top level (AI: engine.js's computer player); the page's own declaration wins
 const BROWSER = Object.fromEntries(Object.entries(globals.browser).filter(([k]) => k !== 'AI'));
-const PAGE = ['engine.js', 'stacks.js', 'tutorial.js', 'ui.js', 'facade.js'];      // facade.js: window.__app for the browser checks
+const PAGE = ['engine.js', 'stacks.js', 'tutorial.js', 'view.js', 'ui.js', 'facade.js'];      // facade.js: window.__app for the browser checks
 const fromOthers = (file) => Object.assign({}, ...PAGE.filter((f) => f !== file).map(topNames), { TUT: 'readonly' });   // tutorial.js sets window.TUT
 const allPage = Object.assign({}, ...PAGE.map(topNames), { TUT: 'readonly', __app: 'readonly' });      // facade.js sets window.__app
 
