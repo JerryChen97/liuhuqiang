@@ -95,6 +95,7 @@ python3 -m http.server
 
 - `engine.js`：规则引擎和电脑出牌逻辑，不依赖浏览器，可在 Node 里直接运行。玩法在 `MODES` 里定义（人数、每人张数、起胡线、放炮、放炮必胡、翻醒、打明跑、算分方式），`new Game(io, { mode: 'lengjiang' })` 选择。算分有两种：`share`（几胡几分，祁东）和 `fangpao`（放炮罚：名堂、累计、满 100 胡结算，冷江）。冷江里没人确认过的三项是 `new Game` 的选项，能按局覆盖：`mustHuDiscard`（放炮必胡）、`mingPao`（打明跑）、`huangPenalty`（黄庄庄家扣几胡），默认是不必胡、不打明跑、不扣。
 - `ui.js`：牌桌界面和交互。
+- `facade.js`：浏览器测试用的门面 `window.__app`（经典脚本，`index.html` 里排在 `ui.js` 后面，`file://` 下照样能用）。玩家看不到它，它不改任何游戏行为：`state()`、`vm()` 只读，`answer()`、`act()`、`pick()` 只是找到页面上的按钮去点，和玩家点的是同一条路径。字段一览写在文件开头的注释里，字段名固定，以后只加不改。
 - 随机数、回答记录和重放（`engine.js`）：
   - 随机源：`new Game(io, { rng })` 里的 `rng` 是一个像 `Math.random` 那样给出 [0, 1) 的函数，引擎自己的随机数（第一局的庄家、每局洗牌）都从它取；`{ seed: 数字 }` 是 `rng: mulberry32(seed)` 的简写（`mulberry32` 也导出了，给测试用）。都不给时照旧从 `Math.random` 取，取数的顺序和以前一样。电脑打牌时几张一样好的牌里随便挑一张，这一挑是 io 的回答，不算引擎的随机：要可重放，给 `AI.discard(pl, opts, rng)` 传 io 自己的随机源（不要传 `g.rng`，重放时不会再问电脑，会把后面的洗牌带偏）。
   - 记录：io 的每一个回答（`askHu`、`askPeng`、`askPao`、`askChi`、`askDiscard`，包括起手胡的问话）按顺序记在 `g.log.answers` 里，每条是 `{ q, p, c, a }`（问的什么、哪一家、问的哪张牌、回答）；`g.log` 里另有 `seed`、开局选项 `opts`、打了几局 `rounds`、在第几局之后调过 `newMatch`。`g.log` 可以直接 `JSON.stringify`。
@@ -133,6 +134,14 @@ node test/flow.js [过牌概率=0.4] [局数=2000] [变体名]
 - `test/offline.js`：四个浏览器脚本（`test/ui.js`、`test/ui-ting.js`、`test/ui-tutorial.js`、`test/ui-notrim.js`）开头都 `require` 它。浏览器测试不出网：页面向 fonts.googleapis.com / fonts.gstatic.com 要的样式表和字体文件一律从 `test/fonts/` 里答（Noto Sans SC、Noto Serif SC 的切片，文件名是网址 SHA-1 的前 16 位；许可证在同一目录），所以量到的版面每次都是 Noto 的，不看网络快慢。`test/fonts/` 里没有的文件照旧走网络，运行结束时会说缺了几个、用什么命令补录。
 - 环境变量 `WEBFONTS`：不写是上面的默认做法；`WEBFONTS=record` 把缺的字体文件存进 `test/fonts/`（改了页面上的字之后带着它跑一遍浏览器脚本，把新文件一起提交）；`WEBFONTS=live` 不拦，全部走网络；`WEBFONTS=fail` 把字体请求全部掐掉（断网时页面的样子，校准用）。
 - 看门狗（也在 `test/offline.js`）：`UI_TIMEOUT_MIN` 是一个脚本总共最多跑几分钟（默认 25），`UI_STALL_MIN` 是两行输出之间最多隔几分钟（默认 5）；超了就打印停在哪（最后一行输出、最后打开的页面、时间）并以 1 退出，不再干等 CI 的 30 分钟。设成 0 是关掉。
+
+**新写的浏览器检查一律走门面 `window.__app`，不再直接读写 `U.*`、`G.*`**（`ui.js` 里的写法一改，直接碰它们的检查就得跟着改一大片）：
+
+- `__app.state()`：一个纯 JSON 对象，每次现读。`screen`（`start` 开局页、`saves` 存档列表、`table` 牌桌、`result` 结果页、`tutorial` 教学层开着）、`mode`、`seats`、`phone`、开局页的开关 `switches`、牌局用的规则 `rules`、`speed` 和 `fastest`、`autoArrange`、`round`、`dealer`、`deck`（剩几张）、`turn`、桌上的牌 `table`、正在问什么 `ask`（`type` 是 `discard` / `hu` / `peng` / `chi` / `pao`，`card`、`options`：能打的牌或几种吃法、`chooser`、`hu`）、手牌 `hand`（20 格计数）、各家 `players`（张数、门子、弃牌、分数、死手、明跑）、结果 `result`、`lizhi`、`flying`（正在飞的牌有几张）、`msg`（桌上那行字）。
+- `__app.answer(x)`：回答当前的问题，点页面上的按钮：打牌给牌号（手机点牌再点“打出”，电脑点同一张牌两下），胡 / 碰 / 跑给 `true` 或 `false`（过），吃给 `ask.options` 里的序号（几种吃法时经选择框）或 `null`（过）。没在问、答案不合问题、按钮不在、点了没答上，都抛错。
+- `__app.act(name)`：点 `data-act=name` 的按钮（`start`、`next`、`menu`、`fast`、`sv-open` ……），没有就抛错；`__app.pick(id)` 点开局页上那一种玩法。
+- `__app.vm()`：现在只有 `{ ting }`，即引擎的 `Game.ting(0)`（牌桌上，结果页和开局页是 `null`）。
+- 检查：`ONLY=facade node test/ui.js`（祁东、冷江，390×700 和电脑各一遍：`state()` 和页面上的屏、开关、手牌张数、能打的牌、问话按钮、剩几张、结果页一致；只用 `answer`、`act`、`pick` 打完两局；重新打开后进出存档列表）。现有检查里已经改走门面的：`test/ui.js` 的 `state(pg)`（多个分组共用）、冷江结算那一段（`settleFlow`）读结果和回答问题。其余老检查以后改到哪里顺手迁到哪里，不要为了迁移去大面积重排。
 
 ```
 npm ci
