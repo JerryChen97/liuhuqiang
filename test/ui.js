@@ -2963,7 +2963,8 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   if ((await stored()) !== null && !(await pg.evaluate(`!!(U.pending&&U.pending.type==='discard')`))) fail(tag, 'something was saved before the player was asked for a card');
   await play((s) => s.t === 'discard' && s.melds >= 1 && s.played >= 1);
   // the player's own doing while the card is chosen: a card into another stack (手动理牌), 立直 on with 自动胡 off
-  if (manual) await pg.evaluate(`(()=>{for(let g=0;g<U.lay.length;g++)for(const to of [{gap:0},{stack:U.lay.length-1},{gap:U.lay.length}]){const r=layMove(U.lay,g,0,to);if(!r.err){U.lay=r.lay;render();return}}})()`);
+  // (the first move that leaves the hand other than the automatic stacks: one that happens to give them back would check nothing, and the deal is random)
+  if (manual) await pg.evaluate(`(()=>{const a=JSON.stringify(stacksOf(G.players[0].hand));for(let g=0;g<U.lay.length;g++)for(let i=0;i<U.lay[g].length;i++)for(const to of [{gap:0},{stack:U.lay.length-1},{gap:U.lay.length},{stack:0}]){const r=layMove(U.lay,g,i,to);if(!r.err&&JSON.stringify(r.lay)!==a){U.lay=r.lay;render();return}}})()`);
   await pg.evaluate(`(()=>{U.lizhi={sig:'3,13',auto:false};render()})()`);
   const before = await pg.evaluate(SV_STATE), b0 = JSON.parse(before);
   if (manual && JSON.stringify(b0.lay) === JSON.stringify(await pg.evaluate('stacksOf(G.players[0].hand)'))) fail(tag, 'the check did not move a card to another stack');
