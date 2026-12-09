@@ -542,6 +542,9 @@ async function qidongScorePages(pg, tag, got) {
     await checkPanel0(pg, tag);
     await pg.evaluate(() => document.querySelector('[data-act="hu"]').click());
     await pg.waitForFunction('U.result', null, { timeout: 15000 }).catch(() => {});
+    // the table's line for the win (the top bar on the phone) names the opening hand, not a card: no card was played or flipped
+    const said = await pg.evaluate(() => U.msg.replace(/<[^>]*>/g, ''));
+    if (said !== '你 胡 起手 3 提') fail(tag, '祁东 opening 3 提: the table says "' + said + '" for the win, want "你 胡 起手 3 提"');
     const o = await pg.evaluate(QD_READ);
     if (!o) fail(tag, '祁东 opening 3 提: no result page after pressing 胡');
     else {
@@ -728,6 +731,9 @@ function swCheck(tag, where, mode, st, got) {
     }
   } else if (got.notes.length || got.text.indexOf('当地的一种打法') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
   if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
+  // the last sentence, on how a round is scored: 祁东 囤 × 番 with its 番; 冷江 放炮罚 to 100, the fine for a win let go (not at the last card; with 放炮必胡 only the last card may be let go), the dealer's 黄牌 fine
+  const l5 = '算分：' + (mode === 'qidong' ? '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红 3 番，自摸 2 番。' : '放炮罚，胡息累计满 100 胡结算（暂定）。' + (st.fang ? (st.must ? '底牌可不胡；' : '能胡不胡罚 30 胡（底牌免罚）；') : '') + '黄牌庄家罚 10 胡。');
+  if (got.lis[5] !== l5) fail(tag, where + ': the sentence on scoring reads "' + got.lis[5] + '", want "' + l5 + '"');
   if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
   if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi]));
 }
