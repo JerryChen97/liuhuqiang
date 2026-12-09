@@ -111,6 +111,12 @@ python3 -m http.server
 - `test/pao.js`：跑可以自己决定（`paoAuto: false`）的手摆局面，每个局面的预期都是手写的：问谁、问几次、问的是哪一种、回答是和否之后牌去哪里、否之后臭牌、过张、打明跑什么也不记、死手不问、电脑一律跑、先胡再跑再吃的顺序，以及 `paoAuto` 开着（默认）时一个问题也不多问。`test/flow.js`、`test/sim.js`、`test/ting.js` 另各有关掉 `paoAuto` 的整局变体；`test/ui.js` 在五种手机和电脑版上逐个点“跑”和“过”，并检查开始页的开关。
 - `test/multihu.js`：一炮多响的手摆局面，预期都是手写的：祁东两家同胡（囤不同）、三家同胡（一家带一点红、中两张醒）、地胡各看各的、只有一家说胡、都不胡、真人不胡而前后两家电脑胡、放炮必胡、死手和过胡的不问、翻出的牌仍只一家胡、开关关掉；冷江两家同胡、庄家第一张被两家胡（地胡、一家 200 封顶、放炮的人各扣 100）、两家同时过 100 的结算、开关关掉。另用固定种子打祁东 1000 局、冷江 400 局（各带一种放炮必胡的变体），开关关掉时全部事件、结果和比分的哈希必须等于 main（49592a9）的引擎打出来的哈希；开关开着时必须是另一局牌，而且里面真有多响。
 - `test/flow.js`：带随机“过”的整局检查，核对出牌顺序、动作优先级、强制动作（含放炮必胡）、臭牌、过胡、手牌张数、算分（放炮罚的名堂另外独立写了一遍）、换庄和每一盘的结算；覆盖两种玩法以及放炮、放炮必胡、打明跑、翻醒的开关组合。
+- `test/kit.js`：node 检查共用的小工具（CommonJS，无依赖；`ENGINE=<路径>` 时 `kit.E` 和电脑出牌用那份 `engine.js`）。`test/kit-check.js` 是它自己的检查（预期手写，`npm test` 第一个跑）。现在用它的有 `defaults.js`、`qidong-mingtang.js`、`mingtang.js`、`pao.js`、`multihu.js`、`lj-penalty.js`、`replay.js`。
+  - `const { eq, ok, fail, done } = kit.check({ limit, width })`：`eq(名字, 得到, 应为)` 按 JSON 比较，算一项检查；`ok(名字, 条件, ...说明)` 条件为假算失败；`fail(...)` 只记一次失败、不算检查。失败打印 `FAIL 名字: got …, want …`，只打印前 `limit` 条（全部照数），`width` 截短 JSON。`done()` 打印 `N checks, M failures`，`done({ name })` 打印 `名字: all N checks passed` 或 `M failure(s) in N checks`，`done((检查数, 失败数) => 一行)` 自定；返回退出码 0 / 1，有失败时也设 `process.exitCode`，所以脚本可以写 `process.exit(done({ name: 'xxx' }))`。
+  - `kit.hand('一二三 壹壹')` 得到手牌的 20 格计数数组，`kit.cards('一二三')` 得到牌号数组（小写一到十是 0–9，大写壹到拾是 10–19，和 `engine.js` 的 `cname` 一致；空格忽略，写错字直接报错）。
+  - `kit.seeded(种子)` 是 `mulberry32` 随机源；`kit.withRandom(rng, fn)` 在 `fn` 运行期间（`fn` 返回 Promise 时直到它结束）把 `Math.random` 换成 `rng`，结束或出错都换回原来的；`kit.noRandom(说明)` 是一调用就报错的 `Math.random`，整局都该从自己的随机源取数时用。
+  - `kit.scriptedIo(脚本, { rng, keepEvents })`：`askHu`、`askPeng`、`askPao`、`askChi`、`askDiscard` 各给一个函数（参数和引擎问的一样）、一个数组（按顺序回答，用完交给电脑）或一个固定值；没给的由电脑答（和 `ui.js` 里的电脑一样：胡、碰、跑都要，吃用 `AI.chi`，出牌用 `AI.discard`，几张一样好时从 `rng` 取数）。电脑要看牌局，建好后写 `io.game = g`。事件记在 `io.events`（`keepEvents: false` 不记），脚本里的 `event` 也会被调用。
+  - `kit.stackedDeck(牌序)`：给 `g.rng` 用，引导 `playRound` 的洗牌，让发牌按给的牌序出（每家轮流一张，再是庄家亮的那张，再是翻的牌），剩下的按牌号顺序；某种牌超过四张、或者要的数超过 79 个都会报错。用法见 `test/mingtang.js` 的天胡和 `test/qidong-mingtang.js`。
 
 ```
 node test/sim.js [局数=3000] [玩法]

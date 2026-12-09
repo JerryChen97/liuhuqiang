@@ -14,13 +14,10 @@
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // Usage: node test/lj-penalty.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
-const path = require('path'), crypto = require('crypto');
-const E = require(process.env.ENGINE ? path.resolve(process.env.ENGINE) : '../engine.js');
-const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾';
-const tl = (s) => Array.from(s).map((ch) => (SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch)));
-let bad = 0, checks = 0;
-const eq = (where, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAIL', where + ': got ' + JSON.stringify(got) + ', want ' + JSON.stringify(want)); } };
-const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++); return h; };
+const crypto = require('crypto');
+const kit = require('./kit.js'), E = kit.E;      // kit.E is ENGINE's engine.js when ENGINE is set
+const tl = kit.cards, hand0 = kit.hand;
+const { eq, done } = kit.check();
 const meld = (kind, ch) => { const t = tl(ch)[0]; return { kind, t, cards: Array(3).fill(t), hu: { wei: [3, 6], peng: [1, 3] }[kind][t >= 10 ? 1 : 0] }; };
 
 // The card on the table is 三 in every position.
@@ -192,12 +189,10 @@ const SEEDED = {
   // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option)
   'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, 600]
 };
-const seeded = E.mulberry32;
 async function games(opts, rounds, seed) {
-  const real = Math.random, rnd = seeded(seed), H = crypto.createHash('sha256');
-  Math.random = () => { throw new Error('Math.random was called: the game and the computers take their numbers from rnd'); };
+  const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
   let g; const st = { rounds: 0, wins: 0, paoWins: 0, huang: 0, passedDiscard: 0, passedBySeat0: 0, fined: 0, finedRounds: 0, lastCardFree: 0, below0: 0 };
-  try {
+  await kit.withRandom(kit.noRandom('Math.random was called: the game and the computers take their numbers from rnd'), async () => {
     const io = {
       askHu: async (p, h, c) => { H.update('?hu' + p + ',' + h.hu + ',' + c); const yes = rnd() > 0.15;
         if (!yes && g.cur && g.cur.src === 'discard') { st.passedDiscard++; if (p === 0) st.passedBySeat0++; if (g.deck.length === 1) st.lastCardFree++; } return yes; },
@@ -215,7 +210,7 @@ async function games(opts, rounds, seed) {
       H.update(JSON.stringify(r) + JSON.stringify(g.players.map((p) => [p.score, p.total])) + g.dealer);
       if (g.matchOver()) { H.update(JSON.stringify(g.settleMatch())); g.newMatch(); }
     }
-  } finally { Math.random = real; }
+  });
   return Object.assign(st, { hash: H.digest('hex') });
 }
 async function sameAsMain() {
@@ -238,6 +233,5 @@ async function sameAsMain() {
   if (!process.env.PRINT) await positions();
   if (!process.env.POSITIONS_ONLY) await sameAsMain();      // POSITIONS_ONLY=1: part 1 alone (a second or so)
   if (process.env.PRINT) return;
-  console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'lj-penalty: all ' + checks + ' checks passed');
-  process.exit(bad ? 1 : 0);
+  process.exit(done({ name: 'lj-penalty' }));
 })();

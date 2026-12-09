@@ -11,8 +11,7 @@
 // Usage: node test/defaults.js. Exits 1 on any failure.
 'use strict';
 const E = require('../engine.js');
-let bad = 0, checks = 0;
-const eq = (name, got, want) => { checks++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('FAIL', name, 'got', JSON.stringify(got), 'want', JSON.stringify(want)); } };
+const { eq, done } = require('./kit.js').check();
 
 // ---- 1. the table of rule sets
 const MODE_WANT = {
@@ -60,5 +59,4 @@ eq('new Game(io).multiHu is on, in 冷江 too, and a game that says false has it
 eq('passPenalty: 祁东 0 whatever is asked, 冷江 30, a 冷江 game that says 0 has 0; huangPenalty of such a game 0', [new E.Game({}, { passPenalty: 30 }).passPenalty, new E.Game({}, { mode: 'lengjiang' }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).passPenalty, new E.Game({}, { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }).huangPenalty, 'passPenalty' in E.MODES.qidong], [0, 30, 0, 0, false]);
 eq('a game made afterwards starts from the defaults again', [new E.Game({}).mingPao, new E.Game({}).dealerDoubleTiDraw, new E.Game({}).xingBonus, new E.Game({}).paoAuto], [true, false, 1, true]);
 
-console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'defaults: all ' + checks + ' checks passed');
-process.exit(bad ? 1 : 0);
+process.exit(done({ name: 'defaults' }));

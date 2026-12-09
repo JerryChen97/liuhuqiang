@@ -7,8 +7,8 @@
 // Usage: node test/qidong-mingtang.js. Exits 1 on any failure.
 'use strict';
 const E = require('../engine.js');
-let bad = 0, checks = 0;
-const eq = (name, got, want) => { checks++; const a = JSON.stringify(got), b = JSON.stringify(want); if (a !== b) { bad++; console.log('FAIL', name, 'got', a, 'want', b); } };
+const kit = require('./kit.js');
+const { eq, done } = kit.check();
 // card index: 0-9 = 一..十, 10-19 = 壹..拾; 二 七 十 (1, 6, 9) and 贰 柒 拾 (11, 16, 19) are the red ones
 const REDS = [1, 1, 1, 6, 6, 6, 9, 9, 9, 11, 11, 11, 16, 16, 16], BLACKS = [0, 0, 2, 3, 4, 5, 7, 8, 10, 12, 13, 14, 15, 17, 18];
 // a 15-card hand with exactly `reds` red cards and the 胡息 given (the scoring reads only the cards and the 胡息, so the groups are just threes)
@@ -71,10 +71,7 @@ function stack(g, hands, shown, next) {
   const seq = [];
   for (let c = 0; c < g.deal; c++) for (let i = 0; i < N; i++) seq.push(hands[i][c]);
   seq.push(shown, ...next, ...pool);
-  const target = seq.reverse(), deck = []; for (let t = 0; t < 20; t++) for (let c = 0; c < 4; c++) deck.push(t);
-  const rnd = [];
-  for (let i = 79; i > 0; i--) { let j = i; while (deck[j] !== target[i]) j--; rnd.push((j + 0.5) / (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-  g.rng = () => { if (!rnd.length) throw new Error('the stacked deck has no more numbers'); return rnd.shift(); };
+  g.rng = kit.stackedDeck(seq);
   return () => {};
 }
 // plays one round from a stacked deck. script: hu(p, h, c) -> bool (default yes), peng(p, c) -> bool (default no), discard(p, opts) -> card (default the first).
@@ -200,6 +197,5 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   x = await play({ opts: { mode: 'lengjiang' }, hands: [[4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11, 4, 7, 8, 10, 12, 14], [0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 3, 3, 1, 6, 9, 11, 16, 19, 5, 15], null], shown: 9, next: [], script: { hu: () => false } });
   eq('冷江: 3 提 as dealt win nothing (no question about them; the round is played on)', [x.log.some((l) => l[0] === 'hu' && l[3]), x.log.some((l) => l[0] === 'discard'), x.r.qd === undefined || x.r.qd === null], [false, true, true]);
 
-  console.log(bad ? bad + ' failure(s) in ' + checks + ' checks' : 'qidong-mingtang: all ' + checks + ' checks passed');
-  process.exit(bad ? 1 : 0);
+  process.exit(done({ name: 'qidong-mingtang' }));
 })();
