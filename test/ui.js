@@ -2116,6 +2116,10 @@ async function flyEvent({ p, kind, speed, quick, halfway, manual }) {
     out.left = [live().filter((a) => a.playState !== 'finished').length, st.querySelectorAll('.fly').length, 0];
     const fw = st.querySelector('.fw'); out.fwLast = !!fw && fw === st.lastElementChild && fw.getAttribute('aria-hidden') === 'true'; if (fw) fw.remove();
   }
+  // a slice of the web fonts (by unicode-range) loads when its first character is drawn: the new line of the table can be the first, and a page measured before that slice
+  // arrives is set in another font (CI, WebKit and Chromium: "seat 0 chi on fast", the first event of a page, hashes of the same length that differ). Wait for the fonts
+  // before the snapshots; the redraw in the middle has already happened by now, so this does not move it
+  for (let i = 0; i < 20; i++) { await new Promise((ok) => requestAnimationFrame(() => ok())); await document.fonts.ready; if (i && document.fonts.status === 'loaded') break; }
   out.newTiles = [...st.querySelectorAll(TILES)].filter((e) => !old.has(key(e))).length;
   if (U.phone && p) out.col = R([...st.querySelectorAll('.pill')].find((e) => e.querySelector('b').textContent === NAMES[p]).parentElement);
   const A = snap(); render(); const B = snap(); out.same = A === B; out.hash = hash(B);
