@@ -138,6 +138,7 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .svc b{display:block;font-size:15px;color:#E8B84A}.svc small{display:block;font-size:11px;line-height:1.45;color:#D9E0D8}
 .svc:active{transform:translateY(1px)}.svc:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .svr .tog{flex:none;margin-left:auto;height:32px;border:0;cursor:pointer}
+.svr .svm{order:-1;flex:1 1 0;align-self:center;font-size:12px;line-height:1.4}
 .ph .svr{position:static;width:auto;align-items:stretch;margin:-6px 0 12px}.ph .svc b{font-size:17px}.ph .svc small{font-size:13px}
 .ph .svr .tog{flex:none;height:auto;min-height:46px;padding:0 12px}
 .panel.sv .svh,.ph .panel.sv .svh{margin:0 0 8px;font:900 30px 'Noto Serif SC','Songti SC','STSong','SimSun',serif!important;letter-spacing:4px}
