@@ -29,6 +29,7 @@ const VARIANTS = [
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang-strict-pao-choice', opts: { mode: 'lengjiang', paoAuto: false, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
+  { name: 'lengjiang-dapao200', opts: { mode: 'lengjiang', dapao: 200 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 10, fine: 30 },
   { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 10, fine: 30 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
@@ -64,6 +65,8 @@ function specFangpao(r, x) {
   if (r.h.hu === 20) x2('kahu');
   if (r.src !== 'discard' && x.deckLeft === 0) x2('haidi');
   if (r.src === 'self' && !x.tian) x2('zimo');
+  // 大炮: a win on the dealer's first discard is a fixed 100 (dapao 200: 200 when the hand has 红胡, 十三红, 一点珠, 一块匾 or 乌胡), not doubled
+  if (x.di) return { units: x.dapao >= 200 && ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'].some((id) => ids.includes(id)) ? 200 : 100, ids, dapao: true };
   return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
 }
 // 祁东 囤 × 番, written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
@@ -324,9 +327,9 @@ async function run(variant, R) {
           for (const id of sq.ids) inc('qd:' + id);
         } else if (w.qd) viol('qidongScoreUnderFangpao', {});
         if (g.scoring === 'fangpao') {
-          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length });
+          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length, dapao: g.dapao });
           if (w.unit !== sp.units) viol('fangpaoUnit', { got: w.unit, want: sp.units, ids: sp.ids, got2: w.mingtang && w.mingtang.names.map((n) => n.id) });
-          exp[w.winner] = sp.units; if (r.src === 'discard') exp[r.from] -= Math.min(sp.units, 100);
+          exp[w.winner] = sp.units; if (r.src === 'discard') exp[r.from] -= sp.dapao ? sp.units : Math.min(sp.units, 100);
           for (const id of sp.ids) inc('mt:' + id);
         } else if (r.src === 'discard') { exp[r.from] -= (N - 1) * unit; exp[w.winner] += (N - 1) * unit; }
         else for (let k = 0; k < N; k++) if (k !== w.winner) { exp[k] -= unit; exp[w.winner] += unit; }
@@ -343,7 +346,7 @@ async function run(variant, R) {
       const over = g.players.some((p) => p.score >= 100);
       if (over !== g.matchOver()) viol('matchOver', { over });
       if (over) {
-        const rd = g.players.map((p) => Math.round(p.score / 10) * 10), lo = Math.min(...rd), a = rd.map((v) => v - lo), sum = a.reduce((x, y) => x + y, 0);
+        const rd = g.players.map((p) => (p.score < 0 ? -1 : 1) * Math.round(Math.abs(p.score) / 10) * 10 + 0),   // half away from zero: -15 -> -20 lo = Math.min(...rd), a = rd.map((v) => v - lo), sum = a.reduce((x, y) => x + y, 0);
         const fin = a.map((v) => (N - 1) * v - (sum - v)), m = g.settleMatch();
         if (m.final.join() !== fin.join() || m.a.join() !== a.join()) viol('settlement', { m, fin });
         if (fin.reduce((x, y) => x + y, 0) !== 0) viol('settlementSum', { fin });

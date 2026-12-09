@@ -191,9 +191,9 @@ function fpBanner() {
 function fpPart(x, r) {
   const mt = x.mingtang, cn = ['', '', '两', '三'][G.n - 1];
   return '<div><div class="row" style="position:static;gap:18px">' + groupsHtml(x.h.groups, x.h.card) + '</div>' +
-    '<div style="margin-top:18px;font-size:15px;line-height:2">合计 <b class="gold" style="font-size:26px">' + x.h.hu + '</b> 胡息' + (mt.names.length ? '　名堂 ' + mt.names.map((n) => '<span class="chip" style="white-space:nowrap;color:#E8B84A">' + n.name + (n.kind === 'x2' ? ' ×2' : ' 算 100') + '</span>').join(' ') : '') +
-    '　本局 <b class="gold" style="font-size:26px">' + x.unit + '</b> 胡' + (x.unit >= G.cap ? '（封顶）' : '') + '</div>' +
-    '<div class="mut" style="margin-top:4px;font-size:13px">' + (r.src === 'discard' ? NAMES[r.from] + ' 放炮，扣 ' + Math.min(x.unit, G.loss) + ' 胡息' : '另外' + cn + '家不扣胡息') + '</div></div>';
+    '<div style="margin-top:18px;font-size:15px;line-height:2">合计 <b class="gold" style="font-size:26px">' + x.h.hu + '</b> 胡息' + (mt.names.length ? '　名堂 ' + mt.names.map((n) => '<span class="chip" style="white-space:nowrap;color:#E8B84A">' + n.name + (n.id === 'di' ? ' 大炮' : n.kind === 'x2' ? ' ×2' : ' 算 100') + '</span>').join(' ') : '') +
+    '　本局 <b class="gold" style="font-size:26px">' + x.unit + '</b> 胡' + (G.cap && x.unit >= G.cap && !mt.names.some((n) => n.id === 'di') ? '（封顶）' : '') + '</div>' +
+    '<div class="mut" style="margin-top:4px;font-size:13px">' + (r.src === 'discard' ? NAMES[r.from] + ' 放炮，扣 ' + (-x.pays[r.from]) + ' 胡息' : '另外' + cn + '家不扣胡息') + '</div></div>';
 }
 // 祁东 囤 × 番, spelled out: 胡息 = 囤, the 醒 adds 囤, each 名堂 with its 番, then (囤 + 醒) × 番 = one share and who pays it.
 // The numbers are the engine's (qd); the data- attributes carry them for test/ui.js. An opening 3 提 / 5 坎 has no winning card.

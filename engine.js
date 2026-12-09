@@ -21,9 +21,12 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // 放炮不胡罚 (冷江 only, from the same local source; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
 // loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
 // 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
+// 大炮 (冷江): a win on the dealer's very first discard (地胡) is settled at a fixed `dapao` on both sides, the winner gains it and the dealer loses it,
+// whatever else the hand has. dapao 100 (default): always 100. dapao 200: 200 when the winning hand is 红胡 / 十三红 / 一点珠 / 一块匾 / 乌胡, else 100.
+// cap: the most one winner gains in a round (200; 0 = no cap). Game's options of the same names override them.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30 }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100 }
 };
 
 function comboHu(g) {
@@ -165,8 +168,9 @@ function arrange(hand) {
   return { v: r.v + base, groups: fixed.concat(r.g) };
 }
 // 名堂 of a winning hand h (as returned by checkHu) under 放炮罚. ctx: src of the winning card, deckLeft (cards left
-// in the deck after it), tian (the dealer's opening hand), di (a player wins on the dealer's first discard).
-// 'x2' names double the 胡息; 'hundred' names make the win count as 100. Returns { names, reds, base, x }.
+// in the deck after it), tian (the dealer's opening hand), di (a player wins on the dealer's first discard), dapao (what 地胡 is fixed at, see MODES; 100 if not given).
+// 'x2' names double the 胡息; 'hundred' names make the win count as 100. cap 0 = no cap. Returns { names, reds, base, x }.
+const DAPAO_200 = ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'];
 function mingtang(h, ctx, cap) {
   const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
   const add = (id, name, kind) => names.push({ id, name, kind });
@@ -182,9 +186,11 @@ function mingtang(h, ctx, cap) {
   if (h.hu === 20) add('kahu', '卡胡', 'x2');
   if (ctx.src !== 'discard' && ctx.deckLeft === 0) add('haidi', '海底胡', 'x2');
   if (ctx.src === 'self' && !ctx.tian) add('zimo', '自摸', 'x2');
+  // 大炮: 地胡 is a fixed amount, not 100 to be doubled
+  if (ctx.di) return { names, reds, base: h.hu, x: (ctx.dapao || 100) >= 200 && names.some((n) => DAPAO_200.indexOf(n.id) >= 0) ? 200 : 100 };
   let x = h.hu; if (names.some((n) => n.kind === 'hundred')) x = Math.max(x, 100);
   for (const n of names) if (n.kind === 'x2') x *= 2;
-  return { names, reds, base: h.hu, x: Math.min(x, cap) };
+  return { names, reds, base: h.hu, x: cap ? Math.min(x, cap) : x };
 }
 // 祁东 (scoring 'share') 名堂 and 囤 × 番. h: a winning hand as checkHu returns it. ctx: src of the winning card, tian (an opening
 // win: the dealer's opening hand, or 3 提 / 5 坎 dealt to anybody), di (the winner is not the dealer and has not discarded a card yet),
@@ -270,7 +276,7 @@ class Game {
     this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
-    this.matchTarget = base.matchTarget || 100; this.cap = base.cap || 200; this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
+    this.matchTarget = base.matchTarget || 100; this.cap = pick('cap', base.cap || 200); this.dapao = pick('dapao', base.dapao || 100); this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
     this.passPenalty = this.scoring === 'fangpao' ? pick('passPenalty', base.passPenalty || 0) : 0;
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
@@ -361,9 +367,9 @@ class Game {
       const own = Array(N).fill(0);
       if (this.scoring === 'fangpao') {
         const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
-        mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di }, this.cap);
+        mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di, dapao: this.dapao }, this.cap);
         unit = mt.x; own[w] += unit;
-        if (src === 'discard') own[from] -= Math.min(unit, this.loss);
+        if (src === 'discard') own[from] -= di ? unit : Math.min(unit, this.loss);   // 大炮: the dealer loses what the winner gains
       } else if (src === 'discard') { own[from] -= (N - 1) * unit; own[w] += (N - 1) * unit; }
       else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
       for (let i = 0; i < N; i++) pays[i] += own[i];
@@ -387,10 +393,10 @@ class Game {
   }
   // 满100胡 ends a match under 'fangpao'
   matchOver() { return this.scoring === 'fangpao' && this.players.some((p) => p.score >= this.matchTarget); }
-  // Settlement (the method of the 娄底放炮罚 rule pages): every player's 胡息 rounded to tens, minus the lowest one, then
+  // Settlement (the method of the 娄底放炮罚 rule pages): every player's 胡息 rounded to tens (half away from zero: 14 -> 10, 15 -> 20, -14 -> -10, -15 -> -20), minus the lowest one, then
   // result = players x own - everybody's sum, so the results cancel out.
   settleMatch() {
-    const N = this.n, r10 = (v) => Math.floor(v / 10 + 0.5) * 10, hu = this.players.map((p) => p.score);
+    const N = this.n, r10 = (v) => (v < 0 ? -1 : 1) * Math.floor(Math.abs(v) / 10 + 0.5) * 10 + 0, hu = this.players.map((p) => p.score);
     const base = Math.min(...hu.map(r10)), a = hu.map((v) => r10(v) - base), sum = a.reduce((x, y) => x + y, 0);
     return { hu, a, final: a.map((v) => N * v - sum) };
   }
