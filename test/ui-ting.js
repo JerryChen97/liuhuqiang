@@ -261,6 +261,8 @@ async function layout(browser, name, w, h, phone, mode, dealer) {
     if (m.off) fail(tag, st + ': the hint box leaves the stage');
     if (!m.inside) fail(tag, st + ': cards stick out of the hint box');
     if (st !== 'pick' && m.cells !== (phone ? 8 : 6)) fail(tag, st + ': expected ' + (phone ? 8 : 6) + ' cells, got ' + m.cells);
+    // eight waits: the phone's 8 cells hold them all; the desktop's 6 show five and a last cell for the three not shown
+    if (st !== 'pick') { const bx = await pg.evaluate(BOX), mw = phone ? '' : '+3'; if (!bx || bx.more !== mw) fail(tag, st + ': the cell for the waits not shown says ' + JSON.stringify(bx && bx.more) + ', want ' + JSON.stringify(mw)); }
     if (m.tilePx !== null && m.tilePx < 12) fail(tag, st + ': card text only ' + m.tilePx + ' px');
     if (m.countPx !== null && m.countPx < 11) fail(tag, st + ': count only ' + m.countPx + ' px');
     if (m.tagPx !== null && m.tagPx < 8) fail(tag, st + ': tag only ' + m.tagPx + ' px');
@@ -318,6 +320,9 @@ async function play(browser, name, w, h, phone, mode, sw) {
         n.previews++;
         if (!b || !same(rowsOf(b, max), want(e, max))) fail(tag, 'preview for card ' + t + ': box ' + JSON.stringify(b && b.cells) + ' engine ' + JSON.stringify(e.rows));
         else if (e.legal && b.head.indexOf('听牌共' + e.sum + '张') < 0) fail(tag, 'preview heading ' + b.head + ' but the engine counts ' + e.sum);
+        // more waits than cells: the last cell says how many are not shown (+N)
+        const moreWant = e.rows.length > max ? '+' + (e.rows.length - (max - 1)) : '';
+        if (b && b.more !== moreWant) fail(tag, 'preview for card ' + t + ': the box says ' + JSON.stringify(b.more) + ' for the waits not shown, want ' + JSON.stringify(moreWant) + ' (' + e.rows.length + ' waits, ' + max + ' cells)');
         if (n.previews === 1) await shot(pg, name, w, h, (mode ? mode + '-' : '') + 'game');
       } else if (b && b.cells.length) fail(tag, 'box lists waits for card ' + t + ' but the engine has none');
       if (phone) await pg.tap('[data-act=play]'); else await hit(pg, phone, t);
