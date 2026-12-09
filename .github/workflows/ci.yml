@@ -23,6 +23,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # eslint (mistakes only, no style rules) and tsc on engine.js; needs the dev dependencies
+      - run: npm ci
+      - name: Static checks
+        run: npm run lint
       - name: Rules engine checks
         run: npm test
   # Each browser script runs as its own job, so a pull request waits for the longest script (test/ui.js, about 10 minutes)

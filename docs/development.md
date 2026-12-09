@@ -142,3 +142,16 @@ BROWSERS=chromium,webkit npm run test:ui
 
 GitHub Actions（`.github/workflows/ci.yml`）在每个 PR 和 `main` 的每次推送上跑以上全部，并把截图作为附件上传。
 
+
+## 静态检查
+
+```
+npm ci
+npm run lint
+```
+
+`npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 的 engine 任务在 `npm test` 之前跑它，红了 `npm test` 不跑。
+
+- eslint 只开会抓真错的规则（eslint:recommended 里的错误类：没定义的名字、没用到的变量、重复的键、重复声明、到不了的代码、自己赋给自己、改 const、`typeof` 写错、和 NaN 比较等，完整列表在 `eslint.config.js` 的 `RULES`），不开任何格式和风格规则，也不要加：仓库里的文件不整体重排。没用到的参数不报；故意不用的变量以 `_` 开头。
+- 页面的四个脚本（`index.html` 按 `engine.js`、`stacks.js`、`tutorial.js`、`ui.js` 的顺序加载）共用一个全局作用域：每个文件可以用别的三个文件顶层声明的名字，这些名字由 `eslint.config.js` 从文件里自己读出来，加新的顶层函数不用改配置。`test/` 下按 Node 检查；浏览器检查（`test/ui*.js`、`test/notrim.js`）里交给 `page.evaluate` 的函数在页面里跑，所以这些文件另外认浏览器和页面的全局名字（代价：这几个文件的 Node 部分写错成页面里的名字时不报）。
+- `tsc` 只查 `engine.js`（文件开头 `// @ts-check`）和 `test/kit.js`，不严格模式（`strict: false`），不生成文件。`ui.js`、`stacks.js`、`tutorial.js` 暂不查：大量 DOM 和跨文件全局名字，要加很多注释才能过，收益不如先把引擎守住。

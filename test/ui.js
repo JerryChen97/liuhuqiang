@@ -111,7 +111,7 @@ const DEEP_EDGES = [
   ['at the far right', { 4: '一三三六六九十十壹肆伍陆柒玖', 3: '一一二四四五六七八十壹壹壹贰贰陆陆捌玖玖拾' }, (l) => l[l.length - 1] === 4 && l.length >= 6]];
 const toHand = (names) => { const h = Array(20).fill(0); for (const c of names) h[CARD_NAMES.indexOf(c)]++; return h; };
 async function deepGate(browser, name, w, h, mode) {
-  const desk = w === 1280, three = mode.n === 3, sfx = mode.id === 'qidong' ? '' : '-' + mode.id;
+  const desk = w === 1280, sfx = mode.id === 'qidong' ? '' : '-' + mode.id;
   const tag = name + ' ' + (desk ? 'desktop' : w + 'x' + h) + ' deep stacks' + (mode.id === 'qidong' ? '' : ' ' + mode.id);
   const ctx = await browser.newContext(desk ? { viewport: { width: w, height: h } } : { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 });
   const pg = await ctx.newPage();
@@ -2004,9 +2004,8 @@ async function cursideStep(browser, w, h, isPhone, mode) {
   }
   // the slide
   await set('bare', null);
-  const kk = isPhone ? null : { left: [-1, 0], right: [1, 0], top: [0, -1], me: [0, 1] };
   for (const p of seats) for (const [type, quick] of [['flip', false], ['discard', false], ['flip', true]]) {
-    const what = 'the slide of seat ' + p + '\'s ' + type + (quick ? ' on 最快' : ''), s = await pg.evaluate(CS_SLIDE(p, type, quick)), dir = isPhone ? [0, p ? -1 : 1] : kk[sideOf(p)];
+    const what = 'the slide of seat ' + p + '\'s ' + type + (quick ? ' on 最快' : ''), s = await pg.evaluate(CS_SLIDE(p, type, quick));
     if (s.bare) fail(tag, what + ': a redraw without the event has ' + s.bare + ' animation(s)');
     // with 飞牌 on, the card on the table flies in (from the 牌墩, from the player's fan, from a computer's hand) instead of the slide of the card on the table; the slide is drawn only when
     // nothing flies (prefers-reduced-motion, ?anim=off; the reduced-motion part below checks the card is still marked .cin). Here: one flight, of the 飞牌 length, no .cin.
@@ -2408,7 +2407,6 @@ async function multiPages(browser, name, w, h, isPhone) {
     await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-multihu-' + pages + '.png') });
     return v;
   };
-  const N = ['你', '老周', '满姐', '阿祁'];
   const qdA = (who) => ({ unit: 3, gain: 9, loss: 9, cards: 15, qd: [9, 2, 1, 1, 3], lines: ['合计 9 胡息 = 2 囤　翻醒 四，中 1 张 +1 囤', '名堂 没有，算 1 番', '(2 + 1) × 1 番 = 3　' + who + ' 付 9 分（3 × 3）'] });
   const qdK = (who) => ({ unit: 12, gain: 36, loss: 36, cards: 15, qd: [9, 2, 2, 3, 12], lines: ['合计 9 胡息 = 2 囤　翻醒 四，中 2 张 +2 囤', '名堂 一点红 3 番', '(2 + 2) × 3 番 = 12　' + who + ' 付 36 分（12 × 3）'] });
   const qdB = (who) => ({ unit: 5, gain: 15, loss: 15, cards: 15, qd: [15, 4, 1, 1, 5], lines: ['合计 15 胡息 = 4 囤　翻醒 四，中 1 张 +1 囤', '名堂 没有，算 1 番', '(4 + 1) × 1 番 = 5　' + who + ' 付 15 分（5 × 3）'] });
@@ -2687,7 +2685,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
   const names = await pg.evaluate('[KIND.ti,KIND.kan,KIND.seq,KIND.jiao].join()'); if (names !== '提,坎,一句话,绞牌') fail(tag, 'the names of the melds in ui.js are ' + names + ': the notes are written for 提,坎,一句话,绞牌');
   // 听牌 marks, 吃 rings and the 立直 button with the switch on, to compare with below
   const ASKS = { tg: `U.pending={type:'discard',opts:discardable(G.players[0]),resolve(){}};render()`, eat: `U.pending={type:'chi',c:3,plans:[[[3,4,5]]],resolve(){}};render()`, lz: `U.pending=null;render()` };
-  const LZ = mode === 'qidong' ? [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 7, 17] : [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 13, 13, 13, 5, 5, 5, 7, 17], hints = {};
+  const LZ = mode === 'qidong' ? [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 7, 17] : [0, 1, 2, 4, 4, 4, 10, 11, 12, 16, 16, 16, 13, 13, 13, 5, 5, 5, 7, 17];
   const hint = async () => { const o = {}; await set({ hand: LZ.concat([9]), pend: false }); await pg.evaluate(ASKS.tg); o.tg = (await read()).tg; await set({ hand: [3, 4, 5, 4, 5, 8, 8, 9, 12, 12, 14, 15, 17, 18], pend: false }); await pg.evaluate(ASKS.eat); o.eat = (await read()).eat; await set({ hand: LZ, pend: false }); o.lz = (await read()).lz; return o; };
   const on = await hint();
   if (!on.tg.length || on.eat.join() !== '4,5' || on.lz !== 1) fail(tag, 'switch on: the hands of the hint check show ' + JSON.stringify(on) + ', want some 听牌 marks, 吃 rings on 五 六 and the 立直 button');
@@ -2745,7 +2743,7 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     s = await spot('U.lay.length-0.4'); m = STK.layMove(lay, 0, 1, { gap: lay.length }); mid = await dragTo(0, 1, s.x, s.y);
     if (m.err ? mid.armOn.join() !== 'arm g no' : mid.armOn.join() !== 'arm g') fail(tag, what('二 dragged past the right end: the mark is ' + JSON.stringify(mid.armOn)));
     await step('二 dragged out to the right end', m, { say: m.err === 'cap' ? '已经有 ' + STK.MAXSTACKS + ' 摞，不能再新开一摞' : '' });
-    s = await spot(-0.6); const last = lay.length - 1, lone = lay[last].length === 1; m = STK.layMove(lay, last, 0, { gap: 0 }); await dragTo(last, 0, s.x, s.y); await step('the last card dragged to the left end', m);
+    s = await spot(-0.6); const last = lay.length - 1; m = STK.layMove(lay, last, 0, { gap: 0 }); await dragTo(last, 0, s.x, s.y); await step('the last card dragged to the left end', m);
     // up to 10 stacks, and not one more: cards come out of the stacks one by one
     for (let guard = 0; guard < 12; guard++) {
       const gi = lay.findIndex((g) => g.length > 1); if (gi < 0) break;
@@ -2878,7 +2876,7 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
   if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
   await press('[data-act=start]'); await pg.evaluate('U.fast=true');
   let seed = seed0 * 7 + w; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  let rounds = 0, plays = 0, moves = 0, tried = 0, idle = 0, prev = null;
+  let rounds = 0, plays = 0, moves = 0, tried = 0, idle = 0;
   const ptOf = (g, k) => pg.evaluate(VIS(`document.querySelector('#stage .fan [data-g="${g}"][data-k="${k}"]')`));
   const ptTry = (g, k) => ptOf(g, k).catch(() => null);          // a random move while the others play: the table may be redrawn or a tile may fly over the card just now
   const sub = (a, b) => { let j = 0; for (const g of a) { for (; j < b.length; j++) { let p = 0; for (const t of b[j]) if (p < g.length && g[p] === t) p++; if (p === g.length) break; } if (j++ >= b.length) return false; } return true; };          // a is b with cards struck out
@@ -2894,7 +2892,7 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
   };
   for (let i = 0; i < 900 && rounds < ARR_ROUNDS; i++) {
     const st = await state(pg);
-    if (st === 'result') { rounds++; prev = null; if (rounds < ARR_ROUNDS) await press('[data-act=next]'); }
+    if (st === 'result') { rounds++; if (rounds < ARR_ROUNDS) await press('[data-act=next]'); }
     else if (st === 'discard') {
       for (let j = 0; j < 3; j++) await move();
       const r = await read(); if ((await state(pg)) !== 'discard' || r.ov) continue;
@@ -2990,7 +2988,7 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   if (manual && JSON.stringify(b0.lay) === JSON.stringify(await pg.evaluate('stacksOf(G.players[0].hand)'))) fail(tag, 'the check did not move a card to another stack');
   // ---- loaded again in the middle of a round
   await load();
-  const row = await pg.evaluate(SV_ROW), k = row.k;
+  const row = await pg.evaluate(SV_ROW);
   await pg.screenshot({ path: path.join(OUT, name + '-saves-start-' + w + 'x' + h + '-' + mode + '.png') });
   if (!row.row || !row.cont || row.cont.indexOf('继续上次的牌局') !== 0) fail(tag, 'after loading the page again the start page has no 继续上次的牌局: ' + JSON.stringify(row));
   else {

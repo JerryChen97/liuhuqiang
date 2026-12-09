@@ -538,7 +538,6 @@
   let el = null, listTop = 0;                    // listTop：课程列表滚到哪儿（列表比屏幕长，要能滚；重画列表时保持位置）
 
   // ---- 牌的画法：电脑 S，手机 T（都是 ui.js 的）----
-  const tile = (t, cls, style) => (U.phone ? T(t, cls, style) : S(t, { cls: cls, style: style }));
   const grp = (cards, label, cls) => {
     const ts = typeof cards === 'string' ? tiles(cards) : cards;
     return '<div class="tg' + (cls ? ' ' + cls : '') + '">' + (U.phone ? '<div class="mt col">' + ts.map((t) => T(t)).join('') + '</div>' : '<div class="md">' + ts.map((t) => S(t)).join('') + '</div>') + (label ? '<div class="tcap">' + label + '</div>' : '') + '</div>';
