@@ -295,8 +295,11 @@ function svLine(slot, o) {
 }
 // the 'auto' slot is about to hold another game (开始 pressed, or a saved copy taken up): the one it holds now is kept as the slot 'prev' (开新局之前的牌局), in place of an older 'prev',
 // so that a tap on 开始 never loses a game. Only a game that can be read, and only when there is room for it: a full list keeps what the player chose to keep. s: the store as read, changed in place
+// gid: the running game's (开始: the auto slot of that game is not one to keep), or null when another slot is taken up (the auto slot is kept whatever game it holds).
+// Not kept twice: a copy made with 保存并退出 of the same moment is already on the list.
 function svKeepPrev(s, gid) {
-  const a = s.slots.find((x) => x.id === 'auto'); if (!a || !a.data || a.data.gid === gid || !svOpen(a)) return;      // a slot that cannot be read is not worth a place
+  const a = s.slots.find((x) => x.id === 'auto'); if (!a || !a.data || (gid != null && a.data.gid === gid)) return;
+  if (s.slots.some((x) => x.id !== 'auto' && x.id !== 'prev' && x.data && x.data.gid === a.data.gid && x.t === a.t) || !svOpen(a)) return;      // a slot that cannot be read is not worth a place
   const rest = s.slots.filter((x) => x.id !== 'prev'); if (rest.length >= SAVE_MAX) return;
   s.slots = rest.concat([{ id: 'prev', name: '', t: a.t, data: a.data }]);
 }
@@ -335,7 +338,7 @@ function svResume(slot) {
   U.lizhi = o.ui.lizhi; U.lzNote = 0; U.lay = U.auto ? null : o.ui.lay; U.mv = null; U.gone = null; U.lastDrop = o.ui.lastDrop; U.mc = G.players.map((pl) => pl.melds.length);
   U.msg = '接着打：第 ' + G.round + ' 局' + (at.type === 'end' ? '已经打完' : '，轮到你打牌');
   try { draw(); } catch (e) { G = undefined; U.started = false; U.result = null; U.match = null; U.lizhi = null; U.lay = null; U.lastDrop = null; svBad[slot.id + '/' + slot.t] = true; render(); return false; }
-  if (slot.id !== 'auto') { const s = svRead(); if (slot.id === 'prev') s.slots = s.slots.filter((x) => x.id !== 'prev'); else svKeepPrev(s, U.gid); s.slots = [{ id: 'auto', name: '', t: Date.now(), data: slot.data }].concat(s.slots.filter((x) => x.id !== 'auto')); svWrite(s); }      // from now on this is the running game
+  if (slot.id !== 'auto') { const s = svRead(); if (slot.id === 'prev') s.slots = s.slots.filter((x) => x.id !== 'prev'); svKeepPrev(s, null); s.slots = [{ id: 'auto', name: '', t: Date.now(), data: slot.data }].concat(s.slots.filter((x) => x.id !== 'auto')); svWrite(s); }      // from now on this is the running game
   render(); loop(at); return true;
 }
 const svBad = {};
