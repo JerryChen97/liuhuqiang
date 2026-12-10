@@ -46,6 +46,21 @@ const W = (c, left, ok, more) => Object.assign({ c, left, ways: {}, ok, all: fal
   eq('ting: one over max', [VIEW.tingCells(mixed, 4, null).cells.map((x) => x.c), VIEW.tingCells(mixed, 4, null).more], [[4, 11, 15], 2]);
   eq('ting: max 2', [VIEW.tingCells(mixed, 2, null).cells.map((x) => x.c), VIEW.tingCells(mixed, 2, null).more], [[4], 4]);
   eq('ting: max 1', [VIEW.tingCells(mixed, 1, null).cells, VIEW.tingCells(mixed, 1, null).more], [[], 5]);
+  // the ringed wait is not cut off: coming after the cells that fit, it takes the last of them and the wait it pushes out counts in "+N";
+  // only a ringed wait moves, and with max 1 there is no cell for it
+  eq('ting: ringed after the cut', VIEW.tingCells(mixed, 3, { c: 15, src: 'flip' }),
+    { cells: [{ c: 4, left: 1, tag: '仅自摸', look: 'on' }, { c: 15, left: 0, tag: '仅别家翻', look: 'now' }], more: 3 });
+  eq('ting: ringed after the cut, max 2', VIEW.tingCells(mixed, 2, { c: 15, src: 'flip' }), { cells: [{ c: 15, left: 0, tag: '仅别家翻', look: 'now' }], more: 4 });
+  eq('ting: after the cut by a way that does not win', VIEW.tingCells(mixed, 3, { c: 15, src: 'self' }),
+    { cells: [{ c: 4, left: 1, tag: '仅自摸', look: 'on' }, { c: 11, left: 3, tag: '', look: 'on' }], more: 3 });
+  eq('ting: ringed after the cut, max 1', [VIEW.tingCells(mixed, 1, { c: 15, src: 'flip' }).cells, VIEW.tingCells(mixed, 1, { c: 15, src: 'flip' }).more], [[], 5]);
+  // the desktop box (6 places) with 8 waits: five cells and "+3", the ringed wait among the five wherever it comes in ws
+  const eight = [0, 1, 2, 3, 4, 5, 6, 7].map((c) => W(c, 1, ['self', 'flip', 'discard'], { all: true }));
+  const ring = (c) => { const v = VIEW.tingCells(eight, 6, { c, src: 'discard' }); return [v.cells.map((x) => x.c), v.cells.map((x) => x.look), v.more]; };
+  eq('ting: 8 in 6, ringed in the last cell that fits', ring(4), [[0, 1, 2, 3, 4], ['on', 'on', 'on', 'on', 'now'], 3]);
+  eq('ting: 8 in 6, ringed just after the cut', ring(5), [[0, 1, 2, 3, 5], ['on', 'on', 'on', 'on', 'now'], 3]);
+  eq('ting: 8 in 6, ringed last of all', ring(7), [[0, 1, 2, 3, 7], ['on', 'on', 'on', 'on', 'now'], 3]);
+  const before8 = JSON.stringify(eight); ring(7); eq('ting: input unchanged when the ringed wait moves', JSON.stringify(eight), before8);
   // the waits given are not changed
   const before = JSON.stringify(mixed); VIEW.tingCells(mixed, 2, { c: 4, src: 'self' }); eq('ting: input unchanged', JSON.stringify(mixed), before);
 }
