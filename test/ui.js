@@ -1329,6 +1329,9 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (cs === LZ_FORCED[0]) { await measure('choosing a discard in 立直'); await chipCheck('choosing a discard in 立直', true); }
     const err = await pg.evaluate(LZ_DISCARD(cs.drop));
     if (err) { fail(tag, what + ': ' + err); continue; }
+    // the card played flies to the table from its place in the fan (fly.js: 100 ms on 最快, well inside the event's wait), but WebKit can start the flight late and the card
+    // still be by the fan when the wait is over: wait until nothing flies before the table is read and measured (polled on a timer, as WebKit's frames are what run late; at most 2 s)
+    await pg.waitForFunction(() => !document.querySelector('#stage .fly'), null, { polling: 25, timeout: 2000 }).catch(() => {});
     const end = await read();
     if (cs.stays) { if (end.lizhi !== '12' || end.note.length || !end.tag) fail(tag, what + ': the wait is the same (叁), but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note)); continue; }
     if (end.lizhi !== null || end.tag || JSON.stringify(end.note) !== JSON.stringify([cs.say.replace('立直', LZ)]) || !end.noteIn) fail(tag, what + ': the wait is not the same, but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note) + ' (inside its box: ' + end.noteIn + '); want it off and one line ' + cs.say.replace('立直', LZ));
