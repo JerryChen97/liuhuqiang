@@ -12,16 +12,17 @@
 - 不要直接推 main，不要自己合并 PR，不要 force push。
 - 只改自己区域的文件。README 只是简短的玩家介绍；规则写在 docs/rules.md，界面和测试的细节写在 docs/development.md，只改自己区域的小节。
 
-## 提 PR 之前必须跑这三项，并把结果写进 PR 描述（`npm test` 一次跑完，几分钟以内）
+## 提 PR 之前在本地跑什么（几分钟），结果写进 PR 描述
 
-- `node test/sim.js`：输出里 `bad` 必须是 0。现在 bad 不为 0 时退出码是 1；仍然请看这一行，把它贴进 PR 描述。
-- `node test/hucheck.js`：0 处不一致，退出码 0。
-- `node test/flow.js`：0 违规，退出码 0。
+本地只跑快的。完整的量和全套浏览器检查由 CI 跑，不用在本地再跑一遍。
+
+- 改了 `engine.js`、`tutorial.js` 或 `test/` 下不开浏览器的检查：跑 `npm run test:quick`（`npm test` 里的每个检查各跑一遍，随机模拟按大约十分之一的量；一台笔记本上约 7 分钟）。最后一行必须是 `quick: all … checks passed`，退出码 0，把这一行贴进 PR 描述；有 `FAILED` 就先修，不要提 PR。
+- 改了页面文件（`ui.js`、`style.css` 等）或浏览器检查：只跑和改动有关的那几部分（`ONLY=<部分名> node test/ui.js`，Chromium；部分名写错时脚本会列出全部，装浏览器的命令见 docs/development.md），并说明在哪些屏幕尺寸看了什么。改的是 `ui.js`、`stacks.js`、`view.js` 时再跑 `node test/quick.js tutorial stacks view`（几秒）。本地装不上浏览器就直说，交给 CI。
+- 把 main 并进分支之后：只重跑和冲突有关的那个脚本（例如重新生成 fixture 之后跑 `node test/quick.js scorer`），其余推上去让 CI 在合并后的代码上跑。
 
 改了规则：同时更新对应的测试和 docs/rules.md。
-改了界面：另外跑 `npm ci && npx playwright install chromium && npm run test:ui`（test/ui.js，浏览器里按几个手机和桌面尺寸玩），并说明在哪些屏幕尺寸测了什么。本地装不上浏览器就直说，把这一项交给 CI。
 
-GitHub 的 CI（.github/workflows/ci.yml）在每个 PR 和每次推 main 时跑 `npm test` 和 `npm run test:ui`（Chromium 和 WebKit）。CI 是红的 PR 不合并。CI 绿不等于在真机或微信里试过。
+GitHub 的 CI（.github/workflows/ci.yml）：PR 按改动的文件挑着跑（分档见 docs/development.md）；每次推 main 跑全部（`npm test` 和 `npm run test:ui`，Chromium 和 WebKit）。CI 是红的 PR 不合并。CI 绿不等于在真机或微信里试过。
 
 ## PR 描述（模板会自动带出）
 
