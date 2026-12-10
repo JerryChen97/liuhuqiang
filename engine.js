@@ -496,8 +496,10 @@ class Game {
     const P_ = this.players, N = this.n;
     const order = Array.from({ length: src === 'flip' ? N : N - 1 }, (_, k) => (P + k + (src === 'flip' ? 0 : 1)) % N);
     this.cur = { p: P, c, src };
-    // once a card is claimed by someone else, its owner may never 吃 that card later (臭牌)
-    const stink = (p) => { if (p !== P) P_[P].noChi.add(c); };
+    // once a card is claimed by someone else, its owner may never 吃 or 碰 that card later (臭牌; winning on it stays allowed). The same when it falls in
+    // front of its owner (the end of react). In play the 碰 cannot come up anyway: the owner holds at most one more of the card (two in hand make its own
+    // flip a 偎, three cannot be discarded), and once the opening 补张 is over no hand gains a card
+    const stink = (p) => { if (p !== P) { P_[P].noChi.add(c); P_[P].noPeng.add(c); } };
     if (src === 'flip') {
       const pl = P_[P], wei = pl.melds.find((m) => m.kind === 'wei' && m.t === c);
       if (pl.hand[c] >= 2 || wei) {
@@ -553,7 +555,7 @@ class Game {
       }
       pl.noChi.add(c);
     }
-    P_[P].discards.push(c); P_[P].noChi.add(c); this.cur = null;
+    P_[P].discards.push(c); P_[P].noChi.add(c); P_[P].noPeng.add(c); this.cur = null;
     await this.emit('drop', { p: P, c });
     return { type: 'draw', p: (P + 1) % N };
   }
