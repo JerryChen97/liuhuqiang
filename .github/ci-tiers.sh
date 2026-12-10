@@ -16,7 +16,9 @@ case "$1" in
       case "$f" in
         *.md|docs/*|LICENSE|*.png|*.gif|*.jpg) ;;                  # documentation and pictures: nothing (docs.yml has its own check)
         eslint.config.js|tsconfig.json) lint=true ;;
-        engine.js|tutorial.js|stacks.js|view.js|saves.js)          # rules, and page code that also has a no-browser check
+        package-lock.json|.github/workflows/ci.yml|.github/ci-tiers.sh)   # a new Playwright, or the CI itself: what main will run (full, with WebKit) has to pass before the merge
+          lint=true engine=true ui=true full=true ;;
+        engine.js|tutorial.js|stacks.js|view.js|saves.js|ui.js)    # rules, and page code that also has a no-browser check (test/tutorial.js reads ui.js)
           lint=true engine=true ui=true ;;
         test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)   # browser checks
           lint=true ui=true ;;

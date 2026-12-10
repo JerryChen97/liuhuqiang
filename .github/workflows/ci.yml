@@ -10,7 +10,7 @@ on:
     branches: [main]
     paths-ignore: *docs
   schedule:
-    - cron: '17 3 * * *'   # every day, 03:17 UTC; skipped when main has not changed in the last day
+    - cron: '17 3 * * *'   # every day, 03:17 UTC, the full suite whether or not main changed: it is the early warning for a runner or package problem
   workflow_dispatch:
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
@@ -33,10 +33,16 @@ jobs:
       lint: ${{ steps.tiers.outputs.lint }}
       parts: ${{ steps.tiers.outputs.parts }}
       browsers: ${{ steps.tiers.outputs.browsers }}
+      pw: ${{ steps.pw.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      # The browser jobs run in the Playwright image of this exact version (the browsers inside must match the npm package): package-lock.json decides, so a dependency bump moves both together.
+      - id: pw
+        run: |
+          version=$(node -p "require('./package-lock.json').packages['node_modules/playwright'].version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - id: tiers
         env:
           EVENT: ${{ github.event_name }}
@@ -46,8 +52,6 @@ jobs:
           if [ "$EVENT" = pull_request ] && [ "$FULL_LABEL" != true ]; then
             git diff --name-only "$BASE" HEAD | tee changed.txt
             sh .github/ci-tiers.sh < changed.txt >> "$GITHUB_OUTPUT"
-          elif [ "$EVENT" = schedule ] && [ -z "$(git log -1 --since='25 hours ago' --format=%h)" ]; then
-            sh .github/ci-tiers.sh none >> "$GITHUB_OUTPUT"
           else
             sh .github/ci-tiers.sh full >> "$GITHUB_OUTPUT"
           fi
@@ -87,12 +91,17 @@ jobs:
       - run: ${{ matrix.part == 'quick' && 'node test/quick.js --jobs 4' || format('npm run test:{0}', matrix.part) }}
   # Each browser script runs as its own job, so a run waits for the longest script (test/ui.js, about 10 minutes) instead of all of them one after another.
   # Together the jobs run exactly what `npm run test:ui` runs (test/ui.js as three jobs, ui-1 to ui-3: see test/ui-1.js).
+  # The jobs run inside the official Playwright image (browsers, system libraries and fonts included), so nothing is installed from apt while the job runs:
+  # on the runner, `npx playwright install --with-deps` sometimes found no Ubuntu package index at all (the install then failed) or stalled for 20 to 45 minutes on a slow mirror.
   ui:
     name: ui (${{ matrix.browser }}, ${{ matrix.script }})
     needs: changes
     if: ${{ needs.changes.outputs.browsers != '[]' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # installing WebKit with its apt packages took 16 to 19 minutes on slow mirror days, the tests another 10 to 14
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.changes.outputs.pw }}-noble
+      options: --user 1001
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -109,7 +118,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: Browser checks (test/${{ matrix.script }}.js, ${{ matrix.browser }})
         run: node test/${{ matrix.script }}.js
         env:
