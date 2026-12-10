@@ -157,7 +157,21 @@ npx playwright install chromium webkit
 BROWSERS=chromium,webkit npm run test:ui
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）在每个 PR 和 `main` 的每次推送上跑以上全部，并把截图作为附件上传。
+GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。`main` 的每次推送和手动触发（workflow_dispatch）总是跑以上全部；PR 按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`，对着 PR 的基底用 `git diff --name-only`）：
+
+| 改了什么 | 跑什么 |
+|---|---|
+| 只有文档和图片（`*.md`、`docs/`、`LICENSE`、图片） | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
+| `engine.js`、`tutorial.js` | 静态检查、`engine-1`、`engine-2`，加一遍 Chromium 的浏览器检查（不跑 WebKit） |
+| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`） | 静态检查（在 `engine-1` 任务里）、Chromium 和 WebKit 的浏览器检查；`engine.js` 也改了才加 `engine-1` 的规则检查 |
+| `stacks.js`、`view.js`、`saves.js` | 同上，再加 `engine-2`（它们各有不开浏览器的检查） |
+| `test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | 静态检查、Chromium 和 WebKit 的浏览器检查 |
+| `test/` 下其余文件 | 静态检查、`engine-1`、`engine-2` |
+| `eslint.config.js`、`tsconfig.json` | 只跑静态检查 |
+| `package.json`、`package-lock.json`、`.github/`（`.md` 除外） | 全部 |
+| 不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
+
+没跑的任务显示为“skipped”，不是失败；`browser (chromium)`、`browser (webkit)` 在对应的浏览器任务都没跑时也是绿的，所以只跑 Chromium 的 PR 里 `browser (webkit)` 绿了不等于 WebKit 跑过。想在 PR 上跑全部，改一下 `.github/` 下的文件，或本地照上面的命令跑。
 
 
 ## 静态检查
