@@ -1329,6 +1329,9 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (cs === LZ_FORCED[0]) { await measure('choosing a discard in 立直'); await chipCheck('choosing a discard in 立直', true); }
     const err = await pg.evaluate(LZ_DISCARD(cs.drop));
     if (err) { fail(tag, what + ': ' + err); continue; }
+    // the card played flies to the table from its place in the fan (fly.js: 100 ms on 最快, well inside the event's wait), but WebKit can start the flight late and the card
+    // still be by the fan when the wait is over: wait until nothing flies before the table is read and measured (polled on a timer, as WebKit's frames are what run late; at most 2 s)
+    await pg.waitForFunction(() => !document.querySelector('#stage .fly'), null, { polling: 25, timeout: 2000 }).catch(() => {});
     const end = await read();
     if (cs.stays) { if (end.lizhi !== '12' || end.note.length || !end.tag) fail(tag, what + ': the wait is the same (叁), but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note)); continue; }
     if (end.lizhi !== null || end.tag || JSON.stringify(end.note) !== JSON.stringify([cs.say.replace('立直', LZ)]) || !end.noteIn) fail(tag, what + ': the wait is not the same, but 立直 is ' + JSON.stringify(end.lizhi) + ', the mark ' + JSON.stringify(end.tag) + ', the line ' + JSON.stringify(end.note) + ' (inside its box: ' + end.noteIn + '); want it off and one line ' + cs.say.replace('立直', LZ));
@@ -1366,6 +1369,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 const LZ_PHONES = PHONES.concat([[320, 568], [390, 844]]);
+const LZ_PHONES_3P = PHONES_3P.concat([[320, 568]]);          // 冷江 on the smallest phone too
 // how many cards are left is written as 剩 N 张, on both rule sets: in the phone's top bar (which said 牌墩 N) and under the desktop's deck (牌墩剩 N 张). With 9, 19 and 39 cards left:
 // the words, one line, inside the stage; in the phone's top bar it is no wider than 52 stage px with two digits (牌墩 19 was 45: the bar is to get one more chip), over no other
 // chip of the bar and the title is not cut.
@@ -1399,7 +1403,7 @@ async function lizhiChecks(browser) {
   for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of [[320, 568], [390, 844]]) await deckWords(browser, w, h, true, mode); await deckWords(browser, 1280, 800, false, mode); }
   for (const [w, h] of LZ_PHONES) await lizhiStep(browser, w, h, true, 'qidong');
   await lizhiStep(browser, 1280, 800, false, 'qidong');
-  for (const [w, h] of PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
+  for (const [w, h] of LZ_PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
   await lizhiStep(browser, 1280, 800, false, 'lengjiang');
 }
 
