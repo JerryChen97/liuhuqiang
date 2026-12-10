@@ -1701,7 +1701,7 @@ function checkFactText() {
       for (const id of ['lj_mt2', 'lj_mt100', 'lj_mt_net', 'lj_match', 'lj_peel', 'lj_pay']) if (![].concat(TU.FACTS[id].rule || []).some((rl) => rl === 'lj-local' || rl === 'lj-rule-pages')) fail('fact ' + id, 'a rule of the 放炮罚 must cite lj-local (the local source) or lj-rule-pages (the rule pages)');
       eq('lesson lengjiang: the rules of the local source cite lj-local', ['lj_mt2', 'lj_mt100', 'lj_peel'].map((id) => [].concat(TU.FACTS[id].rule).indexOf('lj-local') >= 0), [true, true, true]);
       eq('lesson lengjiang: the rules only the rule pages write cite lj-rule-pages (and say so)', ['lj_mt_net'].map((id) => [[].concat(TU.FACTS[id].rule).indexOf('lj-rule-pages') >= 0, /网上/.test(TU.FACTS[id].text)]), [[true, true]]);
-      eq('lesson lengjiang: 满 100 才结算 is the rule pages\' word, and the lesson says so', [/网上规则页这样写/.test(t3[3]), [].concat(TU.FACTS.lj_match.rule).indexOf('lj-rule-pages') >= 0], [true, true]); }
+      eq('lesson lengjiang: 满 100 才结算 is the rule pages\' word and the local source\'s too (docs/rules.md), and the lesson and its fact say so (not that the local examples only seem to)', [/网上规则页这样写，当地打法也这样说/.test(t3[3]), /当地打法也这样说/.test(TU.FACTS.lj_match.text), /像是|没有明说/.test(t3[3] + TU.FACTS.lj_match.text), ['lj-rule-pages', 'lj-local'].map((rl) => [].concat(TU.FACTS.lj_match.rule).indexOf(rl) >= 0)], [true, true, false, [true, true]]); }
     // 课文跟着 MODES：冷江的开关翻过来，话也变；祁东的打明跑关掉，话也变
     const withMode = (mutate, undo, f) => { mutate(); try { f(); } finally { undo(); } };
     withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
