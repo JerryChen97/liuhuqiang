@@ -6,7 +6,8 @@
 // The choice is made on the start page (the 自动理牌 switch under the speed row) or with the 理牌 chip on the table, and is remembered in localStorage like the speed
 // (not available: only for this page; anything else stored there: on). Nothing in engine.js knows about it: the hand there is counts per card, the stacks are only here.
 // Off: U.lay is the layout (a list of stacks, left to right, each 1 to 4 cards: stacks.js). It starts as what stacksOf gives, on every deal and whenever the switch is turned off;
-// 整理一下 makes it that again. Cards that leave the hand leave their stacks and nothing else moves (laySync). The layout is not stored. It is drawn exactly like the automatic one
+// 整理一下 makes it that again. Cards that leave the hand leave their stacks and nothing else moves (laySync). The layout is saved with the game while the switch is off (saves.js,
+// the page's part of a slot) and comes back when that game is continued with the switch off (svResume; layNow brings it in line with the hand). It is drawn exactly like the automatic one
 // (stacks, fanned out from one pivot); a stack that is one legal meld has a small note above its first card (stackMeld: 坎 3, 一句话 0, 对 ...), which changes no rule.
 // Moving a card: drag it onto another stack or between two stacks: where the finger lets go decides (arrFate), and the card shows it while it is dragged (a gold ring or bar where it
 // would land; 打出 on the card once it is past the upper edge of the fan, which plays it: the old swipe, only longer); anywhere else it goes back and nothing is played;

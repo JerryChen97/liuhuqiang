@@ -11,18 +11,48 @@ on:
 permissions:
   contents: read
 jobs:
+  # Decides what the other jobs run (.github/ci-tiers.sh, listed in docs/development.md). Pushes to main and manual runs always run everything;
+  # a pull request runs what its changed files can affect. A job that is not needed is skipped, which shows as skipped, not failed.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      lint: ${{ steps.tiers.outputs.lint }}
+      e1: ${{ steps.tiers.outputs.e1 }}
+      parts: ${{ steps.tiers.outputs.parts }}
+      browsers: ${{ steps.tiers.outputs.browsers }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: tiers
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only "$BASE" HEAD | tee changed.txt
+            sh .github/ci-tiers.sh < changed.txt >> "$GITHUB_OUTPUT"
+          else
+            sh .github/ci-tiers.sh full >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
   # The rules engine checks (no browser) and each browser's checks run as separate jobs, side by side.
   # One job running everything took 17 to 20 minutes against a 20 minute limit, and hit the limit on a slow runner.
   # `npm test` is two halves (package.json test:engine-1, test:engine-2), each its own job: in one job it took 18 to 26 minutes against the 30 minute limit.
   # The static checks run with the first half.
+  # engine-1 also carries the static checks, so it runs when either of them is needed.
   engine:
     name: engine (${{ matrix.part }})
+    needs: changes
+    if: ${{ needs.changes.outputs.parts != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [engine-1, engine-2]
+        part: ${{ fromJSON(needs.changes.outputs.parts) }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -32,20 +62,23 @@ jobs:
       # eslint (mistakes only, no style rules) and tsc on engine.js; needs the dev dependencies
       - run: npm ci
       - name: Static checks
-        if: matrix.part == 'engine-1'
+        if: matrix.part == 'engine-1' && needs.changes.outputs.lint == 'true'
         run: npm run lint
       - name: Rules engine checks
+        if: matrix.part == 'engine-2' || needs.changes.outputs.e1 == 'true'
         run: npm run test:${{ matrix.part }}
   # Each browser script runs as its own job, so a pull request waits for the longest script (test/ui.js, about 10 minutes)
   # instead of all four one after another (about 20 minutes). Together the jobs run exactly what `npm run test:ui` runs.
   ui:
     name: ui (${{ matrix.browser }}, ${{ matrix.script }})
+    needs: changes
+    if: ${{ needs.changes.outputs.browsers != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45   # installing WebKit with its apt packages took 16 to 19 minutes on slow mirror days, the tests another 10 to 14
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, webkit]
+        browser: ${{ fromJSON(needs.changes.outputs.browsers) }}
         # test/ui.js runs as three jobs (ui-1, ui-2, ui-3: its parts, see test/ui-1.js): in one job, then in two, it had grown past the 25 minute watchdog on WebKit
         script: [ui-1, ui-2, ui-3, ui-ting, ui-tutorial, ui-notrim]
         # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
@@ -74,7 +107,7 @@ jobs:
   # Each is green only when every browser script job passed.
   browser:
     name: browser (${{ matrix.browser }})
-    needs: ui
+    needs: [changes, ui]
     if: always()
     runs-on: ubuntu-latest
     strategy:
@@ -83,8 +116,10 @@ jobs:
       matrix:
         browser: [chromium, webkit]
     steps:
-      # needs.ui.result is one result for the whole matrix: success only when every job that is in the matrix (the excluded one is not a job) passed
+      # needs.ui.result is one result for the whole matrix: success only when every job that ran passed; skipped (not needed for this pull request) is fine.
+      # A pull request that runs only Chromium leaves "browser (webkit)" green without WebKit having run.
       - name: All browser script jobs passed
         run: |
-          echo "ui jobs: ${{ needs.ui.result }}"
-          test "${{ needs.ui.result }}" = success
+          echo "changes: ${{ needs.changes.result }}, ui jobs: ${{ needs.ui.result }}"
+          test "${{ needs.changes.result }}" = success
+          case "${{ needs.ui.result }}" in success|skipped) ;; *) exit 1 ;; esac
