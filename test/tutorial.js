@@ -666,6 +666,14 @@ const CHECKS = {
       eq('chou passed 碰: the first 五 asks seat 0 about 碰, who says no', await later(r, 3, t5, 'flip'), ['peng0']);
       eq('chou passed 碰: the next 五 flipped: not asked', await later(r, 3, t5, 'flip'), []);
       eq('chou passed 碰: a 五 discarded by the seat across: not asked', await later(r, 2, t5, 'discard'), []); }
+    // 放过吃和放过碰分开记：放过碰的牌照样问吃，放过吃的牌照样问碰。手里 五五四六伍：吃 五 时两张 五 都要比牌（四五六、五五伍）
+    { const r = rig({ 0: { hand: '五五四六伍' + junk(9, t5) } });
+      eq('chou passed 碰 only: a 五 discarded by the seat across asks seat 0 about 碰 only, who says no', await later(r, 2, t5, 'discard'), ['peng0']);
+      eq('chou passed 碰 only: then 上家 flips a 五: no 碰 question, but seat 0 is still asked about 吃', await later(r, 3, t5, 'flip'), ['chi0']); }
+    { const r = rig({ 0: { hand: '四六' + junk(12, t5) } });
+      eq('chou passed 吃 only: 上家 flips a 五, seat 0 (holding 四六) is asked about 吃, who says no', await later(r, 3, t5, 'flip'), ['chi0']);
+      r.g.players[0].hand = hand0('五五' + junk(12, t5));          // 手牌直接换成一对 五，只为看放过吃的记录挡不挡碰
+      eq('chou passed 吃 only: a 五 discarded later by the seat across: seat 0, now holding a pair of 五, is still asked about 碰', await later(r, 2, t5, 'discard'), ['peng0']); }
   },
   async bipai() {         // 比牌：吃牌时手里如果还有同样的牌，也要一起吃进去（每张同样的牌各凑一个门子）；凑不成，引擎不问，不能吃
     const t3 = tl('三')[0], names = (plans) => plans && plans.map((pl) => pl.map((g) => g.map(nm).join('')).sort().join('+')).sort();
