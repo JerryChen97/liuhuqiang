@@ -61,12 +61,12 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
     if (yes) {
       eq(name + ': the 偎 becomes a 跑 (六 胡息 for a small card), nothing else on the table', r.melds, [[PAO4], [], [], []]);
       eq(name + ': then seat 0 has to discard', [r.res.type, r.res.p], ['discard', 0]);
-      eq(name + ': the flipper may not 吃 that card later (臭牌), nobody else is marked', r.noChi, one(1, [C]));
+      eq(name + ': the flipper may not 吃 or 碰 that card later (臭牌), nobody else is marked', [r.noChi, r.noPeng], [one(1, [C]), one(1, [C])]);
       eq(name + ': discards', r.discards, NONE); eq(name + ': events', r.events, [['meld', 0, 'pao', C]]);
     } else {
       eq(name + ': the 偎 stays', r.melds, [[WEI3], [], [], []]);
       eq(name + ': the card falls in front of the flipper, next seat 2 flips', [r.res.type, r.res.p, r.discards], ['draw', 2, one(1, [C])]);
-      eq(name + ': marks: only the flipper got the card as its own 臭牌 (吃), nothing for seat 0', [r.noChi, r.noPeng, r.passedHu, r.mingpao], [one(1, [C]), NONE, [0, 0, 0, 0], [false, false, false, false]]);
+      eq(name + ': marks: only the flipper got the card as its own 臭牌 (吃 and 碰), nothing for seat 0', [r.noChi, r.noPeng, r.passedHu, r.mingpao], [one(1, [C]), one(1, [C]), [0, 0, 0, 0], [false, false, false, false]]);
       eq(name + ': events: the card dropped, no meld', r.events, [['drop', 1, undefined, C]]);
     }
   }
@@ -92,13 +92,13 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
     const name = '碰 + another seat flips 五, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: R.ask, seats: { 0: { hand: J11, melds: [meld('peng', '五')] } }, act: [3, C, 'flip'], say: { pao: { 0: yes } } });
     eq(name + ': the only question (kind peng)', r.asked, [['pao', 0, C, 'peng']]);
     if (yes) eq(name + ': 碰 becomes 跑', [r.melds[0], r.res.type, r.res.p, r.noChi], [[PAO4], 'discard', 0, one(3, [C])]);
-    else eq(name + ': 碰 stays, card falls in front of seat 3, then seat 0 flips', [r.melds[0], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [[PENG3], 'draw', 0, one(3, [C]), one(3, [C]), NONE]);
+    else eq(name + ': 碰 stays, card falls in front of seat 3, then seat 0 flips', [r.melds[0], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [[PENG3], 'draw', 0, one(3, [C]), one(3, [C]), one(3, [C])]);
   }
   for (const yes of [true, false]) {
     const name = '碰 + its owner flips 五 himself, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: R.ask, seats: { 0: { hand: J11, melds: [meld('peng', '五')] } }, act: [0, C, 'flip'], say: { pao: { 0: yes } } });
     eq(name + ': the only question (it is a 跑, not a 提)', r.asked, [['pao', 0, C, 'peng']]);
-    if (yes) eq(name + ': 跑, no mark on anybody (nobody else took it)', [r.melds[0], r.res.type, r.res.p, r.noChi], [[PAO4], 'discard', 0, NONE]);
-    else eq(name + ': 碰 stays, the card falls in front of seat 0 and is his own 臭牌', [r.melds[0], r.res.type, r.res.p, r.discards, r.noChi], [[PENG3], 'draw', 1, one(0, [C]), one(0, [C])]);
+    if (yes) eq(name + ': 跑, no mark on anybody (nobody else took it)', [r.melds[0], r.res.type, r.res.p, r.noChi, r.noPeng], [[PAO4], 'discard', 0, NONE, NONE]);
+    else eq(name + ': 碰 stays, the card falls in front of seat 0 and is his own 臭牌', [r.melds[0], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [[PENG3], 'draw', 1, one(0, [C]), one(0, [C]), one(0, [C])]);
   }
   for (const auto of [false, true]) {
     const name = '碰 + seat 2 discards 五 (' + (auto ? 'paoAuto' : 'paoAuto false') + '): never a 跑, never a question', r = await play({ name, opts: auto ? {} : R.ask, noAskPao: auto, seats: { 0: { hand: J11, melds: [meld('peng', '五')] } }, act: [2, C, 'discard'] });
@@ -109,26 +109,26 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
     const name = 'three 五 in hand + seat 1 ' + (src === 'flip' ? 'flips' : 'discards') + ' 五, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: R.ask, seats: { 0: { hand: '五五五' + J11 } }, act: [1, C, src], say: { pao: { 0: yes } } });
     eq(name + ': the only question (kind kan)', r.asked, [['pao', 0, C, 'kan']]);
     if (yes) eq(name + ': 跑, the three leave the hand', [r.melds[0], r.hand[0][C], r.res.type, r.res.p, r.noChi], [[PAO4], 0, 'discard', 0, one(1, [C])]);
-    else eq(name + ': 不跑, the three stay in the hand, the card falls in front of seat 1', [r.melds[0], r.hand[0][C], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng, r.passedHu[0], r.mingpao], [[], 3, 'draw', 2, one(1, [C]), one(1, [C]), NONE, 0, NONE.map(() => false)]);
+    else eq(name + ': 不跑, the three stay in the hand, the card falls in front of seat 1', [r.melds[0], r.hand[0][C], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng, r.passedHu[0], r.mingpao], [[], 3, 'draw', 2, one(1, [C]), one(1, [C]), one(1, [C]), 0, NONE.map(() => false)]);
   }
   // ---- the seat that can 跑 is not seat 0: the question names the right seat, the marks and the next seat follow from it ----
   for (const yes of [true, false]) {
     const name = '偎 of seat 2 + seat 3 flips 五, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: R.ask, seats: { 2: { hand: J11, melds: [meld('wei', '五')] } }, act: [3, C, 'flip'], say: { pao: { 2: yes } } });
     eq(name + ': the only question, to seat 2', r.asked, [['pao', 2, C, 'wei']]);
-    if (yes) eq(name + ': seat 2 跑, then seat 2 discards; the flipper (seat 3) got the 臭牌', [r.melds, r.res.type, r.res.p, r.noChi, r.discards], [[[], [], [PAO4], []], 'discard', 2, one(3, [C]), NONE]);
-    else eq(name + ': seat 2 不跑, the card falls in front of seat 3, then seat 0 flips', [r.melds, r.res.type, r.res.p, r.noChi, r.noPeng, r.discards], [[[], [], [WEI3], []], 'draw', 0, one(3, [C]), NONE, one(3, [C])]);
+    if (yes) eq(name + ': seat 2 跑, then seat 2 discards; the flipper (seat 3) got the 臭牌', [r.melds, r.res.type, r.res.p, r.noChi, r.noPeng, r.discards], [[[], [], [PAO4], []], 'discard', 2, one(3, [C]), one(3, [C]), NONE]);
+    else eq(name + ': seat 2 不跑, the card falls in front of seat 3, then seat 0 flips', [r.melds, r.res.type, r.res.p, r.noChi, r.noPeng, r.discards], [[[], [], [WEI3], []], 'draw', 0, one(3, [C]), one(3, [C]), one(3, [C])]);
   }
   for (const yes of [true, false]) {
     const name = 'three 五 in the hand of seat 3 + seat 1 discards 五, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: R.ask, seats: { 3: { hand: '五五五' + J11 } }, act: [1, C, 'discard'], say: { pao: { 3: yes } } });
     eq(name + ': the only question, to seat 3 (kind kan)', r.asked, [['pao', 3, C, 'kan']]);
-    if (yes) eq(name + ': seat 3 跑, the three leave its hand, it discards; the discarder (seat 1) got the 臭牌', [r.melds, r.hand[3][C], r.res.type, r.res.p, r.noChi], [[[], [], [], [PAO4]], 0, 'discard', 3, one(1, [C])]);
-    else eq(name + ': seat 3 不跑, the three stay, the card falls in front of seat 1, then seat 2 flips', [r.melds, r.hand[3][C], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [NONE, 3, 'draw', 2, one(1, [C]), one(1, [C]), NONE]);
+    if (yes) eq(name + ': seat 3 跑, the three leave its hand, it discards; the discarder (seat 1) got the 臭牌', [r.melds, r.hand[3][C], r.res.type, r.res.p, r.noChi, r.noPeng], [[[], [], [], [PAO4]], 0, 'discard', 3, one(1, [C]), one(1, [C])]);
+    else eq(name + ': seat 3 不跑, the three stay, the card falls in front of seat 1, then seat 2 flips', [r.melds, r.hand[3][C], r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [NONE, 3, 'draw', 2, one(1, [C]), one(1, [C]), one(1, [C])]);
   }
   for (const yes of [true, false]) {          // three players: seat 2's 碰, seat 0 flips the fourth (the next seat after seat 2 is seat 0)
     const name = '冷江 碰 of seat 2 + seat 0 flips 五, ' + (yes ? '跑' : '不跑'), r = await play({ name, opts: { mode: 'lengjiang', paoAuto: false }, seats: { 2: { hand: junk(17), melds: [meld('peng', '五')] } }, act: [0, C, 'flip'], say: { pao: { 2: yes } } });
     eq(name + ': the only question, to seat 2 (kind peng)', r.asked, [['pao', 2, C, 'peng']]);
-    if (yes) eq(name + ': seat 2 跑, then seat 2 discards; the flipper (seat 0) got the 臭牌', [r.melds, r.res.type, r.res.p, r.noChi], [[[], [], [PAO4]], 'discard', 2, [[C], [], []]]);
-    else eq(name + ': seat 2 不跑, the 碰 stays, the card falls in front of seat 0, then seat 1 flips', [r.melds, r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [[[], [], [PENG3]], 'draw', 1, [[C], [], []], [[C], [], []], [[], [], []]]);
+    if (yes) eq(name + ': seat 2 跑, then seat 2 discards; the flipper (seat 0) got the 臭牌', [r.melds, r.res.type, r.res.p, r.noChi, r.noPeng], [[[], [], [PAO4]], 'discard', 2, [[C], [], []], [[C], [], []]]);
+    else eq(name + ': seat 2 不跑, the 碰 stays, the card falls in front of seat 0, then seat 1 flips', [r.melds, r.res.type, r.res.p, r.discards, r.noChi, r.noPeng], [[[], [], [PENG3]], 'draw', 1, [[C], [], []], [[C], [], []], [[C], [], []]]);
   }
   // ---- a 死手 is not asked ----
   const LOCKED = '一一一二二二八八八九九九';
