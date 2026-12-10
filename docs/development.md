@@ -93,7 +93,7 @@ python3 -m http.server
 
 ## 结构
 
-- `engine.js`：规则引擎和电脑出牌逻辑，不依赖浏览器，可在 Node 里直接运行。玩法在 `MODES` 里定义（人数、每人张数、起胡线、放炮、放炮必胡、翻醒、打明跑、算分方式），`new Game(io, { mode: 'lengjiang' })` 选择。算分有两种：`share`（几胡几分，祁东）和 `fangpao`（放炮罚：名堂、累计、满 100 胡结算，冷江）。冷江里没人确认过的三项是 `new Game` 的选项，能按局覆盖：`mustHuDiscard`（放炮必胡）、`mingPao`（打明跑）、`huangPenalty`（黄庄庄家扣几胡），默认是不必胡、不打明跑、不扣。
+- `engine.js`：规则引擎和电脑出牌逻辑，不依赖浏览器，可在 Node 里直接运行。玩法在 `MODES` 里定义（人数、每人张数、起胡线、放炮、放炮必胡、翻醒、打明跑、算分方式），`new Game(io, { mode: 'lengjiang' })` 选择。算分有两种：`share`（囤 × 番，祁东）和 `fangpao`（放炮罚：名堂、累计、满 100 胡结算，冷江），按 `scoring` 查 `SCORERS` 里同名的一项；页面上的算分文字按同样的键查 `ui.js` 的 `SCORE_VIEW`（`saves.js` 的 `svUi`、`svLine` 还直接判断 `'fangpao'`）。冷江里没人确认过的三项是 `new Game` 的选项，能按局覆盖：`mustHuDiscard`（放炮必胡）、`mingPao`（打明跑）、`huangPenalty`（黄庄庄家扣几胡），默认是不必胡、不打明跑、不扣。
 - `ui.js`：牌桌界面和交互。新代码按功能放：存档的放 `saves.js`，手动理牌的放 `arrange.js`，听牌框的放 `ting.js`，飞牌的放 `fly.js`，立直的放 `lizhi.js`，纯计算放 `view.js`，其余仍放 `ui.js`。
 - `saves.js`：本地存档（`SAVE_KEY`、`sv…` 函数、`savesHtml`）。经典脚本，`index.html` 里排在 `ui.js` 前面：`ui.js` 加载时最后一行就调 `render()`，它要用到 `svTouch` 和开局页的 `svRow`。存档在 `U` 上的状态（`U.sv`、`U.svNote`、`U.svSaid`、`U.svMsg`、`U.gid`）仍在 `ui.js` 里设，因为 `U` 是 `ui.js` 定义的。
 - `arrange.js`：自动理牌开关和手动理牌（`ARR_KEY`、`setAuto`、`layNow`、`fanStep`、`arr…` 函数、挪牌的方向键处理）。经典脚本，排在 `ui.js` 前面：`ui.js` 加载时就用 `ARR_KEY` 读开关的选择。它在 `U` 上的状态（`U.auto`、`U.lay`、`U.mv`、`U.gone`、`U.arrNote`）仍在 `ui.js` 里设。

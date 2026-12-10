@@ -4,6 +4,9 @@
 // The fixture was written by this script on the engine before scoring became a table of strategy objects (SCORERS); a run must also meet every situation it
 // is there for (一炮多响, 黄牌, 黄牌罚, 放炮不胡罚, 满 100 结算, ...) at least once, so a batch that stopped reaching one of them does not pass quietly.
 // A deliberate change of scoring changes the digests: write the fixture again with UPDATE=1 node test/scorer-same.js and say so where the change is described.
+// The digests cover whole games, so a change that leaves scoring alone can still fail this check: the computers' play (AI.discard, AI.chi), dealing and flipping,
+// g.log or the save format. The batch never reaches a 起手胡 (3 提 or 5 坎 as dealt) or a 放炮罚 discard win whose discarder's loss is cut to g.loss (capped
+// counts wins cut to g.cap); those are left to test/qidong-mingtang.js and test/mingtang.js.
 // ENGINE=<path> runs another engine.js (as test/kit.js does), e.g. to compare two checkouts directly.
 'use strict';
 const fs = require('fs');
