@@ -1,7 +1,8 @@
 // Scoring behaves as it did: a fixed batch of seeded all-computer games, compared round by round with test/fixtures/scorer-same.json.
 // Each round's digest covers the result playRound returned (pays, mingtang, qd, winners, fines, ...), every seat's score and total after it, matchOver,
 // and settleMatch / newMatch where a match ends. The end of each run also digests g.log and g.save({ type: 'end' }), so the log and save formats are pinned too.
-// The fixture was written by this script on the engine before scoring became a table of strategy objects (SCORERS); a run must also meet every situation it
+// The fixture was written by this script on the engine before scoring became a table of strategy objects (SCORERS), and written again when 冷江's default of
+// 一炮多响 became off (only the 冷江 runs changed); a run must also meet every situation it
 // is there for (一炮多响, 黄牌, 黄牌罚, 放炮不胡罚, 满 100 结算, ...) at least once, so a batch that stopped reaching one of them does not pass quietly.
 // A deliberate change of scoring changes the digests: write the fixture again with UPDATE=1 node test/scorer-same.js and say so where the change is described.
 // The digests cover whole games, so a change that leaves scoring alone can still fail this check: the computers' play (AI.discard, AI.chi), dealing and flipping,

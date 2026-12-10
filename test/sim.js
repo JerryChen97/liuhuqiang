@@ -4,8 +4,9 @@
 // RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
 // the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
 // The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
-// 一炮多响 (on by default): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds, multi3: with three winners).
-// The two '-single' runs switch it off: 1000 rounds each without a round of two winners.
+// 一炮多响 (on by default in 祁东, off in 冷江): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds,
+// multi3: with three winners). A run whose game has it off must have no round of two winners ('qidong-single' switches it off; 冷江 as it is played has it off);
+// a run of 3000 rounds whose game has it on must have some ('lengjiang-multi' switches it on in 冷江).
 // 放炮不胡罚 (冷江, provisional): a drawn round costs the dealer 10; a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while one card is left in the deck.
 // `fine` is that number, written out per run (0: the run has no such rule, which is every 祁东 run). The computers never say no, so the '-decline' runs make every seat decline
 // a win 3 times in 10. In every run every round is checked: each seat's score changes by the round's payments less the fines this file counted by the rule, and by nothing else
@@ -19,9 +20,9 @@ const RUNS = [
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
   // 跑牌自己决定 (paoAuto false): the computers always say yes to askPao, so these must come out as the automatic 跑 does, with the same sums
-  // 一炮多响 switched off: no round may have two winners
+  // 一炮多响 switched off in 祁东: no round may have two winners; switched on in 冷江 (off there by default): 3000 rounds, so that rounds of two winners come up
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false }, huang: 0, rounds: 1000 },
-  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30, rounds: 1000 },
+  { name: 'lengjiang-multi', opts: { mode: 'lengjiang', multiHu: true }, huang: 10, fine: 30 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
   // every seat declines a win now and then (pass: how often). 冷江 fines the declined discards, 祁东 never does; 放炮必胡 leaves a choice at the 底牌 only
@@ -140,7 +141,7 @@ async function run(variant) {
       if (g.players.some((p) => p.score !== 0)) fail('scores not reset after a match');
     }
   }
-  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, fines, lastCardFree, askedForced, below0, bad };
+  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, multiHu: g.multiHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, fines, lastCardFree, askedForced, below0, bad };
   if (g.scoring === 'fangpao') Object.assign(out, { matches, mingtang: names, scoreSum: g.players.reduce((a, p) => a + p.total, 0) });
   else Object.assign(out, { mingtang: names, opening, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
   return out;
@@ -151,10 +152,10 @@ let FINES = 0, FREE = 0;
   for (const variant of RUNS) {
     if (ONLY && !variant.name.startsWith(ONLY)) continue;
     const r = await run(variant); console.log(r); bad += r.bad + (r.scoreSum !== 0 ? 1 : 0);
-    if (variant.opts.multiHu === false && r.multi) { console.log('FAIL ' + variant.name + ': ' + r.multi + ' rounds with several winners although 一炮多响 is off'); bad++; }
+    if (!r.multiHu && r.multi) { console.log('FAIL ' + variant.name + ': ' + r.multi + ' rounds with several winners although 一炮多响 is off'); bad++; }
     if (!variant.fine && r.fines) { console.log('FAIL ' + variant.name + ': ' + r.fines + ' fines in a run without the rule'); bad++; }
     if (variant.fine && variant.pass) { FINES += r.fines; FREE += r.lastCardFree + r.askedForced; }
-    if (variant.opts.multiHu !== false && r.rounds >= 3000 && !r.multi) { console.log('FAIL ' + variant.name + ': no round with several winners in ' + r.rounds + ' rounds: the 一炮多响 checks saw nothing'); bad++; }
+    if (r.multiHu && r.rounds >= 3000 && !r.multi) { console.log('FAIL ' + variant.name + ': no round with several winners in ' + r.rounds + ' rounds: the 一炮多响 checks saw nothing'); bad++; }
   }
   // the 放炮不胡罚 checks must have seen fines; counted over the '-decline' runs together (a single run may see few, and the 底牌 moment is rare: it is pinned on built positions in test/lj-penalty.js)
   if (!ONLY && ROUNDS0 >= 1000 && !FINES) { console.log('FAIL no fine in any run: the 放炮不胡罚 checks saw nothing'); bad++; }
