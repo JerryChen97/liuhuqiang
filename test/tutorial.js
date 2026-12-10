@@ -1405,7 +1405,7 @@ function checkFactText() {
   // FACTS 的 id 全仓库唯一：写在源文件里的每个 id 只能出现一次（对象字面量里同名的，后一条悄悄盖掉前一条，前一条的出处和引擎检查就没人跑了：B1 合并时出过事），
   // 而且写在源文件里的 id 就是 FACTS 里的 id（r_ 开头的是从调研表生成的）；每个引擎检查（CHECKS 里的名字）至少被一条断言引用，没人引用的检查永远不会跑
   { const src = fs.readFileSync(path.join(__dirname, '..', 'tutorial.js'), 'utf8'), ids = [];
-    for (const re of [/const FACTS = \{\n([\s\S]*?)\n  \};/g, /Object\.assign\(FACTS, \{\n([\s\S]*?)\n  \}\);/g]) for (const m of src.matchAll(re)) for (const k of m[1].matchAll(/^ {4}([A-Za-z0-9_]+): \{/gm)) ids.push(k[1]);
+    for (const re of [/const FACTS = \{\r?\n([\s\S]*?)\r?\n  \};/g, /Object\.assign\(FACTS, \{\r?\n([\s\S]*?)\r?\n  \}\);/g]) for (const m of src.matchAll(re)) for (const k of m[1].matchAll(/^ {4}([A-Za-z0-9_]+): \{/gm)) ids.push(k[1]);
     eq('FACTS source: no id is written twice', ids.filter((id, i) => ids.indexOf(id) !== i), []);
     eq('FACTS source: the ids in the source are the ids of FACTS (except the generated r_…)', ids.slice().sort(), Object.keys(TU.FACTS).filter((k) => !/^r_/.test(k)).sort());
     const refd = new Set([].concat(...Object.values(TU.FACTS).map((f) => [].concat(f.engine || []))));
