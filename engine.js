@@ -260,6 +260,47 @@ const AI = {
   }
 };
 
+// How a game scores, one object per value of Game's `scoring` option (MODES.*.scoring; Game sets this.scorer = SCORERS[this.scoring]). Each has:
+//   xing           false: the game has no 翻醒 whatever the options say
+//   passPenalty    true: 放炮不胡罚 can apply (the game keeps 胡息 of a running match to take it from); false: passPenalty is 0 whatever the options say
+//   openingHu      true: 3 提 or 5 坎 as dealt wins at once (起手胡, see openingHu and playRound)
+//   scoreWin(game, w, h, ctx)  one winner w of hand h, before anything of the win is applied. ctx: { src, from, tian, deckLeft, xing } (xing: that winner's
+//                  { card, count, fromDeck } or null). Returns { unit, own, mingtang, qd }: own = every seat's change from this win, mingtang / qd = the breakdown
+//                  of the one scoring that has it (null for the other). game.dealer is still the round's dealer here.
+//   huang(game, pays)  a drawn round: changes pays and the players' scores (nothing under 囤 × 番)
+//   matchOver(game)    a match is over and is to be settled (never under 囤 × 番)
+const SCORERS = {
+  // 囤 × 番 (祁东): every other player pays one share, the discarder pays all of them. 地胡: the winner is not the dealer and has not discarded a card yet
+  share: {
+    xing: true, passPenalty: false, openingHu: true,
+    scoreWin(game, w, h, ctx) {
+      const N = game.n, own = Array(N).fill(0);
+      const qd = qidongScore(h, { src: ctx.src, tian: ctx.tian, di: w !== game.dealer && !game.players[w].played, xing: ctx.xing ? ctx.xing.count : 0, xingBonus: game.xingBonus });
+      const unit = qd.unit;
+      if (ctx.src === 'discard') { own[ctx.from] -= (N - 1) * unit; own[w] += (N - 1) * unit; }
+      else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
+      return { unit, own, mingtang: null, qd };
+    },
+    huang() {},
+    matchOver() { return false; }
+  },
+  // 放炮罚 (冷江): the winner gains its 胡息 with 名堂, the discarder loses it (at most `loss`; 大炮: the dealer loses what the winner gains),
+  // a drawn round costs the dealer `huangPenalty`, and a match ends once somebody reaches `matchTarget`
+  fangpao: {
+    xing: false, passPenalty: true, openingHu: false,
+    scoreWin(game, w, h, ctx) {
+      const own = Array(game.n).fill(0), src = ctx.src, from = ctx.from;
+      const di = src === 'discard' && from === game.dealer && game.nDiscards === 1;
+      const mt = mingtang(h, { src, deckLeft: ctx.deckLeft, tian: ctx.tian, di, dapao: game.dapao }, game.cap);
+      const unit = mt.x; own[w] += unit;
+      if (src === 'discard') own[from] -= di ? unit : Math.min(unit, game.loss);
+      return { unit, own, mingtang: mt, qd: null };
+    },
+    huang(game, pays) { if (game.huangPenalty) { pays[game.dealer] -= game.huangPenalty; game.players[game.dealer].score += pays[game.dealer]; } },
+    matchOver(game) { return game.players.some((p) => p.score >= game.matchTarget); }
+  }
+};
+
 /**
  * A seat. The fields after `discards` are set when a round starts (playRound).
  * @typedef {{ score: number, total: number, hand: number[], melds: any[], discards: number[],
@@ -291,12 +332,14 @@ class Game {
     this.huDiscard = !!pick('huDiscard', base.huDiscard);
     this.mustHuDiscard = !!pick('mustHuDiscard', base.mustHuDiscard);
     this.scoring = pick('scoring', base.scoring || 'share');
-    this.xing = this.scoring === 'fangpao' ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
+    if (!Object.prototype.hasOwnProperty.call(SCORERS, this.scoring)) throw new Error('unknown scoring: ' + this.scoring);
+    this.scorer = SCORERS[this.scoring];   // an object, so save() leaves it out: a save keeps `scoring` and the game that comes back looks it up again
+    this.xing = this.scorer.xing === false ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
     this.matchTarget = base.matchTarget || 100; this.cap = pick('cap', base.cap || 200); this.dapao = pick('dapao', base.dapao || 100); this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
-    this.passPenalty = this.scoring === 'fangpao' ? pick('passPenalty', base.passPenalty || 0) : 0;
+    this.passPenalty = this.scorer.passPenalty ? pick('passPenalty', base.passPenalty || 0) : 0;
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
     this.players = Array.from({ length: this.n }, () => /** @type {Player} */ ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
@@ -382,22 +425,13 @@ class Game {
     let xc = null, fromDeck = false;
     if (this.xing) { if (this.deck.length) { xc = this.deck.pop(); fromDeck = true; } else xc = ws[0].h.card; }
     for (const { p: w, h } of ws) {
-      let xing = null, mt = null;
+      let xing = null;
       if (this.xing) {
         let cnt = 0; for (const g of h.groups) for (const t of g.cards) if (t === xc) cnt++;
         xing = { card: xc, count: cnt, fromDeck };
       }
-      // 'share' (祁东): 囤 × 番. 地胡: the winner is not this round's dealer and has not discarded a card yet (this.dealer is still the round's dealer here)
-      const qd = this.scoring === 'fangpao' ? null : qidongScore(h, { src, tian: !!(extra && extra.tian), di: w !== this.dealer && !this.players[w].played, xing: xing ? xing.count : 0, xingBonus: this.xingBonus });
-      let unit = qd ? qd.unit : 0;
-      const own = Array(N).fill(0);
-      if (this.scoring === 'fangpao') {
-        const di = src === 'discard' && from === this.dealer && this.nDiscards === 1;
-        mt = mingtang(h, { src, deckLeft, tian: !!(extra && extra.tian), di, dapao: this.dapao }, this.cap);
-        unit = mt.x; own[w] += unit;
-        if (src === 'discard') own[from] -= di ? unit : Math.min(unit, this.loss);   // 大炮: the dealer loses what the winner gains
-      } else if (src === 'discard') { own[from] -= (N - 1) * unit; own[w] += (N - 1) * unit; }
-      else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
+      // what this winner gains and the others lose: see SCORERS (this.dealer is still the round's dealer here)
+      const { unit, own, mingtang: mt, qd } = this.scorer.scoreWin(this, w, h, { src, from, tian: !!(extra && extra.tian), deckLeft, xing });
       for (let i = 0; i < N; i++) pays[i] += own[i];
       parts.push({ winner: w, h, xing, unit, pays: own, mingtang: mt, qd });
     }
@@ -413,12 +447,12 @@ class Game {
   async huang() {
     this.cur = null;
     const pays = Array(this.n).fill(0);
-    if (this.scoring === 'fangpao' && this.huangPenalty) { pays[this.dealer] -= this.huangPenalty; this.players[this.dealer].score += pays[this.dealer]; }
+    this.scorer.huang(this, pays);
     const res = { type: 'huang', pays }; if (this.fines.some((v) => v)) res.fines = this.fines.slice();
     await this.emit('huang', res); return res;
   }
   // 满100胡 ends a match under 'fangpao'
-  matchOver() { return this.scoring === 'fangpao' && this.players.some((p) => p.score >= this.matchTarget); }
+  matchOver() { return this.scorer.matchOver(this); }
   // Settlement (the method of the 娄底放炮罚 rule pages): every player's 胡息 rounded to tens (half away from zero: 14 -> 10, 15 -> 20, -14 -> -10, -15 -> -20), minus the lowest one, then
   // result = players x own - everybody's sum, so the results cancel out.
   settleMatch() {
@@ -536,7 +570,7 @@ class Game {
       if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
       // 祁东 only: 3 提 or 5 坎 as dealt wins at once as 天胡, for any seat, asked in turn from the dealer on (the dealer only when the
       // opening hand was not a win anyway: then the question above was the one question). Paid like a win on a flipped card. Saying no costs nothing: no 过胡 mark.
-      if (this.scoring === 'share') for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
+      if (this.scorer.openingHu) for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
         if (oh && oh.hu >= this.minHu && await this.ask('askHu', p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     const dp = this.players[D];
@@ -593,7 +627,7 @@ class Game {
     // only the fields this engine has, each of the type it has here; a field the save does not have (it was written before the field existed) keeps the rule set's value
     for (const k of keys) if (Object.prototype.hasOwnProperty.call(flat, k)) { if (typeof flat[k] !== typeof g0[k] || (typeof flat[k] === 'number' && !Number.isFinite(flat[k]))) bad(k); opts[k] = flat[k]; }
     if (flat.n !== g0.n || flat.deal !== g0.deal || flat.minHu !== g0.minHu) bad('玩法的人数或张数变了');
-    if (['share', 'fangpao'].indexOf(opts.scoring) < 0) bad('scoring');
+    if (typeof opts.scoring !== 'string' || !Object.prototype.hasOwnProperty.call(SCORERS, opts.scoring)) bad('scoring');
     const g = new Game(io, Object.assign({}, opts, own));            // the constructor reads the switches as options, so g.mode is put together as it was
     for (const k of keys) if (k in opts) g[k] = opts[k];
     if (!int(g.dealer, 0, g.n - 1) || !int(g.round, 0, 1e9) || !int(g.matches, 0, 1e9) || !int(g.nDiscards, 0, 1e9)) bad('庄或局数');
@@ -695,4 +729,4 @@ Game.replay = async function (log, io, extra) {
   if (rec.off == null && rec.used < ans.length) rec.off = rec.used;
   return { game, results };
 };
-if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, mulberry32, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };
+if (typeof module !== 'undefined') module.exports = { Game, AI, MODES, SCORERS, mulberry32, mingtang, qidongScore, openingHu, checkHu, chiPlans, arrange, discardable, total, target, handSize, shownHu, cname, red, big, HU };

@@ -5,7 +5,7 @@
     "lint": "eslint . && tsc -p tsconfig.json",
     "test": "npm run test:engine-1 && npm run test:engine-2",
     "test:engine-1": "node test/kit-check.js && node test/defaults.js && node test/sim.js && node test/hucheck.js && node test/mingtang.js && node test/qidong-mingtang.js && node test/flow.js",
-    "test:engine-2": "node test/pao.js && node test/multihu.js && node test/lj-penalty.js && node test/huang.js && node test/ting.js && node test/stacks.js && node test/view.js && node test/saves.js && node test/replay.js && node test/tutorial.js",
+    "test:engine-2": "node test/pao.js && node test/multihu.js && node test/lj-penalty.js && node test/huang.js && node test/ting.js && node test/stacks.js && node test/view.js && node test/saves.js && node test/replay.js && node test/scorer-same.js && node test/tutorial.js",
     "test:ui": "node test/ui.js && node test/ui-ting.js && node test/ui-tutorial.js && node test/ui-notrim.js"
   },
   "devDependencies": {
