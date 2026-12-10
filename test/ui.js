@@ -503,7 +503,7 @@ async function qidongScorePages(pg, tag, got) {
     const tun = Math.floor((r.h.hu - 3) / 3), xing = cards.filter((t) => t === r.xing.card).length;
     const fan = v.chips.reduce((a, c) => { const m = /^(\S+) (\d+) 番$/.exec(c); if (!m || QD_FAN[m[1]] !== +m[2]) fail(tag, what + ': 名堂 chip "' + c + '" is not a 名堂 of the table with its 番'); return a + (m ? +m[2] : 0); }, 0) || 1;
     const unit = (tun + xing) * fan;
-    const wantChips = [].concat(reds === 0 ? ['黑胡 5 番'] : [], reds >= 10 ? ['大红 5 番'] : [], reds === 1 ? ['一点红 3 番'] : [], r.src === 'self' && !v.chips.some((c) => c.indexOf('天胡') === 0) ? ['自摸 2 番'] : []), di = v.chips.filter((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0);
+    const wantChips = [].concat(reds === 0 ? ['黑胡 5 番'] : [], reds >= 10 ? ['大红 5 番'] : [], reds === 1 ? ['一点红 3 番'] : [], r.src === 'self' && !v.chips.some((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0) ? ['自摸 2 番'] : []), di = v.chips.filter((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0);
     if (JSON.stringify(v.chips.filter((c) => di.indexOf(c) < 0)) !== JSON.stringify(wantChips)) fail(tag, what + ': the page lists ' + JSON.stringify(v.chips) + ', the hand (' + reds + ' red cards, ' + r.src + ') has ' + JSON.stringify(wantChips) + ' besides 天胡 / 地胡');
     if (JSON.stringify(v.data) !== JSON.stringify([r.h.hu, tun, xing, fan, unit])) fail(tag, what + ': the page works with [胡息, 囤, 醒, 番, 一份] ' + JSON.stringify(v.data) + ', worked out here ' + JSON.stringify([r.h.hu, tun, xing, fan, unit]));
     if (r.unit !== unit) fail(tag, what + ': the engine says one share is ' + r.unit + ', worked out here ' + unit);

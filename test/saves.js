@@ -7,7 +7,8 @@
 //    rounds) as it takes to play ROUNDS rounds, 2000 by default; up to two saves of each game are played on.
 // 2. Round trip: load(save(g)) saves to the same data again, load keeps nothing of the data it was given, and a save is not changed by playing on.
 // 3. Bad data: every broken save in BAD must throw (the page shows such a save as unreadable), and none may change the data.
-// 4. A save written before a rule switch existed (the field is missing) loads with the rule set's value.
+// 4. A save written before a rule switch existed (the field is missing) loads with the rule set's value; one written before nFlips (the cards flipped in the
+//    round, for 地胡) gets it from the table.
 // The things that must have come up (a save with a 过胡 mark, a settled 冷江 match after a load, ...) are counted over all games of the run, not per rule set, and only those that come up
 // dozens of times in a run of the default size are asked for: the rare ones (a 死手, 打明跑, 一炮多响 after a load) are printed and not asked for, since a change of a rule moves every game.
 // Usage: node test/saves.js [rounds per rule set = 2000] [seed = 20261208]
@@ -28,7 +29,7 @@ let ps = 7;
 const prnd = () => { ps = (ps + 0x6D2B79F5) >>> 0; let t = ps; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const hash = (str, h) => { h = h == null ? 2166136261 : h; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
 // the table as a line: everything a player or the engine could tell two games apart by
-const table = (g) => g.dealer + '/' + g.round + '/' + g.matches + '/' + g.nDiscards + '/' + (g.fines || []).join('.') + '/' + g.deck.join('') + '/' + (g.cur ? g.cur.p + '.' + g.cur.c + g.cur.src : '-') + '/' +
+const table = (g) => g.dealer + '/' + g.round + '/' + g.matches + '/' + g.nDiscards + '/' + g.nFlips + '/' + (g.fines || []).join('.') + '/' + g.deck.join('') + '/' + (g.cur ? g.cur.p + '.' + g.cur.c + g.cur.src : '-') + '/' +
   g.players.map((pl) => [pl.score, pl.total, pl.hand.join(''), pl.melds.map((m) => m.kind + m.t + ':' + m.cards.join('.') + ':' + m.hu).join(','), pl.discards.join('.'),
     pl.noChi ? Array.from(pl.noChi).sort((a, b) => a - b).join('.') : '', pl.noPeng ? Array.from(pl.noPeng).sort((a, b) => a - b).join('.') : '', pl.passedHu, pl.dead, pl.mingpao, pl.played].join(';')).join('|');
 const SW = ['huDiscard', 'mustHuDiscard', 'mingPao', 'paoAuto', 'multiHu', 'dealerDoubleTiDraw'];
@@ -82,7 +83,7 @@ async function one(mode, seed, ROUNDS) {
     if (JSON.stringify(data) !== s.json) fail(where, 'load changed the data it was given');
     if (table(g2) !== s.table) fail(where, 'the loaded table is not the saved one');
     if (JSON.stringify(g2.save(s.at)) !== s.json) fail(where, 'save(load(save)) is not the same data');
-    for (const k of Object.keys(g)) if (typeof g[k] !== 'object' && typeof g[k] !== 'function' && ['dealer', 'round', 'matches', 'nDiscards'].indexOf(k) < 0 && g2[k] !== g[k]) fail(where, 'field ' + k, g2[k], g[k]);
+    for (const k of Object.keys(g)) if (typeof g[k] !== 'object' && typeof g[k] !== 'function' && ['dealer', 'round', 'matches', 'nDiscards', 'nFlips'].indexOf(k) < 0 && g2[k] !== g[k]) fail(where, 'field ' + k, g2[k], g[k]);
     if (JSON.stringify(g2.mode) !== JSON.stringify(g.mode)) fail(where, 'mode', JSON.stringify(g2.mode));
     const P = g2.players;
     SEEN[s.at.type]++; if (P.some((pl) => pl.passedHu > 0)) SEEN.passedHu++; if (P.some((pl) => pl.noPeng && pl.noPeng.size)) SEEN.noPeng++; if (P.some((pl) => pl.noChi && pl.noChi.size)) SEEN.noChi++;
@@ -125,6 +126,7 @@ const BAD_WHY = {
   'a 偎 of four cards': [(d) => { d.players[0].melds.push({ kind: 'wei', t: 3, cards: [3, 3, 3, 3], hu: 3 }); }, '门子'],
   'a 偎 without its card': [(d) => { d.players[0].melds.push({ kind: 'wei', t: -1, cards: [3, 3, 3], hu: 3 }); }, '门子'],
   'a 碰 of another card': [(d) => { d.players[0].melds.push({ kind: 'peng', t: 3, cards: [3, 3, 4], hu: 1 }); }, '门子'],
+  'a count of flipped cards below 0': [(d) => { d.flat.nFlips = -1; }, '庄或局数'], 'a count of flipped cards that is no whole number': [(d) => { d.flat.nFlips = 0.5; }, '庄或局数'],
   'no score': [(d) => { delete d.players[1].score; }, 'score'], 'a score that is true': [(d) => { d.players[1].score = true; }, 'score'],
   'no total': [(d) => { delete d.players[2].total; }, 'total'], 'a total that is false': [(d) => { d.players[2].total = false; }, 'total'], 'a total that is a string': [(d) => { d.players[2].total = '0'; }, 'total'],
   'another seat a card short (the card in the deck)': [(d) => { const q = d.players[(d.at.p + 1) % d.players.length], t = q.hand.findIndex((x) => x > 0); q.hand[t]--; d.deck.push(t); }, '别家的张数不对'],
@@ -167,6 +169,28 @@ async function badData() {
     if (g2.multiHu !== E.MODES.qidong.multiHu) fail('a save without multiHu does not load with the rule set\'s value'); if ('someLaterSwitch' in g2 || typeof g2.playRound !== 'function') fail('load took a field this engine does not have'); n++; }
   // written before 放炮不胡罚: no fines, nobody fined
   { const d = JSON.parse(good.json); delete d.fines; const g2 = E.Game.load({}, d); if (JSON.stringify(g2.fines) !== JSON.stringify(Array(g2.n).fill(0))) fail('a save without fines does not load with nobody fined: ' + JSON.stringify(g2.fines)); n++; }
+  // written before nFlips (地胡 is a win on the round's first card): 0 cards flipped, unless the table shows that a card has come out although nothing was discarded,
+  // that is, the seat that owes a card is not the dealer, or a meld other than a 提 lies on the table. Three rounds of 祁东 from a stacked deck, each saved where a seat is
+  // first asked which card to play: the dealer's first discard, nothing out yet (0); the dealer has two 提 and discards nothing, seat 1 flips 五 and the dealer 碰 it (1);
+  // the dealer has two 提, seat 1 flips 五 onto its own 五五五 and 提 it, so it owes a card and the only meld it made is a 提 (1).
+  { const kit = require('./kit.js');
+    const first = async (hands, shown, next, pengBy) => {
+      const left = Array(20).fill(4); for (const t of [].concat(...hands.filter(Boolean), [shown], next)) left[t]--;
+      const pool = []; for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) pool.push(t);
+      const full = hands.map((h) => (h ? h.slice() : [])), open = hands.map((h, i) => (h ? -1 : i)).filter((i) => i >= 0);
+      for (let k = 0; open.some((i) => full[i].length < 14); k++) { const i = open[k % open.length]; if (full[i].length < 14) full[i].push(pool.shift()); }      // the open seats in turn: two of a card at most
+      const order = []; for (let c = 0; c < 14; c++) for (const h of full) order.push(h[c]);
+      let json = null;
+      const g = new E.Game({ askHu: async () => false, askPeng: async (p) => p === pengBy, askPao: async () => true, askChi: async () => null,
+        askDiscard: async (p, o) => { if (!json) json = JSON.stringify(g.save({ type: 'discard', p })); return o[0]; } }, { mode: 'qidong' });
+      g.dealer = 0; g.rng = kit.stackedDeck(order.concat([shown], next)); await g.playRound();
+      const d = JSON.parse(json), saved = d.flat.nFlips; delete d.flat.nFlips;
+      return [d.at.p, d.flat.nDiscards, saved, E.Game.load({}, d).nFlips];
+    };
+    const TWO_TI = [8, 8, 8, 8, 17, 17, 17, 17, 14, 15, 18, 19];          // 九九九九 捌捌捌捌 and four more; the dealer discards nothing
+    const got = [await first([[4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11], null, null, null], 9, []), await first([TWO_TI.concat([4, 4]), null, null, null], 16, [4], 0),
+      await first([TWO_TI.concat([0, 1]), [4, 4, 4, 0, 2, 3, 5, 6, 7, 10, 11, 12, 13, 9], null, null], 16, [4])];
+    if (JSON.stringify(got) !== JSON.stringify([[0, 0, 0, 0], [0, 0, 1, 1], [1, 0, 1, 1]])) fail('a save without nFlips: [seat that owes a card, discards, nFlips saved, nFlips loaded without it] ' + JSON.stringify(got)); n++; }
   // load keeps nothing of the data: changing the data afterwards does not change the game
   { const d = JSON.parse(good.json), g2 = E.Game.load({}, d), t = table(g2); d.deck.length = 0; d.players[0].hand[0] = 4; d.players[0].discards.push(1); d.players[0].melds.length = 0; if (table(g2) !== t) fail('the loaded game shares lists with the data'); n++; }
   // resumeRound only where a round can be taken up

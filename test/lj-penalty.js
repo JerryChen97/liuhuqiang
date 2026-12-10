@@ -12,6 +12,8 @@
 // declines a win now and then. 冷江 with both penalties set to 0 is main's 冷江 as well; 冷江 as it is played now is another game.
 // The hashes in MAIN were made by this script: ENGINE=<main's engine.js> PRINT=1 node test/lj-penalty.js.
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
+// The three 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing
+// else changed then. The 冷江 games here have no round in which that makes a difference.
 // Usage: node test/lj-penalty.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
 const crypto = require('crypto');
@@ -181,7 +183,7 @@ async function positions() {
 // One seeded stream deals (the rng option) and decides (the computers' ties too); Math.random throws meanwhile: every seat (the person's seat 0 too) declines a 胡 15 times in 100 and a 碰 as often, so 过胡 and passed discards happen all the time.
 // Every question, every event with everything in it, every result and the scores after every round go into one hash.
 const MAIN = {
-  qidong: 'cdd8794a8f0b6e59e617146cbc911a47d37266a2a85a274a26845076c421180d', 'qidong-must-pao': '1980169813bea5579b096578f7493a90b16c974bae84470d5c31391584fe6ae2', 'qidong-single-nofang': 'c53128613b64017d30a3e01d06032ffae82a12a2677c500eb86c34a4d063101a',
+  qidong: '67f951ba97f5a1698b61efbc16db164f84c55601077ff9ef3ff478cba7294487', 'qidong-must-pao': 'b553fe1cf29061d6006ee2b8174a59355819fc9ac592950067e539257232c3be', 'qidong-single-nofang': '5a01cf50ea30726508ae394d1e0377c0fa69407c54317e3c7c9578e2f91cd2c8',
   'lengjiang-as-main': 'd8ebff622c67142a1a21c890c4da69c1a760a3c79a115be8197f7450dea04959', 'lengjiang-strict-as-main': '2e09a15f011c53134f9df8147eeed99aa0ff8073b81fea5ca1b351534feb61d5'
 };
 const SEEDED = {

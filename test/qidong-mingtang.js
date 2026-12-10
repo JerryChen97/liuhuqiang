@@ -1,6 +1,8 @@
 // 祁东六胡抢 名堂 and 囤 × 番. Every expected value is written out here by hand from the rule table:
 //   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 自摸 2; the 番 add up; no 名堂 = 1 番;
 //   囤 = floor((胡息 - 3) / 3); one share = (囤 + cards matching the 醒 card) × 番; the discarder pays three shares, otherwise each other player pays one.
+//   地胡: a seat that is not the dealer wins on the first card that comes out in the round (the dealer's first discard; when the dealer has two 提 and
+//   discards nothing, the first card flipped from the deck), and only on that card; 天胡 and 地胡 do not stack 自摸.
 // Three kinds of check: 1. the scoring function on hand-built hands; 2. Game.win, the real payment path, on a table set up by hand;
 // 3. whole rounds played from a stacked deck (the shuffle is steered, nothing else is touched), which is where 天胡, 地胡 and the
 // opening 3 提 / 5 坎 are decided by what really happened. The last part pins that 冷江 (放炮罚) scores exactly as before.
@@ -41,19 +43,22 @@ eq('12 胡, 黑胡, 自摸: 3 × (5 + 2) = 21', [names(sc(0, 12, { src: 'self' }
 eq('9 胡, 一点红, 放炮, 2 醒: (2 + 2) × 3 = 12', [sc(1, 9, { src: 'discard', xing: 2 }).xingTun, sc(1, 9, { src: 'discard', xing: 2 }).unit], [2, 12]);
 eq('15 胡, 大红, 1 醒: (4 + 1) × 5 = 25', sc(10, 15, { xing: 1 }).unit, 25);
 eq('天胡 9 胡 黑胡: 2 × (5 + 5) = 20, 自摸 is not added', [names(sc(0, 9, { src: 'self', tian: true })), sc(0, 9, { src: 'self', tian: true }).unit], [['天胡5', '黑胡5'], 20]);
-eq('地胡 on the own flip, 6 胡: 1 × (5 + 2) = 7', [names(sc(2, 6, { src: 'self', di: true })), sc(2, 6, { src: 'self', di: true }).unit], [['地胡5', '自摸2'], 7]);
+eq('地胡 on the own flip, 6 胡: 1 × 5 = 5, 自摸 is not added', [names(sc(2, 6, { src: 'self', di: true })), sc(2, 6, { src: 'self', di: true }).unit], [['地胡5'], 5]);
 eq('地胡 on a discard, 6 胡, 一点红: 1 × (5 + 3) = 8', [names(sc(1, 6, { src: 'discard', di: true })), sc(1, 6, { src: 'discard', di: true }).unit], [['地胡5', '一点红3'], 8]);
 eq('天胡 of a player who is not the dealer (opening 3 提) is 天胡 alone, not 地胡 as well', names(sc(2, 27, { src: 'self', tian: true, di: true })), ['天胡5']);
 eq('the 醒 is added before the 番: (1 + 3) × 5, not 1 × 5 + 3', sc(0, 6, { xing: 3 }).unit, 20);
 eq('xingBonus is 囤 per 醒 card: 2 醒 at 2 each on 9 胡 = 2 + 4', sc(2, 9, { xing: 2, xingBonus: 2 }).unit, 6);
 eq('no cap: 30 胡, 天胡 + 黑胡, 4 醒 = (9 + 4) × 10', sc(0, 30, { src: 'self', tian: true, xing: 4 }).unit, 130);
 
-// ---- 2. Game.win: who pays what. The table is set by hand: the dealer, how many cards the winner has discarded, and the next card of the deck (the 醒).
-// Seat 0 is the dealer. xing: the card the 醒 turns up. Returns the result and every seat's change of score.
+// ---- 2. Game.win: who pays what. The table is set by hand: the dealer, how many cards have come out in the round, and the next card of the deck (the 醒).
+// Seat 0 is the dealer. out: the cards out so far, the winning one included (default 3; 1: the winning card is the round's first; 0: nothing is out yet, an
+// opening win); a winning card that was discarded is the round's only discard, every other card out was flipped. xing: the card the 醒 turns up.
+// Returns the result and every seat's change of score.
 async function win(o) {
   const g = new E.Game({}, Object.assign({ mode: 'qidong' }, o.opts || {}));
   g.dealer = 0; g.deck = [o.xing == null ? 19 : o.xing];
-  g.players.forEach((p, i) => { p.played = o.played == null ? 1 : o.played; p.score = 100 * i; });
+  const out = o.out == null ? 3 : o.out; g.nDiscards = o.src === 'discard' && out ? 1 : 0; g.nFlips = out - g.nDiscards;
+  g.players.forEach((p, i) => { p.score = 100 * i; });
   const r = await g.win(o.w, o.h, o.src, o.from, o.extra);
   return { r, delta: g.players.map((p, i) => p.score - 100 * i), g };
 }
@@ -110,19 +115,21 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   eq('9 胡, 一点红, 放炮, 2 醒: (2 + 2) × 3 = 12, the discarder pays 36', [x.r.xing.count, x.r.qd.tun, x.r.qd.xingTun, x.r.unit, x.delta], [2, 2, 2, 12, [-36, 36, 0, 0]]);
   x = await win({ w: 3, h: hand(10, 15), src: 'flip', from: 1, xing: 11 }); // 贰 lies once in the hand
   eq('15 胡, 大红, flipped by another player, 1 醒: (4 + 1) × 5 = 25', [x.r.xing.count, x.r.unit, x.delta], [1, 25, [-25, -25, -25, 75]]);
-  x = await win({ w: 0, h: hand(0, 9), src: 'self', from: 0, extra: { tian: true }, played: 0 });
+  x = await win({ w: 0, h: hand(0, 9), src: 'self', from: 0, extra: { tian: true }, out: 0 });
   eq('the dealer wins the opening hand, 9 胡, 黑胡: 2 × (5 + 5) = 20, each pays 20, no 自摸 on top', [x.r.unit, x.delta, names(x.r.qd)], [20, [60, -20, -20, -20], ['天胡5', '黑胡5']]);
-  x = await win({ w: 2, h: hand(2, 6), src: 'self', from: 2, played: 0 });
-  eq('not the dealer, nothing discarded yet, own flip, 6 胡: 1 × (5 + 2) = 7', [x.r.unit, x.delta, names(x.r.qd)], [7, [-7, -7, 21, -7], ['地胡5', '自摸2']]);
-  x = await win({ w: 2, h: hand(1, 6), src: 'discard', from: 0, played: 0 });
-  eq('not the dealer, nothing discarded yet, on a discard, 6 胡, 一点红: 1 × (5 + 3) = 8, the discarder pays 24', [x.r.unit, x.delta, names(x.r.qd)], [8, [-24, 0, 24, 0], ['地胡5', '一点红3']]);
-  x = await win({ w: 2, h: hand(2, 6), src: 'flip', from: 3, played: 0 });
-  eq('地胡 on a card another player flipped: 1 × 5', [x.r.unit, names(x.r.qd)], [5, ['地胡5']]);
-  x = await win({ w: 2, h: hand(2, 6), src: 'discard', from: 0, played: 1 });
-  eq('after discarding one card there is no 地胡: 1 × 1, the discarder pays 3', [x.r.unit, x.delta, names(x.r.qd)], [1, [-3, 0, 3, 0], []]);
-  x = await win({ w: 0, h: hand(2, 6), src: 'flip', from: 3, played: 0 });
-  eq('the dealer never has 地胡 (here: before discarding, on a card another player flipped)', names(x.r.qd), []);
-  for (const o of [{ w: 1, h: hand(0, 12), src: 'self', from: 1 }, { w: 1, h: hand(1, 9), src: 'discard', from: 0, xing: 0 }, { w: 3, h: hand(10, 15), src: 'flip', from: 1, xing: 11 }, { w: 2, h: hand(2, 6), src: 'discard', from: 0, played: 0 }]) {
+  x = await win({ w: 1, h: hand(2, 6), src: 'self', from: 1, out: 1 });
+  eq('地胡: seat 1 wins on its own flip of the round\'s first card (the dealer had nothing to discard), 6 胡: 1 × 5 = 5, no 自摸 on top', [x.r.unit, x.delta, names(x.r.qd)], [5, [-5, 15, -5, -5], ['地胡5']]);
+  x = await win({ w: 2, h: hand(1, 6), src: 'discard', from: 0, out: 1 });
+  eq('地胡: seat 2 wins on the dealer\'s first discard, 6 胡, 一点红: 1 × (5 + 3) = 8, the discarder pays 24', [x.r.unit, x.delta, names(x.r.qd)], [8, [-24, 0, 24, 0], ['地胡5', '一点红3']]);
+  x = await win({ w: 2, h: hand(2, 6), src: 'flip', from: 1, out: 1 });
+  eq('地胡 on the round\'s first card, flipped by seat 1: 1 × 5', [x.r.unit, names(x.r.qd)], [5, ['地胡5']]);
+  x = await win({ w: 2, h: hand(2, 6), src: 'discard', from: 0, out: 2 });
+  eq('the round\'s second card is no 地胡 (here: the dealer\'s first discard after a flip): 1 × 1, the discarder pays 3', [x.r.unit, x.delta, names(x.r.qd)], [1, [-3, 0, 3, 0], []]);
+  x = await win({ w: 2, h: hand(2, 6), src: 'self', from: 2, out: 2 });
+  eq('no 地胡 on the second card although the winner has discarded nothing yet: 自摸 alone, 1 × 2', [x.r.unit, names(x.r.qd)], [2, ['自摸2']]);
+  x = await win({ w: 0, h: hand(2, 6), src: 'flip', from: 1, out: 1 });
+  eq('the dealer never has 地胡 (here: on the round\'s first card, flipped by seat 1)', names(x.r.qd), []);
+  for (const o of [{ w: 1, h: hand(0, 12), src: 'self', from: 1 }, { w: 1, h: hand(1, 9), src: 'discard', from: 0, xing: 0 }, { w: 3, h: hand(10, 15), src: 'flip', from: 1, xing: 11 }, { w: 2, h: hand(2, 6), src: 'discard', from: 0, out: 1 }]) {
     x = await win(o); eq('the payments of a round add up to 0 (' + o.src + ')', sum(x.delta), 0); eq('pays is what the scores changed by', x.r.pays, x.delta); eq('the winner deals next', x.g.dealer, o.w);
   }
   x = await win({ w: 1, h: hand(2, 9), src: 'flip', from: 2, xing: 0, opts: { xingBonus: 2 } });
@@ -134,14 +141,29 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   // 地胡 on the dealer's first discard. Seat 1: 壹壹壹 (6 胡), 三四五, 叁肆伍, 六七八, 四 六 waiting for 五; 七 is its only red card.
   const DI1 = [10, 10, 10, 2, 3, 4, 12, 13, 14, 5, 6, 7, 3, 5];
   x = await play({ hands: [JUNK, DI1, null, null], shown: 9, next: [18], script: { discard: () => 4 } });
-  eq('played out: the dealer discards 五, seat 1 (nothing discarded yet) wins 6 胡 with one red card: 地胡 5 + 一点红 3, the dealer pays 24',
+  eq('played out: the dealer discards 五, the round\'s first card; seat 1 wins 6 胡 with one red card: 地胡 5 + 一点红 3, the dealer pays 24',
     [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 1, 'discard', 6, ['地胡5', '一点红3'], 8, [-24, 24, 0, 0]]);
-  // 地胡 on the own flip. Seat 1 as above with 贰叁肆 for 叁肆伍 (two red cards); the dealer discards 十, seat 1 flips 五.
+  // only the first card: seat 1 as above with 贰叁肆 for 叁肆伍 (two red cards); the dealer discards 十 (the first card, nobody takes it), seat 1 flips 五, the second card.
   const DI2 = [10, 10, 10, 2, 3, 4, 11, 12, 13, 5, 6, 7, 3, 5];
   x = await play({ hands: [JUNK, DI2, null, null], shown: 9, next: [4, 18], script: { discard: () => 9, hu: (p) => p === 1 } });
-  eq('played out: seat 1 wins on its own first flip, 6 胡: 地胡 5 + 自摸 2 = 7, each of the three pays 7',
-    [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 1, 'self', 6, ['地胡5', '自摸2'], 7, [-7, 21, -7, -7]]);
-  // no 地胡 once a card has been discarded: seat 1 碰 the dealer's 九, discards 捌, and wins on the 五 seat 2 flips. 7 胡 (碰 1 + 壹壹壹 6), red cards 二 and 七.
+  eq('played out: seat 1 has discarded nothing and wins on its own flip, the round\'s second card, 6 胡: no 地胡, 自摸 2 alone, each of the three pays 2',
+    [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta, x.g.nDiscards + x.g.nFlips], ['win', 1, 'self', 6, ['自摸2'], 2, [-2, 6, -2, -2], 2]);
+  // the dealer is dealt two 提 (九九九九 捌捌捌捌) and discards nothing: the first card of the round is the one seat 1 flips. TWO_TI wins nothing and holds none of 五.
+  const TWO_TI = [8, 8, 8, 8, 17, 17, 17, 17, 0, 1, 14, 15, 18, 19];
+  x = await play({ hands: [TWO_TI, DI2, null, null], shown: 16, next: [4, 18], script: { hu: (p) => p === 1 } });
+  eq('played out: the dealer has two 提 and discards nothing, seat 1 wins on its own flip of the round\'s first card, 6 胡: 地胡 5, no 自摸 on top, each of the three pays 5',
+    [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta, x.log.filter((l) => l[0] === 'discard').length, x.g.nFlips], ['win', 1, 'self', 6, ['地胡5'], 5, [-5, 15, -5, -5], 0, 1]);
+  x = await play({ hands: [TWO_TI, null, DI2, null], shown: 16, next: [4, 18], script: { hu: (p) => p === 2 } });
+  eq('played out: the dealer has two 提, seat 2 wins on the round\'s first card, which seat 1 flips: 地胡 5, each of the three pays 5',
+    [x.r.type, x.r.winner, x.r.src, x.r.from, names(x.r.qd), x.r.unit, x.delta], ['win', 2, 'flip', 1, ['地胡5'], 5, [-5, -5, 15, -5]]);
+  x = await play({ hands: [TWO_TI, null, DI2, null], shown: 16, next: [0, 4, 18], script: { hu: (p) => p === 2 } });
+  eq('played out: the dealer has two 提, nobody takes the 一 seat 1 flips, seat 2 wins on its own flip, the second card: no 地胡, 自摸 2 alone',
+    [x.r.type, x.r.winner, x.r.src, names(x.r.qd), x.r.unit, x.delta, x.g.players[1].discards, x.g.nFlips], ['win', 2, 'self', ['自摸2'], 2, [-2, -2, 6, -2], [0], 2]);
+  // the dealer wins the first card: 九九九九 捌捌捌捌 (9 + 12) 一二三 (3) 四四 六七 waiting for 五, 24 胡, red cards 二 七
+  x = await play({ hands: [[8, 8, 8, 8, 17, 17, 17, 17, 0, 1, 2, 3, 3, 5], null, null, null], shown: 6, next: [4, 18], script: { hu: (p) => p === 0 } });
+  eq('played out: the dealer has two 提 and wins on the round\'s first card, which seat 1 flips: no 地胡 for the dealer, 24 胡 = 7 囤 × 1, each pays 7',
+    [x.r.type, x.r.winner, x.r.src, x.r.from, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 'flip', 1, 24, [], 7, [21, -7, -7, -7]]);
+  // no 地胡 on a later card either: seat 1 碰 the dealer's 九, discards 捌, and wins on the 五 seat 2 flips. 7 胡 (碰 1 + 壹壹壹 6), red cards 二 and 七.
   const NODI = [8, 8, 17, 10, 10, 10, 1, 2, 3, 5, 6, 7, 3, 5];
   x = await play({ hands: [[4, 7, 8, 12, 14, 18, 13, 15, 19, 16, 11, 0, 0, 9], NODI, null, null], shown: 9, next: [4, 18], script: { discard: (p) => (p === 0 ? 8 : 17), peng: (p, c) => p === 1 && c === 8, hu: (p) => p === 1 } });
   eq('played out: seat 1 has discarded a card (after a 碰) and then wins on seat 2\'s flip, 7 胡: no 地胡, 1 × 1, each of the three pays 1',
@@ -191,7 +213,7 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   eq('冷江 天胡 = 100, 地胡 = 100, the cap is 200', [lj([G('kan', [1, 1, 1], 3), G('kan', [16, 16, 16], 6)].concat(B3.slice(0, 5)), 17, { src: 'self', tian: true })[1], lj([G('kan', [1, 1, 1], 3), G('kan', [16, 16, 16], 6)].concat(B3.slice(0, 5)), 17, { di: true })[1], lj(BLACK, 20, { src: 'self', deckLeft: 0 })[1]], [100, 100, 200]);
   // the payment path of a 冷江 game: the winner gains, only the discarder loses, no 囤 × 番 result on it
   const ljWin = async (h, src, from) => { const g = new E.Game({}, { mode: 'lengjiang' }); g.dealer = 0; g.nDiscards = 5; g.deck = [19, 19]; g.players.forEach((p) => { p.played = 0; }); const r = await g.win(1, h, src, from); return [r.unit, r.pays, r.qd, r.xing, g.deck.length]; };
-  eq('冷江 win on a discard, 乌胡: +100 / -100, nothing else, no 醒, no 囤 × 番 (and no 地胡 for not having discarded)', await ljWin({ groups: BLACK, hu: 18, card: 0 }, 'discard', 2), [100, [0, 100, -100], null, null, 2]);
+  eq('冷江 win on a discard, 乌胡: +100 / -100, nothing else, no 醒, no 囤 × 番 (and no 地胡: the winner has discarded nothing, but five cards are out already)', await ljWin({ groups: BLACK, hu: 18, card: 0 }, 'discard', 2), [100, [0, 100, -100], null, null, 2]);
   eq('冷江 自摸 17 胡 with 4 red cards: 34 for the winner, nobody pays', await ljWin({ groups: [G('kan', [1, 1, 1], 3), G('seq', [5, 6, 7])].concat(B3.slice(0, 5)), hu: 17, card: 1 }, 'self', 1), [34, [0, 34, 0], null, null, 2]);
   // 3 提 dealt in 冷江 is not a win: nobody is asked about it and the round goes on
   x = await play({ opts: { mode: 'lengjiang' }, hands: [[4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11, 4, 7, 8, 10, 12, 14], [0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 3, 3, 1, 6, 9, 11, 16, 19, 5, 15], null], shown: 9, next: [], script: { hu: () => false } });
