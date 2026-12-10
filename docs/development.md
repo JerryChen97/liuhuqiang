@@ -135,6 +135,8 @@ node test/flow.js [过牌概率=0.4] [局数=2000] [变体名]
 
 四个脚本都应报告 0 处异常，发现问题时以非零状态退出（`npm test` 一次跑完；它是 `npm run test:engine-1` 和 `test:engine-2` 两半，CI 里各占一个任务）。
 
+`npm run test:quick`（`test/quick.js`）是提 PR 之前跑的快速检查：`npm test` 里的每个脚本各跑一遍，带“量”这个参数的随机检查按大约十分之一跑（`sim.js 300`、`hucheck.js 3000`、`flow.js 0.4 200`、`ting.js 60`、`stacks.js 300`、`saves.js 200`、`replay.js 200`，写在脚本开头的 `CHECKS` 里），其余照常。一个接一个跑，在一台笔记本上量过约 7 分钟（同一台机器上 `npm test` 要半小时左右）。每个脚本打印一行（`passed` 或 `FAILED`、用了几秒、命令），失败的再打出它输出里报错的头几行和最后几行；全部通过时最后一行以 `quick: all 18 checks passed` 开头（现在是 18 个脚本），有失败时退出码是 1。`node test/quick.js sim flow` 只跑名字以这些开头的脚本；`--jobs 4` 同时跑四个。`npm test` 里加了脚本而 `CHECKS` 里没有（或反过来），它直接报错退出。完整的量仍然是 `npm test`，由 CI 跑。
+
 浏览器测试（`test/ui.js`）用 Playwright 在真实浏览器内核里打牌：五种竖屏手机尺寸各打两局（点牌加“打出”、上划各半），检查点到的牌和选中的牌一致、每张手牌都有可点区域、没有元素重叠或出界、按钮和文字不小于下限；再用键盘在电脑版牌桌上打两局，检查焦点不丢。三人玩法（冷江）另在三种竖屏尺寸和电脑版上各打两局，极端局面按每家 7 副亮牌、21 张手牌检查；开始页和结果页（放炮罚另有最挤的“满 100 胡结算”页）要完整落在屏幕里，离边缘不少于 6 px。开始页的四个开关在五种手机和电脑版上逐个点（手机用触摸，电脑用鼠标和键盘）：点得到、字和句子跟着变、选玩法后回到该玩法的默认值、放炮关着时没有放炮必胡、点开始后 `Game` 里的四项（`huDiscard`、`mustHuDiscard`、`mingPao`、`paoAuto`）和开关一致；小手机上按钮以上的部分自己滚动，“开始”始终点得到；四个开关之间留出空隙，冷江页那行“只有一个来源”的小字在、祁东页没有；开局页讲规则的第三句按“跑牌自动进行”和“放炮 + 放炮必胡”四种状态逐字核对，第一眼（什么都没点）的四个开关等于玩法的默认值。亮牌不只数张数和盖着几张，还核对朝上的是哪几张（偎第三张、提第四张）；手机左下角那行分数（庄、-999、死手、明跑）祁东不换行、冷江最多两行；砌牌：摞内的间距恰为 42（改成 40 或 44 都红）、只有手机上的 4 张摞抬高（3 张摞也抬高会红）、字头门在手机和电脑上都跑，并给旁边那一列盖住字头的比例设了上限；结果页（每种胜局、黄牌、冷江结算页）在五种手机和电脑版上都完整落在屏幕里。`ONLY=dealer,melds node test/ui.js` 可只跑其中几段。截图写到 `test-output/`。
 
 近似 WebKit 的一遍：Chromium 默认把挨着的全角标点各缩半个字（CSS `text-spacing-trim`），WebKit 不缩，所以一行中文在 Chromium 里刚好放下、在 WebKit 里会折行（PR #16 的四个开关就是这样，只有 CI 的 WebKit 任务看到）。`test/notrim.js` 在环境变量 `NOTRIM=1` 时往测试打开的每个新页面注入 `*{text-spacing-trim:space-all !important}`，任何浏览器测试都能这样单跑：`NOTRIM=1 node -r ./test/notrim.js test/ui.js`。`npm run test:ui` 的最后一步 `test/ui-notrim.js` 先自检：用写在那一行上的 `text-spacing-trim: normal` 和 `space-all` 各量一次，看这台机器挤不挤压；会挤压的机器（本机的 Noto Sans CJK）上，这条规则必须真的让全角标点变宽、真的进了每个页面，否则红；本来就不挤压的机器（CI 上的 Chromium，字体里没有半宽形）上只说一句规则在这里什么也不改变，并核对页面拿到了规则（`text-spacing-trim` 是 `space-all`）。然后带着规则把开始页（每种开关状态）和结果页的几何检查跑一遍（`GEOM_ONLY=1 node test/ui.js`：不打牌，只看有没有折行、出界、离边缘够不够，在最矮和最窄的两种手机 375×620、360×640 和电脑版上；舞台宽度恒为 480，各手机折行一样，只有高度不同）。教程整份带这条规则跑要多两分钟，默认不跑：`NOTRIM_TUTORIAL=1 node test/ui-notrim.js`。**这只是近似**：只去掉了已知会改变折行的这一处差别，而且只在会挤压的机器上有东西可去；WebKit 的字体宽度、`position: sticky`、触摸滚动、点击区域等其他差别都没碰，WebKit 上的结论仍以 CI 为准。
@@ -157,21 +159,26 @@ npx playwright install chromium webkit
 BROWSERS=chromium,webkit npm run test:ui
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。`main` 的每次推送和手动触发（workflow_dispatch）总是跑以上全部；PR 按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`，对着 PR 的基底用 `git diff --name-only`）：
+GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。跑什么看是什么触发的：
+
+| 触发 | 跑什么 |
+|---|---|
+| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`、`ui-notrim`）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，前一天 `main` 没动就跳过） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 和 WebKit 的全部浏览器检查（WebKit 不跑 `ui-notrim`）。不会被取消 |
+| PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
+| 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
+
+PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`，对着 PR 的基底用 `git diff --name-only`）：
 
 | 改了什么 | 跑什么 |
 |---|---|
-| 只有文档和图片（`*.md`、`docs/`、`LICENSE`、图片） | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
-| `engine.js`、`tutorial.js` | 静态检查、`engine-1`、`engine-2`，加一遍 Chromium 的浏览器检查（不跑 WebKit） |
-| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`） | 静态检查（在 `engine-1` 任务里）、Chromium 和 WebKit 的浏览器检查；`engine.js` 也改了才加 `engine-1` 的规则检查 |
-| `stacks.js`、`view.js`、`saves.js` | 同上，再加 `engine-2`（它们各有不开浏览器的检查） |
-| `test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | 静态检查、Chromium 和 WebKit 的浏览器检查 |
-| `test/` 下其余文件 | 静态检查、`engine-1`、`engine-2` |
-| `eslint.config.js`、`tsconfig.json` | 只跑静态检查 |
-| `package.json`、`package-lock.json`、`.github/`（`.md` 除外） | 全部 |
-| 不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
+| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js` | `lint`、`engine (quick)`、Chromium |
+| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
+| `test/` 下其余文件 | `lint`、`engine (quick)` |
+| `eslint.config.js`、`tsconfig.json` | 只跑 `lint` |
+| `package.json`、`package-lock.json`、`.github/`、不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
 
-没跑的任务显示为“skipped”，不是失败；`browser (chromium)`、`browser (webkit)` 在对应的浏览器任务都没跑时也是绿的，所以只跑 Chromium 的 PR 里 `browser (webkit)` 绿了不等于 WebKit 跑过。想在 PR 上跑全部，改一下 `.github/` 下的文件，或本地照上面的命令跑。
+没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
 
 
 ## 静态检查
@@ -181,7 +188,7 @@ npm ci
 npm run lint
 ```
 
-`npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 的 engine 任务在 `npm test` 之前跑它，红了 `npm test` 不跑。
+`npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 里它是单独的 `lint` 任务。
 
 - eslint 只开会抓真错的规则（eslint:recommended 里的错误类：没定义的名字、没用到的变量、重复的键、重复声明、到不了的代码、自己赋给自己、改 const、`typeof` 写错、和 NaN 比较等，完整列表在 `eslint.config.js` 的 `RULES`），不开任何格式和风格规则，也不要加：仓库里的文件不整体重排。没用到的参数不报；故意不用的变量以 `_` 开头。
 - 页面的十一个脚本（`index.html` 按 `engine.js`、`stacks.js`、`tutorial.js`、`view.js`、`saves.js`、`arrange.js`、`ting.js`、`fly.js`、`ui.js`、`lizhi.js`、`facade.js` 的顺序加载）共用一个全局作用域：每个文件可以用别的几个文件顶层声明的名字，这些名字由 `eslint.config.js` 从文件里自己读出来，加新的顶层函数不用改配置（加新文件要加进 `PAGE`；只给别的文件用、本文件里没用到的顶层名字，在文件开头用 `/* exported … */` 列出，否则报“没用到”）。`test/` 下按 Node 检查；浏览器检查（`test/ui*.js`、`test/notrim.js`）里交给 `page.evaluate` 的函数在页面里跑，所以这些文件另外认浏览器和页面的全局名字（代价：这几个文件的 Node 部分写错成页面里的名字时不报）。

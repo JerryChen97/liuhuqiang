@@ -5,10 +5,9 @@
 （rules / ui / phone / ai / infra。docs/ 只改自己区域的小节）
 
 ## 已跑的检查（贴结果）
-- [ ] `node test/sim.js`：bad: 0
-- [ ] `node test/hucheck.js`：0 处不一致，退出码 0
-- [ ] `node test/flow.js`：0 违规，退出码 0
-- 界面改动：在哪些屏幕尺寸测了什么（重叠、出界、点击面积）
+- [ ] 改了规则或不开浏览器的检查：`npm run test:quick`，最后一行是 `quick: all … checks passed`（贴这一行）
+- 界面改动：本地跑了 `test/ui.js` 的哪几部分（`ONLY=…`），在哪些屏幕尺寸看了什么（重叠、出界、点击面积）
+- 完整的量和全套浏览器检查由 CI 跑，本地没有重跑的不用写
 
 ## 没测过的东西（必填）
 （例如：没有真机测过；没有在微信里测过；没测横屏）
