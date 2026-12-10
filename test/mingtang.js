@@ -87,6 +87,8 @@ r = mt(plain, { src: 'self', tian: true, deckLeft: 19 });
 eq('天胡 = 100, and no 自摸 on top', [ids(r).includes('tian'), ids(r).includes('zimo'), r.x], [true, false, 100]);
 r = mt(plain, { src: 'discard', di: true });
 eq('地胡 = 100', [ids(r).includes('di'), r.x], [true, 100]);
+r = mt(plain, { src: 'self', di: true });
+eq('地胡 on the own flip = 100, and no 自摸 on top', [ids(r).includes('di'), ids(r).includes('zimo'), r.x], [true, false, 100]);
 // stacking and the cap
 r = mt(pad(BLACK(), 18), { src: 'self', deckLeft: 0 });
 eq('乌胡 + 自摸 + 海底 is capped at 200', [ids(r), r.x], [['haidi', 'wuhu', 'zimo'], 200]);
@@ -189,13 +191,21 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   res = await w.win(1, big, 'self', 1); eq('自摸: the others pay nothing', res.pays, [0, 200, 0]);
   res = await w.win(1, big, 'flip', 2); eq('堂出 (win on another player\'s flip): the others pay nothing', res.pays, [0, 200, 0]);
   res = await w.win(1, small, 'discard', 2); eq('放炮 below 100: the discarder loses what the winner gains', [res.unit, res.pays], [34, [0, 34, -34]]);
-  // `plain` (9 red cards, 17 胡) has no 名堂 of its own, so only the 地胡 / 天胡 value shows
+  // `plain` (9 red cards, 17 胡) has no 名堂 of its own, so only the 地胡 / 天胡 value shows. 地胡 is a win on the round's first card: nDiscards + nFlips is 1 then.
   w.dealer = 2; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2);
   eq('地胡: win on the dealer\'s first discard = 100', [res.unit, res.pays], [100, [0, 100, -100]]);
   w.dealer = 2; w.nDiscards = 2; res = await w.win(1, plain, 'discard', 2); eq('the second discard is no 地胡', res.unit, 17);
-  w.dealer = 1; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2); eq('地胡 needs the dealer to be the one who discards', res.unit, 17);
-  res = await w.win(0, plain, 'self', 0, { tian: true }); eq('天胡 = 100, paid by nobody', [res.unit, res.pays], [100, [100, 0, 0]]);
+  w.dealer = 1; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2); eq('the dealer never has 地胡 (here the winner is the dealer)', res.unit, 17);
+  w.nDiscards = 0; res = await w.win(0, plain, 'self', 0, { tian: true }); eq('天胡 = 100, paid by nobody', [res.unit, res.pays], [100, [100, 0, 0]]);
   w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('大炮: 地胡 with 一点珠 is still 100 on both sides (dapao 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
+  // the dealer had two 提 and discarded nothing: the round's first card is flipped from the deck. Nobody discarded it, so the winner gains the fixed 100 and nobody loses
+  w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(2, plain, 'flip', 1);
+  eq('地胡 on the round\'s first card, which seat 1 flipped: 100, nobody pays', [res.unit, res.pays, res.mingtang.names.map((n) => n.id)], [100, [0, 0, 100], ['di']]);
+  w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(1, small, 'self', 1);
+  eq('地胡 on the own flip of the round\'s first card, 一点珠: 100, no 自摸 on top, nobody pays', [res.unit, res.pays, ids(res.mingtang)], [100, [0, 100, 0], ['di', 'yidianhong']]);
+  w.dealer = 0; w.nDiscards = 0; w.nFlips = 2; res = await w.win(2, small, 'flip', 1); eq('the second flipped card is no 地胡: 一点珠 34', res.unit, 34);
+  w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(0, plain, 'flip', 1); eq('the dealer never has 地胡 (here: the round\'s first card, which seat 1 flipped)', res.unit, 17);
+  w.nFlips = 0;
   w.deck = []; w.nDiscards = 9; res = await w.win(1, small, 'flip', 2); eq('海底 on a flip: 34 × 2', res.unit, 68);
   // 一块匾 doubles, and the discarder loses the doubled number (what the winner gains), at most 100: 17 胡 -> 34 -> loses 34; 51 胡 -> 102 -> loses 100
   const blockRed = (hu) => pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), hu);
@@ -213,6 +223,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, big, 'discard', 2); eq('dapao 200: 地胡 with 红胡 is 200', [res.unit, res.pays], [200, [0, 200, -200]]);
   d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, plain, 'discard', 2); eq('dapao 200: 地胡 with no such 名堂 is 100', [res.unit, res.pays], [100, [0, 100, -100]]);
   d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, blockRed(17), 'discard', 2); eq('dapao 200: 地胡 with 一块匾 is 200', res.unit, 200);
+  d2.dealer = 2; d2.nDiscards = 0; d2.nFlips = 1; res = await d2.win(1, small, 'flip', 0); eq('dapao 200: 地胡 with 一点珠 on a flipped first card is 200, nobody pays', [res.unit, res.pays], [200, [0, 200, 0]]);
   // cap 0: no cap on what a winner gains; the discarder of an ordinary 放炮 still loses at most 100
   const nc = new E.Game({}, { mode: 'lengjiang', cap: 0 }); nc.deck = [5, 6, 7]; nc.dealer = 0; nc.nDiscards = 7;
   res = await nc.win(1, big, 'self', 1); eq('cap 0: 30 胡 红胡 自摸 = 100 × 2 × 2 = 400', [res.unit, res.pays], [400, [0, 400, 0]]);
@@ -322,6 +333,22 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     g.players[1].hand = cnt(D0.hand); g.players[1].melds = [];
     const res = (await g.react(2, D0.card, 'discard')).win;
     eq('冷江 大炮 (D0 on the dealer\'s first discard, with 一块匾): 100 on both sides', [res.h.hu, res.mingtang.names.map((n) => n.name).sort(), res.unit, res.pays], [27, ['一块匾', '地胡'].sort(), 100, [0, 100, -100]]); }
+  // 地胡 through playRound: the dealer (seat 0) is dealt two 提 (十十十十 拾拾拾拾) and discards nothing, so the round's first card is the 六 that seat 1 flips. A wins on it
+  // as seat 1 (its own flip) or as seat 2 (seat 1's flip): 地胡 (大炮) 100, no 自摸 on top, and nobody loses anything, since nobody discarded the card.
+  { const TWO_TI = [9, 9, 9, 9, 19, 19, 19, 19, 6, 6, 11, 11, 16, 16, 0, 2, 3, 4, 13, 14], JUNK = [0, 0, 1, 1, 2, 2, 7, 7, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 6];
+    const diRound = async (seats, yes) => {
+      const discards = [], g = new E.Game({ askHu: async (p) => p === yes, askPeng: async () => false, askChi: async () => null, askPao: async () => true, askDiscard: async (p, o) => { discards.push(p); return o[0]; }, event: async () => {} }, { mode: 'lengjiang' });
+      const order = []; for (let k = 0; k < 20; k++) for (const h of seats) order.push(h[k]);
+      order.push(15, 5);          // the dealer's 21st card (陆), then the 六 seat 1 flips
+      g.dealer = 0; g.rng = kit.stackedDeck(order);
+      return { res: await g.playRound(), discards, g };
+    };
+    let t = await diRound([TWO_TI, LJ.A.hand, JUNK], 1);
+    eq('冷江 地胡 through playRound: the dealer has two 提 and discards nothing, seat 1 wins on its own flip of the round\'s first card: 100, no 自摸, nobody pays',
+      [t.discards, t.res.winner, t.res.src, t.res.h.hu, t.res.mingtang.names.map((n) => n.name), t.res.unit, t.res.pays, t.g.nFlips], [[], 1, 'self', 15, ['地胡', '一点珠'], 100, [0, 100, 0], 1]);
+    t = await diRound([TWO_TI, JUNK, LJ.A.hand], 2);
+    eq('冷江 地胡 through playRound: seat 2 wins on the round\'s first card, which seat 1 flips: 100, nobody pays',
+      [t.discards, t.res.winner, t.res.src, t.res.from, t.res.mingtang.names.map((n) => n.name), t.res.unit, t.res.pays], [[], 2, 'flip', 1, ['地胡', '一点珠'], 100, [0, 0, 100]]); }
   // 谁的累计满或超过 100，这一局结算: the 胡息 add up over real rounds; 99 is not enough, 100 is, above 100 is
   { let t = await play('A', 'self', false, [0, 39, 0]);
     eq('冷江 累计: 39 + 60 = 99 does not end the match', [t.g.players.map((p) => p.score), t.g.matchOver()], [[0, 99, 0], false]);

@@ -1071,7 +1071,7 @@ Object.assign(CHECKS, {
   async xing() {          // 翻醒：胡牌之后翻牌墩顶上的一张；胡牌的这手牌里和它一样的牌有几张就是几醒；不翻醒的玩法不翻
     const run = async (mode, opts, top) => {
       const T0 = TABLE[mode], g = new E.Game(noop, Object.assign({ mode }, opts || {})), c = tl(T0.c)[0];
-      fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.deck = [0, 0, top]; g.dealer = 0; g.players[1].played = 1;          // 坐 1 号位的不是庄家，已经打过牌：没有地胡
+      fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.deck = [0, 0, top]; g.dealer = 0; g.nFlips = 3;          // 坐 1 号位的不是庄家，翻出的这张也不是本局出的第一张牌：没有地胡
       const h = E.checkHu(g.players[1], c, 'flip');
       return { res: await g.win(1, h, 'flip', 0), g, h };
     };
@@ -1085,7 +1085,7 @@ Object.assign(CHECKS, {
     { // 桌上亮出的牌也算：碰着的 柒柒柒，翻出的醒牌是 柒，一共 3 醒（手里没有柒）
       const g = new E.Game(noop, { mode: 'qidong' }); fillSeats(g, 'qidong', [1]);
       mkSeat(g, 1, '一二 四五六 七八九 十十拾', [{ kind: 'peng', t: tl('柒')[0], cards: tl('柒柒柒'), hu: E.HU.peng[1] }]); g.deck = [0, 0, tl('柒')[0]];
-      g.dealer = 0; g.players[1].played = 1;
+      g.dealer = 0; g.nFlips = 3;          // 不是本局出的第一张牌：没有地胡
       const h = E.checkHu(g.players[1], tl('三')[0], 'flip'), r = await g.win(1, h, 'flip', 0);
       eq('xing: cards shown on the table count (碰 柒柒柒, the 醒牌 is 柒: 3 醒 = 3 囤 on top of the 囤 of the hand)', [r.xing.count, r.qd.xingTun, r.unit], [3, 3, (Math.floor((h.hu - 3) / 3) + 3) * r.qd.fan]); }
     const lj = await run('lengjiang', {}, tl('二')[0]); eq('xing: 冷江 flips nothing; this hand has no 名堂, so the 本局胡数 is its 胡息', [lj.res.xing, lj.res.unit], [null, 15]);
@@ -1160,7 +1160,7 @@ Object.assign(CHECKS, {
     for (const mode of Object.keys(TABLE).filter((m) => MODES_WANT[m].scoring === 'share')) {
       const T0 = TABLE[mode], N = MODES_WANT[mode].n, c = tl(T0.c)[0];
       for (const [src, from] of [['flip', 0], ['discard', N - 1]]) {
-        const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.dealer = 0; g.players[1].played = 1;          // 不是庄家，打过牌：没有地胡
+        const g = new E.Game(noop, { mode, xing: false }); fillSeats(g, mode, [1]); mkSeat(g, 1, T0.win); g.dealer = 0; g.nFlips = 3;          // 不是庄家，也不是本局出的第一张牌：没有地胡
         const res = await g.win(1, E.checkHu(g.players[1], c, src), src, from), want = Array(N).fill(0);
         const SHARE = { 6: 1 }[T0.hu];          // 写死：6 胡 = 1 囤，没有名堂 1 番，一份 1 分
         if (src === 'flip') { for (let i = 0; i < N; i++) if (i !== 1) { want[i] = -SHARE; want[1] += SHARE; } } else { want[from] = -(N - 1) * SHARE; want[1] = (N - 1) * SHARE; }

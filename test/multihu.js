@@ -33,8 +33,9 @@ const QD = { A: '一二壹贰叁四五六七八九肆伍陆', B: '一二贰柒�
 //      the dealer's first discard: 大炮, a fixed 100 (地胡 is not doubled)
 const LJ = { L: { hand: '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒' }, R: { hand: '一二贰柒拾贰柒拾二七十四五六', melds: [meld('peng', '四'), meld('peng', '五')] }, X: { hand: '一一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆' } };
 
-// o.seats: { seat: hand string | { hand, melds } }; o.say: (p) => answer to 胡 (default yes); o.act: [seat, 'discard' | 'flip']; o.dealer; o.nDiscards; o.scores;
-// o.fresh: a seat that has not discarded yet; o.dead: a seat that is a 死手; o.passedHu: { seat: 胡息 it passed before }
+// o.seats: { seat: hand string | { hand, melds } }; o.say: (p) => answer to 胡 (default yes); o.act: [seat, 'discard' | 'flip']; o.dealer; o.scores;
+// o.nDiscards: the round's discards so far, this card's own included (default 9: it is not the round's first card, so no 地胡; 1 with a discard: the first card);
+// o.dead: a seat that is a 死手; o.passedHu: { seat: 胡息 it passed before }
 async function play(o) {
   const asked = [], events = [];
   const io = {
@@ -48,9 +49,8 @@ async function play(o) {
   for (let i = 0; i < g.n; i++) {
     const x = typeof o.seats[i] === 'string' ? { hand: o.seats[i] } : o.seats[i], pl = g.players[i];
     pl.hand = hand0(x.hand); pl.melds = (x.melds || []).map((m) => Object.assign({}, m, { cards: m.cards.slice() })); pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false;
-    pl.played = 1; pl.score = o.scores ? o.scores[i] : 0;      // everybody has discarded before: no 地胡 in 祁东 unless a position says so
+    pl.score = o.scores ? o.scores[i] : 0;
   }
-  if (o.fresh != null) g.players[o.fresh].played = 0;
   if (o.dead != null) g.players[o.dead].dead = true;
   for (const k of Object.keys(o.passedHu || {})) g.players[k].passedHu = o.passedHu[k];
   const res = await g.react(o.act[0], C, o.act[1]), w = res.win || null;
@@ -81,10 +81,11 @@ async function positions() {
   eq(n + ': each winner: K has 一点红 (3 番) and two 四: (2 + 2) × 3 = 12', r.parts, [[1, 9, 3, [-9, 9, 0, 0], 1], [2, 9, 12, [-36, 0, 36, 0], 2], [3, 15, 5, [-15, 0, 0, 15], 1]]);
   eq(n + ': 名堂 are each winner\'s own', r.w.winners.map((x) => x.qd.names.map((y) => y.id)), [[], ['yidianhong'], []]);
   eq(n + ': the discarder pays 9 + 36 + 15 = 60, the sum is 0', [r.pays, r.pays.reduce((a, b) => a + b, 0), r.dealer], [[-60, 9, 36, 15], 0, 1]);
-  // 地胡 is each winner's own: seat 3 has not discarded yet and is not the dealer
-  n = '祁东, three winners, seat 3 has not discarded yet (地胡 5 番 for seat 3 only)';
-  r = await play({ seats: [QD.X, QD.A, QD.K, QD.B], act: [0, 'discard'], fresh: 3 });
-  eq(n, [r.w.winners.map((x) => x.qd.names.map((y) => y.id)), r.pays], [[[], ['yidianhong'], ['di']], [-9 - 36 - 75, 9, 36, 75]]);
+  // 地胡: the dealer's first discard is the round's first card, and every seat that wins it has 地胡 (5 番 more each):
+  // A (2 + 1) × 5 = 15, K (2 + 2) × (5 + 3) = 32, B (4 + 1) × 5 = 25; the dealer pays three shares of each
+  n = '祁东, the dealer (seat 0) discards the round\'s first card, seats 1 (A), 2 (K) and 3 (B) win it';
+  r = await play({ seats: [QD.X, QD.A, QD.K, QD.B], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
+  eq(n + ': 地胡 for each of the three', [r.w.winners.map((x) => x.qd.names.map((y) => y.id)), r.parts.map((x) => x[2]), r.pays], [[['di'], ['di', 'yidianhong'], ['di']], [15, 32, 25], [-45 - 96 - 75, 45, 96, 75]]);
   // ---- only one says yes ----
   n = '祁东, seats 1 (A) and 3 (B) can win, only seat 1 says 胡';
   r = await play({ seats: [QD.X, QD.A, QD.X, QD.B], act: [0, 'discard'], say: (p) => p === 1 });
@@ -173,9 +174,11 @@ async function positions() {
 // 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). One seeded stream deals (the rng option) and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
 // scores after every round go into one hash. MAIN: the hashes main's engine.js gives (it does not know the option and ignores it).
 const MAIN = {
-  qidong: 'b829209d7488bce8e328244cba16fd17b32151634657e8aca8478c223826ddd1', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '19ea061c27be8c6b7570fa4356cddbbba03b9d690247a2652f4f8ceaa4326c71', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
+  qidong: '092957d34fcf9c37f2f4b336b631292150b34aa761838305d9f68f589dd63a45', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '0d0232597d6f15755d76651deda85146947928589ad2b7abafbed516336771ea', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
 };
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
+// The two 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing else
+// changed then. The 冷江 games here have no round in which that makes a difference.
 // 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
 const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
 async function games(opts, rounds, seed) {

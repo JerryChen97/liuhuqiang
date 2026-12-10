@@ -65,13 +65,13 @@ function specFangpao(r, x) {
   if (r.h.hu === 30) h100('sanshihu');
   if (r.h.hu === 20) x2('kahu');
   if (r.src !== 'discard' && x.deckLeft === 0) x2('haidi');
-  if (r.src === 'self' && !x.tian) x2('zimo');
-  // 大炮: a win on the dealer's first discard is a fixed 100 (dapao 200: 200 when the hand has 红胡, 十三红, 一点珠, 一块匾 or 乌胡), not doubled
+  if (r.src === 'self' && !x.tian && !x.di) x2('zimo');      // 天胡 and 地胡 do not stack 自摸
+  // 大炮: a win on the round's first card (地胡) is a fixed 100 (dapao 200: 200 when the hand has 红胡, 十三红, 一点珠, 一块匾 or 乌胡), not doubled
   if (x.di) return { units: x.dapao >= 200 && ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'].some((id) => ids.includes(id)) ? 200 : 100, ids, dapao: true };
   return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
 }
 // 祁东 囤 × 番, written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
-// di (the winner is not the dealer and has not discarded a card), xing (cards of the hand that match the 醒 card).
+// di (地胡: the winner is not the dealer and wins on the first card that came out in the round), xing (cards of the hand that match the 醒 card).
 function specQidong(r, x) {
   const reds = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []).filter(isRed).length, ids = [];
   let fan = 0;
@@ -80,7 +80,7 @@ function specQidong(r, x) {
   if (reds === 0) { fan += 5; ids.push('hei'); }
   if (reds >= 10) { fan += 5; ids.push('dahong'); }
   if (reds === 1) { fan += 3; ids.push('yidianhong'); }
-  if (r.src === 'self' && !x.tian) { fan += 2; ids.push('zimo'); }
+  if (r.src === 'self' && !x.tian && !x.di) { fan += 2; ids.push('zimo'); }
   const tun = Math.floor((r.h.hu - 3) / 3);
   return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
 }
@@ -196,14 +196,14 @@ const io = {
     if (type !== 'win' && type !== 'huang' && type !== 'deal' && n !== 80) viol('conservation', { type, n });
     if (type === 'deal') {
       const seats = () => Array.from({ length: N }, (_, i) => i);
-      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nDisc: 0, discBy: Array(N).fill(0), fine: Array(N).fill(0), fineEv: Array(N).fill(0) };
+      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nOut: 0, fine: Array(N).fill(0), fineEv: Array(N).fill(0) };
       const size = (i) => g.players[i].hand.reduce((a, b) => a + b, 0);
       if (size(d.dealer) !== g.deal + 1) viol('dealerSize', { got: size(d.dealer), want: g.deal + 1 });
       for (let i = 0; i < N; i++) if (i !== d.dealer && size(i) !== g.deal) viol('otherSize', { i, got: size(i), want: g.deal });
       if (g.deck.length !== 80 - N * g.deal - 1) viol('deckAfterDeal', { got: g.deck.length });
     }
     if (type === 'flip' || type === 'discard') {
-      if (type === 'discard') { T.nDisc++; T.discBy[d.p]++; }
+      T.nOut++;          // the cards that have come out in the round, discarded or flipped (地胡 is a win on the first of them)
       if (type === 'flip') { if (T.next != null && T.next !== d.p) viol('turnOrder', { exp: T.next, got: d.p }); for (let i = 0; i < N; i++) { const pl = g.players[i]; if (E.total(pl) !== E.target(pl, g.deal)) { if (E.discardable(pl).length) viol('sizeAtFlip', { i, tot: E.total(pl), tg: E.target(pl, g.deal) }); else inc('stuckOverfullNoDiscard'); } } }
       if (type === 'discard' && !T.firstDiscard) { T.firstDiscard = true; if (d.p !== T.dealer) inc('firstDiscardNotDealer'); }
       // expected hu askers
@@ -324,15 +324,17 @@ async function run(variant, R) {
         let cnt = 0;
         if (!!w.xing !== g.xing) viol('xingPresence', { has: !!w.xing, want: g.xing });
         if (w.xing) { for (const x of w.h.groups) for (const t of x.cards) if (t === w.xing.card) cnt++; if (cnt !== w.xing.count) viol('xingCount', { cnt, got: w.xing.count }); }
-        // 囤 × 番: 天胡 = the win came before anything was flipped or discarded; 地胡 = the winner is not the dealer and has not discarded yet
-        const sq = g.scoring === 'fangpao' ? null : specQidong({ h: w.h, src: r.src }, { tian: !T.dealDone, di: w.winner !== prevDealer && T.discBy[w.winner] === 0, xing: cnt });
+        // 天胡 (囤 × 番) = the win came before anything was flipped or discarded; 地胡 (both scorings) = the winner is not the dealer and the card is the first
+        // that came out in the round: the dealer's first discard, or the first flip when the dealer had nothing to discard. Only that card.
+        const di = w.winner !== T.dealer && T.nOut === 1; if (di) inc('diOn:' + r.src);
+        const sq = g.scoring === 'fangpao' ? null : specQidong({ h: w.h, src: r.src }, { tian: !T.dealDone, di, xing: cnt });
         const unit = sq ? sq.units : 0;
         if (sq) {
           if (w.unit !== sq.units || !w.qd || w.qd.unit !== sq.units || w.qd.tun !== sq.tun || w.qd.fan !== sq.fan || w.qd.xingTun !== cnt || w.qd.names.map((n) => n.id).join() !== sq.ids.join()) viol('qidongUnit', { got: w.unit, qd: w.qd, want: sq });
           for (const id of sq.ids) inc('qd:' + id);
         } else if (w.qd) viol('qidongScoreUnderFangpao', {});
         if (g.scoring === 'fangpao') {
-          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di: r.src === 'discard' && r.from === T.dealer && T.nDisc === 1, deckLeft: g.deck.length, dapao: g.dapao });
+          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di, deckLeft: g.deck.length, dapao: g.dapao });
           if (w.unit !== sp.units) viol('fangpaoUnit', { got: w.unit, want: sp.units, ids: sp.ids, got2: w.mingtang && w.mingtang.names.map((n) => n.id) });
           exp[w.winner] = sp.units; if (r.src === 'discard') exp[r.from] -= sp.dapao ? sp.units : Math.min(sp.units, 100);
           for (const id of sp.ids) inc('mt:' + id);

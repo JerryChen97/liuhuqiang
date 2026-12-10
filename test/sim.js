@@ -32,7 +32,7 @@ const RUNS = [
 ];
 // 祁东 囤 × 番, worked out here from the winning hand and from what this file saw happen (not read from the engine's own result):
 // 囤 = floor((胡息 - 3) / 3), + 1 囤 per card of the hand that matches the 醒 card, × the 番 of the 名堂 added up (1 without any).
-// seen: tian (nothing was flipped or discarded before the win), di (the winner is not the dealer and has not discarded yet).
+// seen: tian (nothing was flipped or discarded before the win), di (地胡: the winner is not the dealer and wins on the first card that came out in the round).
 const isRed = (t) => t % 10 === 1 || t % 10 === 6 || t % 10 === 9;
 function qidongShare(r, seen) {
   const cards = [].concat(...r.h.groups.map((x) => x.cards)), reds = cards.filter(isRed).length, ids = [];
@@ -40,7 +40,7 @@ function qidongShare(r, seen) {
   if (reds === 0) ids.push(['hei', 5]);
   if (reds >= 10) ids.push(['dahong', 5]);
   if (reds === 1) ids.push(['yidianhong', 3]);
-  if (r.src === 'self' && !seen.tian) ids.push(['zimo', 2]);
+  if (r.src === 'self' && !seen.tian && !seen.di) ids.push(['zimo', 2]);      // 天胡 and 地胡 do not stack 自摸
   const xing = r.xing ? cards.filter((t) => t === r.xing.card).length : 0;
   return { unit: (Math.floor((r.h.hu - 3) / 3) + xing) * (ids.reduce((a, x) => a + x[1], 0) || 1), ids: ids.map((x) => x[0]) };
 }
@@ -63,9 +63,8 @@ async function run(variant) {
     askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts),
     event: async (type, d) => {
       if (type === 'meld') kinds[d.kind] = (kinds[d.kind] || 0) + 1;
-      if (type === 'deal') seen = { dealer: d.dealer, moved: false, discBy: Array(g.n).fill(0) };
-      if (type === 'flip') seen.moved = true;
-      if (type === 'discard') { seen.moved = true; seen.discBy[d.p]++; }
+      if (type === 'deal') seen = { dealer: d.dealer, moved: false, out: 0 };
+      if (type === 'flip' || type === 'discard') { seen.moved = true; seen.out++; }      // out: the cards that came out in the round, flipped or discarded
       // conservation check
       let n = g.deck.length + (g.cur ? 1 : 0);
       for (const pl of g.players) n += E.total(pl) + pl.discards.length;
@@ -117,7 +116,7 @@ async function run(variant) {
         else if (g.scoring === 'share') {
           if (w.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', w.pays);
           // 囤 × 番, worked out again: one share, who pays it, and the 名堂 the engine names
-          const q = qidongShare({ h: w.h, src: r.src, xing: w.xing }, { tian: !seen.moved, di: w.winner !== seen.dealer && seen.discBy[w.winner] === 0 }), e = Array(g.n).fill(0);
+          const q = qidongShare({ h: w.h, src: r.src, xing: w.xing }, { tian: !seen.moved, di: w.winner !== seen.dealer && seen.out === 1 }), e = Array(g.n).fill(0);
           if (r.src === 'discard') { e[r.from] = -(g.n - 1) * q.unit; e[w.winner] = (g.n - 1) * q.unit; } else for (let k = 0; k < g.n; k++) e[k] = k === w.winner ? (g.n - 1) * q.unit : -q.unit;
           if (w.unit !== q.unit || w.pays.join() !== e.join()) fail('qidong share', w.unit, q.unit, w.pays, e);
           if (!w.qd || w.qd.names.map((x) => x.id).join() !== q.ids.join()) fail('qidong mingtang', w.qd && w.qd.names, q.ids);
