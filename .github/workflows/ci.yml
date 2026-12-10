@@ -2,24 +2,35 @@ name: CI
 on:
   # Changes to documentation alone (Markdown, docs/, LICENSE, pictures) do not run the game's checks: nothing they test changed.
   # README.md is read by test/tutorial.js, so a change to it runs that one check (docs.yml) instead. main has no required checks, so a skipped run blocks nothing.
+  # A pull request runs the quick checks and Chromium (below). `labeled` is here for the `full` label: any other label changes nothing.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore: &docs ['**.md', 'docs/**', 'LICENSE', '**.png', '**.gif', '**.jpg']
   push:
     branches: [main]
     paths-ignore: *docs
+  schedule:
+    - cron: '17 3 * * *'   # every day, 03:17 UTC; skipped when main has not changed in the last day
+  workflow_dispatch:
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
   contents: read
+# A newer push to the same pull request cancels the older run. Runs on main, the nightly run and manual runs are never cancelled,
+# and neither is a pull request run by a label other than `full` (that run does nothing, so it gets a group of its own).
+concurrency:
+  group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Decides what the other jobs run (.github/ci-tiers.sh, listed in docs/development.md). Pushes to main and manual runs always run everything;
-  # a pull request runs what its changed files can affect. A job that is not needed is skipped, which shows as skipped, not failed.
+  # Decides what the other jobs run (.github/ci-tiers.sh, table in docs/development.md): the full suite (main, nightly, manual, `full` label),
+  # or for a pull request what its changed files can affect, quick size, Chromium only. A job that is not needed shows as skipped, not failed.
   changes:
     name: changes
+    # the `full` label added later reruns this; any other label does nothing at all
+    if: ${{ github.event.action != 'labeled' || github.event.label.name == 'full' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       lint: ${{ steps.tiers.outputs.lint }}
-      e1: ${{ steps.tiers.outputs.e1 }}
       parts: ${{ steps.tiers.outputs.parts }}
       browsers: ${{ steps.tiers.outputs.browsers }}
     steps:
@@ -30,19 +41,34 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'full') }}
         run: |
-          if [ "$EVENT" = pull_request ]; then
+          if [ "$EVENT" = pull_request ] && [ "$FULL_LABEL" != true ]; then
             git diff --name-only "$BASE" HEAD | tee changed.txt
             sh .github/ci-tiers.sh < changed.txt >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = schedule ] && [ -z "$(git log -1 --since='25 hours ago' --format=%h)" ]; then
+            sh .github/ci-tiers.sh none >> "$GITHUB_OUTPUT"
           else
             sh .github/ci-tiers.sh full >> "$GITHUB_OUTPUT"
           fi
           cat "$GITHUB_OUTPUT"
-  # The rules engine checks (no browser) and each browser's checks run as separate jobs, side by side.
-  # One job running everything took 17 to 20 minutes against a 20 minute limit, and hit the limit on a slow runner.
-  # `npm test` is two halves (package.json test:engine-1, test:engine-2), each its own job: in one job it took 18 to 26 minutes against the 30 minute limit.
-  # The static checks run with the first half.
-  # engine-1 also carries the static checks, so it runs when either of them is needed.
+  # eslint (mistakes only, no style rules) and tsc on engine.js; the only job besides ui that needs the dev dependencies.
+  lint:
+    name: lint
+    needs: changes
+    if: ${{ needs.changes.outputs.lint == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+  # The rules engine checks (no browser, no dependencies to install): `quick` is test/quick.js (every check once, the random ones at a tenth of their size,
+  # four at a time); the full suite is `npm test` as two jobs, test:engine-1 and test:engine-2 (in one job it took 18 to 26 minutes against the 30 minute limit).
   engine:
     name: engine (${{ matrix.part }})
     needs: changes
@@ -58,17 +84,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      # eslint (mistakes only, no style rules) and tsc on engine.js; needs the dev dependencies
-      - run: npm ci
-      - name: Static checks
-        if: matrix.part == 'engine-1' && needs.changes.outputs.lint == 'true'
-        run: npm run lint
-      - name: Rules engine checks
-        if: matrix.part == 'engine-2' || needs.changes.outputs.e1 == 'true'
-        run: npm run test:${{ matrix.part }}
-  # Each browser script runs as its own job, so a pull request waits for the longest script (test/ui.js, about 10 minutes)
-  # instead of all four one after another (about 20 minutes). Together the jobs run exactly what `npm run test:ui` runs.
+      - run: ${{ matrix.part == 'quick' && 'node test/quick.js --jobs 4' || format('npm run test:{0}', matrix.part) }}
+  # Each browser script runs as its own job, so a run waits for the longest script (test/ui.js, about 10 minutes) instead of all of them one after another.
+  # Together the jobs run exactly what `npm run test:ui` runs (test/ui.js as three jobs, ui-1 to ui-3: see test/ui-1.js).
   ui:
     name: ui (${{ matrix.browser }}, ${{ matrix.script }})
     needs: changes
@@ -79,7 +97,6 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.changes.outputs.browsers) }}
-        # test/ui.js runs as three jobs (ui-1, ui-2, ui-3: its parts, see test/ui-1.js): in one job, then in two, it had grown past the 25 minute watchdog on WebKit
         script: [ui-1, ui-2, ui-3, ui-ting, ui-tutorial, ui-notrim]
         # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
         exclude:
@@ -103,23 +120,17 @@ jobs:
           name: screenshots-${{ matrix.browser }}-${{ matrix.script }}
           path: test-output
           if-no-files-found: ignore
-  # Keeps the check names "browser (chromium)" and "browser (webkit)" that the docs and the branch protection plan use.
-  # Each is green only when every browser script job passed.
-  browser:
-    name: browser (${{ matrix.browser }})
-    needs: [changes, ui]
-    if: always()
+  # The one result to look at: green when every job that ran passed. Jobs that were not needed are skipped, which is fine.
+  ci:
+    name: ci
+    needs: [changes, lint, engine, ui]
+    if: ${{ always() && (github.event.action != 'labeled' || github.event.label.name == 'full') }}
     runs-on: ubuntu-latest
-    strategy:
-      # without this the first of the two to fail cancels the other, which then shows as "cancelled" and not as failed
-      fail-fast: false
-      matrix:
-        browser: [chromium, webkit]
     steps:
-      # needs.ui.result is one result for the whole matrix: success only when every job that ran passed; skipped (not needed for this pull request) is fine.
-      # A pull request that runs only Chromium leaves "browser (webkit)" green without WebKit having run.
-      - name: All browser script jobs passed
+      - name: Every job that ran passed
         run: |
-          echo "changes: ${{ needs.changes.result }}, ui jobs: ${{ needs.ui.result }}"
-          test "${{ needs.changes.result }}" = success
-          case "${{ needs.ui.result }}" in success|skipped) ;; *) exit 1 ;; esac
+          echo "changes: ${{ needs.changes.result }}, lint: ${{ needs.lint.result }}, engine: ${{ needs.engine.result }}, ui: ${{ needs.ui.result }}"
+          case "${{ needs.changes.result }}" in success) ;; *) exit 1 ;; esac
+          for r in ${{ needs.lint.result }} ${{ needs.engine.result }} ${{ needs.ui.result }}; do
+            case "$r" in success|skipped) ;; *) exit 1 ;; esac
+          done
