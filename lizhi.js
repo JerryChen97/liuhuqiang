@@ -1,7 +1,7 @@
 // 立直: moved here from ui.js as it was. A classic script that shares the page's global scope; index.html loads it after ui.js (nothing here runs while the page loads:
 // ui.js calls these only once a game is on).
 /* exported lzCheck, lzHu, lzAuto, lzPass, lzNote, lzTag, lzSeals */      // used by ui.js
-// ---- 立直: a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is not stored ----
+// ---- 立直: a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is saved with the game, its 自动胡 too (saves.js) ----
 // While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
 // 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
 // and a short wait), a 胡 question is answered 胡 for the player while 自动胡 is on (see lzHu) and asked as always once it is turned off (the bar then has 立直中, 过 and 胡), 偎 / 提 / 跑 go on as the engine plays them, and a discard is still the player's to choose.
