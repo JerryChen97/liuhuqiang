@@ -6,10 +6,11 @@
 //   3. 放炮必胡 (off by default, and it stays off) forces the win on a discard as before, except at the 底牌: there the seat is asked and may say no, free of charge.
 //   4. A drawn round (黄牌) costs the dealer 10 胡息; nobody gains them.
 //   5. The match and its settlement are what they were; they take scores below zero as they are.
-//   6. 一炮多响: everybody who can win and says no is fined, each 30, whether or not somebody else wins the card.
+//   6. Several seats can win the discard. 冷江 as it is played (一炮多响 off): they are asked from the discarder's next seat on, a no is fined, the first yes wins
+//      and nobody after it is asked, so nobody after it is fined. 一炮多响 switched on: everybody who can win and says no is fined, each 30, whether or not somebody else wins the card.
 //   祁东: none of this. No penalty, no 底牌 exception, nothing for a drawn round, also when a game asks for passPenalty (祁东 has no 胡息 account to take it from).
 // Part 2: whole seeded games. 祁东 (as it is played, and with 放炮必胡 and 跑牌自己决定) must hash exactly as main's engine.js does (commit 240434a): 3000 rounds each, every seat
-// declines a win now and then. 冷江 with both penalties set to 0 is main's 冷江 as well; 冷江 as it is played now is another game.
+// declines a win now and then. 冷江 with both penalties set to 0 and 一炮多响 on (on by default in 冷江 then) is main's 冷江 as well; 冷江 as it is played now is another game.
 // The hashes in MAIN were made by this script: ENGINE=<main's engine.js> PRINT=1 node test/lj-penalty.js.
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The three 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing
@@ -119,21 +120,24 @@ async function positions() {
   r = await lj({ o: { mustHuDiscard: true, multiHu: false }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], deck: 1 });
   eq(n + ' (底牌): both asked in turn, both say no, nobody fined', [r.asked.map((a) => [a[0], a[2], a[3]]), r.who, r.scores], [[[1, 0, true], [2, 0, true]], [], [0, 0, 0]]);
   // ---- 6. 一炮多响 ----
-  n = '冷江, seat 0 discards, seats 1 (L) and 2 (R) can win, both say no';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
+  n = '冷江 with 一炮多响 on, seat 0 discards, seats 1 (L) and 2 (R) can win, both say no';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
   eq(n + ': each is fined 30', [r.asked.map((a) => [a[0], a[2]]), r.scores, r.pen, r.g.fines], [[[1, 30], [2, 30]], [0, -30, -30], [['penalty', 1, C, 30, -30], ['penalty', 2, C, 30, -30]], [0, 30, 30]]);
-  n = '冷江, seats 1 (L) and 2 (R) can win, seat 1 says no, seat 2 wins (80 胡)';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
+  n = '冷江 with 一炮多响 on, seats 1 (L) and 2 (R) can win, seat 1 says no, seat 2 wins (80 胡)';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
   eq(n + ': seat 1 is fined 30 all the same; the win\'s own payments are untouched and the result lists the fine', [r.who, r.pays, r.fines, r.scores, r.pen.length], [[2], [-80, 0, 80], [0, 30, 0], [-80, -30, 80], 1]);
-  n = '冷江, seats 1 (L) and 2 (R) can win, seat 1 wins (15 胡), seat 2 says no';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 1 });
+  n = '冷江 with 一炮多响 on, seats 1 (L) and 2 (R) can win, seat 1 wins (15 胡), seat 2 says no';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 1 });
   eq(n + ': seat 2 is fined 30', [r.who, r.pays, r.fines, r.scores], [[1], [-15, 15, 0], [0, 0, 30], [-15, 15, -30]]);
-  n = '冷江 with 一炮多响 off, seats 1 (L) and 2 (R) can win, both say no';
-  r = await lj({ o: { multiHu: false }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
+  n = '冷江 (一炮多响 off by default), seats 1 (L) and 2 (R) can win, both say no';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
   eq(n + ': each is asked in turn and fined', [r.asked.map((a) => a[0]), r.scores], [[1, 2], [0, -30, -30]]);
-  n = '冷江 with 一炮多响 off, seat 1 says no, seat 2 wins';
-  r = await lj({ o: { multiHu: false }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
+  n = '冷江 (一炮多响 off), seat 1 says no, seat 2 wins';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
   eq(n, [r.who, r.pays, r.fines, r.scores], [[2], [-80, 0, 80], [0, 30, 0], [-80, -30, 80]]);
+  n = '冷江 (一炮多响 off), seat 1 wins (15 胡): seat 2 could win too but is not asked';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: () => true });
+  eq(n + ', so it is not fined and the result has no `fines`', [r.asked.map((a) => a[0]), r.who, r.pays, r.scores, r.pen, 'fines' in r.w], [[1], [1], [-15, 15, 0], [-15, 15, 0], [], false]);
   // ---- 5. the match takes scores below zero as they are ----
   // seat 0 at 40 pays 80: -40; seat 1 at 0 is fined: -30; seat 2 at 30 wins 80: 110. Less the lowest (-40): 0, 10, 150; 3 × own − 160: -160, -130, +290
   n = '冷江, from 40, 0, 30: seat 1 says no (fined to -30), seat 2 (R) wins 80';
@@ -188,8 +192,9 @@ const MAIN = {
 };
 const SEEDED = {
   qidong: [{ mode: 'qidong' }, 3000], 'qidong-must-pao': [{ mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 3000], 'qidong-single-nofang': [{ mode: 'qidong', multiHu: false, mingPao: false }, 3000],
-  // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option)
-  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, 600]
+  // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option;
+  // 一炮多响 on, which was 冷江's default then)
+  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, multiHu: true }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, multiHu: true }, 600]
 };
 async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');

@@ -128,12 +128,12 @@ const PHRASES = {
   quadtwo: { must: [/第一个提或跑之后，还要打一张牌，第二个起不用/, /跑之后也要打一张牌（第二个提或跑起不用）/], not: [/(提|跑)之后[^。，；]{0,4}(都|一律)不用打/] },
   ownhu: { must: [/能胡，牌桌先问你胡不胡，不胡才自动进行/], not: [/(偎|提|跑)[^。；]{0,6}(一定|总是|永远)自动/] },
   priority: { must: [/先问谁能胡；没人胡，能跑的人自动跑；再问谁能碰；最后才问谁能吃/, /胡最大，其次是碰，吃排在最后/], not: [/先问谁能(吃|碰)/, /吃(最大|优先)/] },
-  multihu: { must: [/这个游戏里按座次一家一家问/, /翻出的牌，先问翻牌的人，再问他的下家、下下家；打出的牌，从打牌人的下家问起/, /翻出的牌，先说“胡”的人胡，后面的不再问；打出的牌，说“胡”的都胡（一炮多响）/], not: [/打出的牌，先问打牌的人/, /(?<!翻出的牌，)先说“胡”的人胡/, /翻出的牌[^。；]{0,12}(都胡|一起胡)/] },          // 打出的牌一炮多响（默认开），翻出的牌仍是先说胡的人胡
+  multihu: { must: [/这个游戏里按座次一家一家问/, /翻出的牌，先问翻牌的人，再问他的下家、下下家；打出的牌，从打牌人的下家问起/, /翻出的牌，先说“胡”的人胡，后面的不再问；打出的牌，说“胡”的都胡（一炮多响）/], not: [/打出的牌，先问打牌的人/, /(?<!翻出的牌，)先说“胡”的人胡/, /翻出的牌[^。；]{0,12}(都胡|一起胡)/] },          // 打出的牌一炮多响（祁东默认开，课里的例子按祁东），翻出的牌仍是先说胡的人胡
   dealti: { must: [/手里有四张一样的，自动亮成提，不用翻牌/], not: [/四张一样[^。；]{0,8}(可以|要)?不提/] },
   dealer2ti: { must: [/庄家不补牌也不打牌，直接轮到下家翻牌/], not: [/(?<!不是)庄家[^。；，]{0,6}(补一张|补牌再打)/] },          // “闲家（不是庄家的人）补一张牌”里的“庄家”不算
   fan2ti: { must: [/闲家（不是庄家的人）补一张牌/], not: [/闲家[^。；]{0,6}不补/, /不是庄家的人[^。；]{0,4}不补/] },
   firstdealer: { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(固定|一定是|总是)/, /第一局[^。；]{0,8}(是你|你来?(坐|当)庄|你是庄家)/, /第一局[^。；]{0,8}(是|由)(电脑|对手|下家|上家|对家)/] },          // 防第 5 课 #7 改成“第一局的庄家是你”
-  chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再吃/] },
+  chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃、碰同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再?(吃|碰)/] },
   chou2: { must: [/你按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰/, /大字 叁 还能吃/], not: [/放过的牌[^。；]{0,10}(?<!不)(可以|能)再(吃|碰)/] },
   bipai: { must: [/手里如果还有同样的牌，也要一起吃进去，这叫比牌；凑不成句子，就不能吃/], not: [/比牌[^。；]{0,8}(可以不|不用|不必)/] },
   guohu: { must: [/放过一次胡之后，这一局里胡息没有比放过的那次高，就不会再问你胡不胡/, /要比放过的那次高，才会再问你/], not: [/放过[^。；]{0,12}(随时|还能再胡)/] },
@@ -216,14 +216,14 @@ const SPOTS = {
   'priority#8 text': { must: [/能胡的牌，先问你胡不胡/, /翻牌的人自己偎、提时，别人不被问胡/, /几家想要同一张牌：先胡，再自动跑，再碰，最后吃；/], not: [/先(吃|碰|自动跑)，/, /最后(胡|碰)/] },
   // 第 6 课
   'pitfalls#2 wrong.ask': { must: [/不能再吃/], not: [/碰/] },
-  'pitfalls#2 ok': { must: [/不能再吃同样的牌/], not: [/碰/] },          // V10
+  'pitfalls#2 ok': { must: [/不能再吃、碰同样的牌/], not: [/(?<!不)(可以|能)再?碰/] },          // 自己打出或翻出的牌，吃、碰都不行
   'pitfalls#3 wrong.no': { must: [/大字 叁 是另一种牌/], not: [/同一种牌|同样的牌/] },          // V09
   'pitfalls#3 ok': { must: [/只有同样的那种牌才不能再吃/, /大字 叁 还能吃/], not: [/叁 也不能吃/] },
   'pitfalls#5 text': { must: [/胡息还是一样/], not: [/胡息(更高|变高|高了|增加|变多|比[^。；，]{0,4}高)/] },
   'pitfalls#6 text': { must: [/别人翻出了第四张/], not: [/自己翻出/] },          // 补：第四张是别人翻出来的（死手的人自己翻出来是提）
   'pitfalls#6 ok': { must: [/偎着的 五 自动变成跑/], not: [/变成提/] },          // V11
   'pitfalls#6 wrong.no': { must: [/这张牌自动跑/], not: [/自动提/] },
-  'pitfalls#7 text': { must: [/这一局不能再吃（放过不碰的牌也不能再碰）/], not: [/不能再吃[、，]\s*(不能再)?碰/] },
+  'pitfalls#7 text': { must: [/自己打出、翻出的牌不能再吃、碰；/, /放过的牌不能再吃（放过不碰的牌也不能再碰）/], not: [/放过的牌[^。；（]{0,6}不能再吃[、，]\s*(不能再)?碰/] },          // 放过吃只禁吃，放过碰只禁碰
   // 第二层（开局页的开关）
   'lengjiang#2 text': { must: [/开局页上的开关/, /放炮、打明跑和你们家的打法不同，就用开局页上的开关改；翻醒没有开关，改不了/], not: [/把“放炮”关掉|把放炮关掉/, /翻醒[^。；]{0,10}(?<!不)(能改|可以改)/] },          // 能用开关改的是放炮、打明跑；翻醒没有开关（开局页画了哪几个开关，checkSwitchText 读 ui.js 对）
   'modes#3 text': { must: [/放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）/, /跑牌自动进行（关掉就先问你跑不跑）/], not: [/放炮必胡[^。；]{0,30}(一直|总是|随时|任何时候|什么时候都|都能改|都可以改)/, /放炮关着[^。；）]{0,6}(也|还)(有|能)/] }          // 必胡开关只在放炮开着时才画；跑牌自动进行有一句解释
@@ -606,14 +606,14 @@ const CHECKS = {
     eq('priority: 胡 comes before 跑: seat 2 is asked about 胡 first and wins', await run(three2, { hu: () => true }), { q: ['hu2'], who: 'win2' });
     eq('priority: ... and when 胡 is declined seat 1 runs, still without being asked', await run(three2, { hu: () => false }), { q: ['hu2'], who: 'pao1' });
   },
-  async multihu() {       // 几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；翻出的牌先说“胡”的人胡牌，后面的人不再问；打出的牌说“胡”的都胡（一炮多响）
+  async multihu() {       // 几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；翻出的牌先说“胡”的人胡牌，后面的人不再问；打出的牌说“胡”的都胡（一炮多响），冷江默认不一炮多响，也是先说“胡”的人胡
     const c = tl(TU.WINS.A.c)[0], seats = {}; for (let i = 0; i < 4; i++) seats[i] = { hand: TU.WINS.A.hand };          // 四家手里都是 WINS.A，翻出（打出）三，每家都是 6 胡息
     for (let P = 0; P < 4; P++) for (const src of ['flip', 'discard']) {
       const first = src === 'flip' ? P : (P + 1) % 4, order = [0, 1, 2, 3].slice(0, src === 'flip' ? 4 : 3).map((k) => (first + k) % 4), w = 'multihu ' + src + ' by seat ' + P + ': ';          // 写死的座次
       let r = rig(seats, { hu: () => false }); await r.g.react(P, c, src);
       eq(w + 'everybody declines: asked about 胡 in seat order', r.q('hu'), order);
       r = rig(seats, { hu: () => true }); let res = await r.g.react(P, c, src);
-      // 一炮多响（默认开）只管打出的牌：三家都被问到，说“胡”的都胡，离打牌人最近的那个是第一个胡牌者，下一局坐庄。翻出的牌和关掉开关时：先说“胡”的人胡，后面的不问
+      // 一炮多响（祁东默认开）只管打出的牌：三家都被问到，说“胡”的都胡，离打牌人最近的那个是第一个胡牌者，下一局坐庄。翻出的牌和关掉开关时：先说“胡”的人胡，后面的不问
       const all = (x) => x.win && (x.win.winners || [x.win]).map((y) => y.winner);
       if (src === 'flip') eq(w + 'the first one asked says 胡: he wins, the others are not asked', [r.q('hu'), res.win && res.win.winner, all(res)], [[order[0]], order[0], [order[0]]]);
       else eq(w + 'everybody says 胡 to a discard: all three are asked and all three win (一炮多响); the nearest to the discarder comes first and is the next dealer', [r.q('hu'), res.win && res.win.winner, all(res), r.g.dealer], [order, order[0], order, order[0]]);
@@ -622,6 +622,17 @@ const CHECKS = {
       else eq(w + 'only the second says 胡 to a discard: everybody is asked, he alone wins', [r.q('hu'), res.win && res.win.winner, all(res)], [order, order[1], [order[1]]]);
       r = rig(seats, { hu: () => true, multiHu: false }); res = await r.g.react(P, c, src);
       eq(w + '一炮多响 switched off: the first one asked says 胡, he wins, the others are not asked', [r.q('hu'), res.win && res.win.winner, all(res)], [[order[0]], order[0], [order[0]]]);
+    }
+    // 冷江默认不一炮多响：打出的牌也从打牌人的下家问起，先说“胡”的人胡，后面的不问。三人局，三家手里都是能胡“三”的 20 张（15 胡息）
+    const lj = { hand: '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒' }, ljSeats = { 0: lj, 1: lj, 2: lj }, c3 = tl('三')[0], who = (x) => x.win && (x.win.winners || [x.win]).map((y) => y.winner);
+    for (let P = 0; P < 3; P++) {
+      const order = [1, 2].map((k) => (P + k) % 3), w = 'multihu 冷江 discard by seat ' + P + ': ';          // 写死的座次：下家、再下一家
+      let r = rig(ljSeats, { mode: 'lengjiang', hu: () => true }), res = await r.g.react(P, c3, 'discard');
+      eq(w + 'by default the next seat is asked first, says 胡 and wins alone; the other is not asked', [r.q('hu'), who(res), r.g.multiHu], [[order[0]], [order[0]], false]);
+      r = rig(ljSeats, { mode: 'lengjiang', hu: (p) => p === order[1] }); res = await r.g.react(P, c3, 'discard');
+      eq(w + 'the next seat says no, the other is asked, says 胡 and wins', [r.q('hu'), who(res)], [order, [order[1]]]);
+      r = rig(ljSeats, { mode: 'lengjiang', hu: () => true, multiHu: true }); res = await r.g.react(P, c3, 'discard');
+      eq(w + '一炮多响 switched on: both are asked and both win', [r.q('hu'), who(res)], [order, order]);
     }
   },
   async opening() {       // 发完牌到第一次翻牌之前：四张一样自动成提；起手两个提，庄家不补不打、闲家补一张（用摆好的牌墩，引擎真发一局）。庄家是座位 1，座位 0、2、3 是普通的牌
@@ -642,7 +653,7 @@ const CHECKS = {
       eq('firstdealer ' + mode + ': every seat has been the dealer of a first round, and nobody else', [...seen].sort(), [...Array(n).keys()]);
     }
   },
-  async chou() {          // 臭牌：自己打出或翻出的牌（没人要，或被别人拿走），这一局里不能再吃同样的牌；按“过”放过的牌，同样的牌不能再吃（放过不碰的，不能再碰）；大字和小字是两种牌
+  async chou() {          // 臭牌：自己打出或翻出的牌（没人要，或被别人拿走），这一局里不能再吃、碰同样的牌，仍可以胡；按“过”放过的牌，同样的牌不能再吃（放过不碰的，不能再碰）；大字和小字是两种牌
     const t3 = tl('三')[0], t5 = tl('五')[0], t3b = tl('叁')[0];
     const seat = (h) => ({ 0: { hand: h + junk(14 - tl(h).length, t3) } });          // 座位 0 手里 14 张，其余的和 三 凑不成门子
     const later = async (r, P, c, src) => { r.asked.length = 0; await r.g.react(P, c, src); return r.asked.map((a) => a.q + a.p); };          // 之后又翻出（或打出）一张：引擎问了谁什么
@@ -656,6 +667,16 @@ const CHECKS = {
     { const r = rig({ 0: seat('四五')[0], 1: { hand: '四五' + junk(12, t3) } }, { chi: (p, pl) => pl[0] }); await r.g.react(0, t3, 'discard');
       eq('chou own discard taken by seat 1 (吃): seat 1 has the 吃', r.g.players[1].melds.map((m) => m.kind), ['chi']);
       eq('chou own discard taken by someone else: a 三 flipped later by 上家: seat 0 is not asked', await later(r, 3, t3, 'flip'), []); }
+    // 自己的牌也不能再碰。真打时遇不到（打出或翻出之后，同样的牌手里最多剩一张），这里把座位 0 的手牌直接换成一对 三，只为看这条记录挡不挡碰
+    const pair3 = () => hand0('三三' + junk(12, t3));
+    { const r = rig(seat('四五')); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = pair3();
+      eq('chou own discard that nobody wants: seat 0, given a pair of 三 afterwards, is not asked about 碰 when the seat across discards a 三', await later(r, 2, t3, 'discard'), []); }
+    { const r = rig(seat('')); await r.g.react(0, t3, 'flip'); r.g.players[0].hand = pair3();
+      eq('chou own flip that nobody wants: seat 0, given a pair of 三 afterwards, is not asked about 碰 when 上家 flips a 三', await later(r, 3, t3, 'flip'), []); }
+    { const r = rig({ 0: seat('四五')[0], 1: { hand: '四五' + junk(12, t3) } }, { chi: (p, pl) => pl[0] }); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = pair3();
+      eq('chou own discard taken by someone else: seat 0, given a pair of 三 afterwards, is not asked about 碰 when the seat across discards a 三', await later(r, 2, t3, 'discard'), []); }
+    { const r = rig(seat('四五')); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = hand0('一二壹贰叁贰柒拾四五六七八九');          // 胡照样问：一二三 壹贰叁 贰柒拾 四五六 七八九
+      eq('chou own discard: seat 0 can still win on a 三 flipped later by 上家', await later(r, 3, t3, 'flip'), ['hu0']); }
     { const r = rig(seat('四五'));
       eq('chou passed 吃: the first 三 asks seat 0, who says no', await later(r, 3, t3, 'flip'), ['chi0']);
       eq('chou passed 吃: the next 三 flipped: not asked', await later(r, 3, t3, 'flip'), []);
@@ -1116,9 +1137,9 @@ Object.assign(CHECKS, {
     eq('startswitches: the three start at the values of the rule set (swOf reads MODES)', /const swOf = \(id\) => \(\{[^}]*\bfang: !!MODES\[id\]\.huDiscard\b[^}]*\bmust: !!MODES\[id\]\.mustHuDiscard\b[^}]*\bming: !!MODES\[id\]\.mingPao\b[^}]*\}\);\s*Object\.assign\(U, swOf\(U\.pick\)\);/.test(UI), true);
     eq('startswitches: choosing a rule set puts the three back to its values', /if \(b\.dataset\.mode\) \{[^}]*Object\.assign\(U, swOf\(U\.pick\)\)/.test(UI), true);
     eq('startswitches: each switch flips its own value', [/act === 'fang'\) \{ U\.fang = !U\.fang;/, /act === 'must'\) \{ U\.must = !U\.must;/, /act === 'ming'\) \{ U\.ming = !U\.ming;/].map((re) => re.test(UI)), [true, true, true]);
-    // 一炮多响：开关画在放炮必胡后面、也只在放炮开着时画；初值取 MODES（两套规则都开），点一下翻自己的值，开始时传给引擎；引擎按局收这一项
+    // 一炮多响：开关画在放炮必胡后面、也只在放炮开着时画；初值取 MODES（祁东开、冷江关），点一下翻自己的值，开始时传给引擎；引擎按局收这一项
     eq('startswitches: the 一炮多响 switch: drawn only while 放炮 is on, starts at MODES, flips its own value, is handed to the engine', [/\(U\.fang \? '<button class="chip tog" data-act="multi" role="switch" aria-checked="' \+ U\.multi \+ '">一炮多响：' \+ \(U\.multi \? '开' : '关'\) \+ '<\/button>' : ''\)/, /const swOf = \(id\) => \(\{[^}]*\bmulti: !!MODES\[id\]\.multiHu\b[^}]*\}\)/, /act === 'multi'\) \{ U\.multi = !U\.multi;/, /new Game\(io, \{[^}]*\bmultiHu: U\.multi\b[^}]*\}\)/].map((re) => re.test(UI)), [true, true, true, true]);
-    eq('startswitches: 一炮多响 is on in both rule sets, and a game takes the option', [E.MODES.qidong.multiHu, E.MODES.lengjiang.multiHu, new E.Game({}, { mode: 'qidong' }).multiHu, new E.Game({}, { mode: 'lengjiang', multiHu: false }).multiHu], [true, true, true, false]);
+    eq('startswitches: 一炮多响 is on in 祁东 and off in 冷江, and a game takes the option', [E.MODES.qidong.multiHu, E.MODES.lengjiang.multiHu, new E.Game({}, { mode: 'qidong' }).multiHu, new E.Game({}, { mode: 'lengjiang' }).multiHu, new E.Game({}, { mode: 'lengjiang', multiHu: true }).multiHu, new E.Game({}, { mode: 'qidong', multiHu: false }).multiHu], [true, false, true, false, true, false]);
     eq('startswitches: starting hands all three to the engine', /new Game\(io, \{[^}]*\bhuDiscard: U\.fang\b[^}]*\bmustHuDiscard: U\.must\b[^}]*\bmingPao: U\.ming\b[^}]*\}\)/.test(UI), true);
     // 第四个开关（FACT startsw 的文字说“跑牌自动进行和放炮无关”）：它接在打明跑后面，是页面里的一段普通字符串，不在放炮必胡那样的 (U.fang ? … : '') 里面
     eq('startswitches: the 跑牌自动进行 switch is drawn whatever 放炮 says (a plain piece of the page after 打明跑, not inside a (U.fang ? … : \'\'))', /data-act="ming" role="switch"[^\n]*<\/button>' \+\s*(?:\/\/[^\n]*\s*)*'<button class="chip tog" data-act="paoauto"/.test(UI), true);

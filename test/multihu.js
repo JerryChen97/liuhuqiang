@@ -1,4 +1,4 @@
-// 一炮多响 (Game option multiHu, on by default in both rule sets) on hand-built positions, and the proof that switching it off is the game as it was.
+// 一炮多响 (Game option multiHu: on by default in 祁东, off in 冷江, whose local rule has none) on hand-built positions, and the proof that switching it off is the game as it was.
 // Every expected value below is written out by hand from the rule (nine points), none is read from the engine:
 //   * Only a DISCARD: every seat but the discarder's that can win is asked, in seat order from the discarder's next seat on, also after somebody said yes
 //     (the fourth argument of io.askHu lists who already did). Two or more say yes: all of them win. One: the ordinary win, and the result object has no `winners`.
@@ -9,7 +9,8 @@
 //     each at most 100; 地胡 goes to every winner of the dealer's first discard. The match ends as it always did when somebody has 100: the settlement
 //     formula takes everybody's 胡息, so two players over the line need nothing new.
 //   * The next dealer is the winner nearest to the discarder in seat order.
-//   * Switched off: the first in seat order wins, the others are not asked, and whole seeded games come out byte for byte as on main (part 2: the hashes
+//   * Switched off (冷江 as it is played): asked from the discarder's next seat on, the first yes wins, the seats after it are not asked (a seat before it that
+//     said no has passed, and 冷江 fines it), and whole seeded games come out byte for byte as on main (part 2: the hashes
 //     below were made with main's engine.js, commit 49592a9, by this very script: ENGINE=<main's engine.js> PRINT=1 node test/multihu.js).
 // Usage: node test/multihu.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
@@ -130,26 +131,40 @@ async function positions() {
 
   // ---- 冷江 ----
   const lj = (o) => play(Object.assign({ opts: Object.assign({ mode: 'lengjiang' }, o.o) }, o));
-  n = '冷江, seat 0 discards (not the first discard), seats 1 (L) and 2 (R) can win';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
+  n = '冷江 with 一炮多响 on, seat 0 discards (not the first discard), seats 1 (L) and 2 (R) can win';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
   eq(n + ': both win: 15 胡, and 20 胡息 × 2 (卡胡) × 2 (红胡) = 80 胡', [r.asked, r.who, r.parts], [[[1, 15, []], [2, 20, [1]]], [1, 2], [[1, 15, 15, [-15, 15, 0], null], [2, 20, 80, [-80, 0, 80], null]]]);
   eq(n + ': 名堂 are each winner\'s own; no 醒', [r.w.winners.map((x) => x.mingtang.names.map((y) => y.id)), r.w.xing, r.w.qd, r.g.deck.length], [[[], ['honghu', 'kahu']], null, null, 20]);
   eq(n + ': the discarder loses 15 + 80 = 95; nobody has 100 yet', [r.pays, r.scores, r.g.matchOver(), r.dealer], [[-95, 15, 80], [-95, 15, 80], false, 1]);
-  n = '冷江, the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
+  n = '冷江 with 一炮多响 on, the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
   eq(n + ': 地胡 (大炮) for both: 100 each, the 红胡 and 卡胡 of seat 2 do not double it', [r.parts, r.w.winners.map((x) => x.mingtang.names.map((y) => y.id))], [[[1, 15, 100, [-100, 100, 0], null], [2, 20, 100, [-100, 0, 100], null]], [['di'], ['di', 'honghu', 'kahu']]]);
   eq(n + ': the discarder loses 100 to each winner: 200 in all', [r.pays, r.dealer], [[-200, 100, 100], 1]);
   eq(n + ': both winners are on 100: the match is over and settles by the formula it always had (tens, less the lowest, 3 × own − everybody\'s sum)', [r.g.matchOver(), r.g.settleMatch()], [true, { hu: [-200, 100, 100], a: [0, 300, 300], final: [-600, 300, 300] }]);
   // tens (half away from zero): -60, 110, 110; less the lowest: 0, 170, 170; 3 × own − 340
-  n = '冷江, both winners cross 100 from where they stood (seat 1 at 90, seat 2 at 30, the discarder at 40)';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], scores: [40, 90, 30] });
+  n = '冷江 with 一炮多响 on, both winners cross 100 from where they stood (seat 1 at 90, seat 2 at 30, the discarder at 40)';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], scores: [40, 90, 30] });
   eq(n, [r.scores, r.g.matchOver(), r.g.settleMatch().final, r.g.settleMatch().final.reduce((a, b) => a + b, 0)], [[-55, 105, 110], true, [-340, 170, 170], 0]);
-  n = '冷江, only seat 2 says 胡';
-  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
+  n = '冷江 with 一炮多响 on, only seat 2 says 胡';
+  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
   eq(n, [r.asked.map((a) => a[0]), r.who, 'winners' in r.w, r.pays, r.passed, r.dealer], [[1, 2], [2], false, [-80, 0, 80], [0, 15, 0], 2]);
-  n = '冷江 with 一炮多响 off';
-  r = await lj({ o: { multiHu: false }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
-  eq(n + ': seat 1 alone', [r.asked, r.who, 'winners' in r.w, r.pays], [[[1, 15, null]], [1], false, [-15, 15, 0]]);
+  // ---- 冷江 as it is played: 一炮多响 off. The discarder's next seat is asked first, the first yes wins, nobody after it is asked ----
+  n = '冷江 (一炮多响 off by default), seat 0 discards, seats 1 (L) and 2 (R) can win';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] });
+  eq(n + ': seat 1 (the next seat) is asked (three arguments) and wins alone; seat 2 is not asked; seat 1 is the next dealer', [r.asked, r.who, 'winners' in r.w, r.pays, r.passed, r.dealer], [[[1, 15, null]], [1], false, [-15, 15, 0], [0, 0, 0], 1]);
+  eq(n + ': the same with 一炮多响 switched off by the game', (await lj({ o: { multiHu: false }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'] })).asked, [[1, 15, null]]);
+  n = '冷江 (一炮多响 off), seats 1 (L) and 2 (R) can win, seat 1 says no';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], say: (p) => p === 2 });
+  eq(n + ': then seat 2 is asked and wins (80 胡); seat 1 has passed 15 and is fined 30', [r.asked.map((a) => a[0]), r.who, r.pays, r.passed, r.scores, r.dealer], [[1, 2], [2], [-80, 0, 80], [0, 15, 0], [-80, -30, 80], 2]);
+  n = '冷江 (一炮多响 off), seat 2 discards, seats 0 (L) and 1 (R) can win';
+  r = await lj({ seats: [LJ.L, LJ.R, LJ.X], act: [2, 'discard'] });
+  eq(n + ': seat 0 (the next seat after seat 2) is asked and wins; seat 1 is not asked', [r.asked.map((a) => a[0]), r.who, r.pays], [[0], [0], [15, 0, -15]]);
+  n = '冷江 (一炮多响 off), seat 0 discards, only seat 2 (the seat before the discarder) can win';
+  r = await lj({ seats: [LJ.X, LJ.X, LJ.L], act: [0, 'discard'] });
+  eq(n + ': it is asked and wins', [r.asked.map((a) => a[0]), r.who, r.pays], [[2], [2], [-15, 0, 15]]);
+  n = '冷江 (一炮多响 off), the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
+  r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
+  eq(n + ': seat 1 alone wins, with 地胡 (大炮, 100); the discarder loses 100', [r.asked.map((a) => a[0]), r.who, r.w.unit, r.w.mingtang.names.map((y) => y.id), r.pays], [[1], [1], 100, ['di'], [-100, 100, 0]]);
   n = '冷江, seat 0 flips 三: the first in seat order only';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.R], act: [0, 'flip'] });
   eq(n, [r.asked.map((a) => a[0]), r.who, 'winners' in r.w, r.pays], [[1], [1], false, [0, 15, 0]]);
@@ -196,6 +211,7 @@ async function sameAsMain() {
     const on = await games(Object.assign({ multiHu: true }, SEEDED[name]), R, 20261208);
     eq(name + ' with 一炮多响 on: another game than on main, with rounds of two winners in it', [on.hash !== MAIN[name], on.multi > 0], [true, true]);
     if (name === 'qidong') eq(name + ': the switch is on unless a game says otherwise (the default game is the game with it on)', (await games(SEEDED[name], R, 20261208)).hash, on.hash);
+    if (name === 'lengjiang') eq(name + ': the switch is off unless a game says otherwise (the default game is the game with it off: the game of main)', (await games(SEEDED[name], R, 20261208)).hash, MAIN[name]);
   }
 }
 

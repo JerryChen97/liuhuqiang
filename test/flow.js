@@ -8,8 +8,9 @@
 // The '-pao-choice' variants play with paoAuto false (跑牌自己决定): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
-// 一炮多响 (on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
-// on its own and the changes of the round are their sum. The '-single' variants switch it off: one winner, the first who says yes, nobody asked after him.
+// 一炮多响 (on by default in 祁东, off in 冷江): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
+// on its own and the changes of the round are their sum. Off (the '-single' variants of 祁东, and 冷江 as it is played): one winner, the first who says yes, nobody asked
+// after him. 'lengjiang-multi' switches it on in 冷江.
 // 放炮不胡罚 (冷江 under 放炮罚 only, provisional; `fine` and `huang` are written out per variant): a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while
 // exactly one card is left in the deck (底牌); at that moment 放炮必胡 does not force the win either, the seat is asked. A drawn round costs the dealer 10. The scores of a round
 // change by the win's payments (or the dealer's 10) less the fines this file counted from its own answers, so they may fall; the settlement must still cancel out.
@@ -20,10 +21,10 @@ const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
-  // 一炮多响 switched off: the first who says 胡 to a discard wins alone, as on main
+  // 一炮多响 switched off in 祁东: the first who says 胡 to a discard wins alone, as on main (and as in 冷江 by default); switched on in 冷江
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false } },
   { name: 'qidong-must-single', opts: { mode: 'qidong', multiHu: false, mustHuDiscard: true } },
-  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30 },
+  { name: 'lengjiang-multi', opts: { mode: 'lengjiang', multiHu: true }, huang: 10, fine: 30 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false } },
   { name: 'qidong-pao-choice-no-fangpao', opts: { mode: 'qidong', paoAuto: false, huDiscard: false } },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
@@ -94,10 +95,11 @@ const seatsAfter = (P, count, from) => Array.from({ length: count }, (_, k) => (
 // Everything about the table that a declined 跑 must leave alone, as plain data
 const tableSnap = () => g.players.map((pl) => ({ hand: pl.hand.join(','), melds: JSON.stringify(pl.melds), discards: pl.discards.slice(), noChi: [...pl.noChi].sort((a, b) => a - b), noPeng: [...pl.noPeng].sort((a, b) => a - b), passedHu: pl.passedHu, dead: pl.dead, mingpao: pl.mingpao, score: pl.score }));
 // The first thing that happens after a 跑 was declined (a 碰 or 吃 question, or the card falling in front of whoever put it out) must find the table exactly
-// as it was when the question was asked, except for what the fall itself does: the card in P's discards and in P's 臭牌 for 吃.
+// as it was when the question was asked, except for what the fall itself does: the card in P's discards and in P's 臭牌 for 吃 and for 碰.
 function declinedCheck(where) {
   const d = T && T.declined; if (!d) return; T.declined = null;
-  const exp = d.snap; if (where === 'drop') { exp[d.P].discards = exp[d.P].discards.concat([d.c]); exp[d.P].noChi = [...new Set(exp[d.P].noChi.concat([d.c]))].sort((a, b) => a - b); }
+  const exp = d.snap, mark = (s) => [...new Set(s.concat([d.c]))].sort((a, b) => a - b);
+  if (where === 'drop') { exp[d.P].discards = exp[d.P].discards.concat([d.c]); exp[d.P].noChi = mark(exp[d.P].noChi); exp[d.P].noPeng = mark(exp[d.P].noPeng); }
   const got = tableSnap();
   if (JSON.stringify(exp) !== JSON.stringify(got)) {
     const i = exp.findIndex((e, k) => JSON.stringify(e) !== JSON.stringify(got[k]));
@@ -145,6 +147,9 @@ const io = {
     if (T.expPao && T.paoAnswer === null) viol('pengBeforePao', { p, exp: T.expPao });
     if (T.expectHu && T.expectHu.length) viol('pengBeforeHu', { p, left: T.expectHu });
     if (T.noPeng[p].has(c)) viol('choupai-peng', { p, c });
+    // a card p put out itself (fell in front of p, or was taken by someone else) is p's 臭牌 for 碰 too. In play this cannot come up (p holds at most
+    // one more of it, and once the opening 补张 is over no hand gains a card), so the line only watches for a change elsewhere that would make it reachable
+    if (T.everOut[p].has(c)) viol('choupai-peng-own', { p, c });
     if (g.players[p].dead) viol('deadAskedPeng', { p });
     if (T.mingpao[p]) viol('mingpaoAskedPeng', { p });
     if (g.cur.p === p) viol('pengOwn', {});
