@@ -8,14 +8,16 @@ const VIEW = {
   WAYS: { self: '仅自摸', flip: '仅别家翻', discard: '仅打出', 'self,flip': '仅翻出', 'self,discard': '别家翻不胡', 'flip,discard': '仅别家' },
   // The cells of the hint box for the waits ws (Game.ting), at most max of them: the cards that win first, then the ones that do not (过胡 or 胡息 short),
   // each in the order of ws. When they do not all fit, the last place says how many more there are (more), so max - 1 cells are shown.
-  // hot: { c, src } the card on the table and the way it arrived (src as in w.ok), or null; the wait it completes is ringed.
+  // hot: { c, src } the card on the table and the way it arrived (src as in w.ok), or null; the wait it completes is ringed. If that wait comes after
+  // the cells that fit, it takes the last of them instead, so the ring is not cut off (the order is kept; the wait it pushes out counts in more).
   // Each cell: c, left (copies not seen), tag ('' for none), look: 'now' (ringed), 'on' (wins and a copy can still turn up) or 'off' (greyed).
   tingCells(ws, max, hot) {
     const list = ws.filter((w) => w.ok.length).concat(ws.filter((w) => !w.ok.length)), cut = list.length > max ? max - 1 : list.length;
-    const cells = list.slice(0, cut).map((w) => {
+    const now = (w) => !!hot && hot.c === w.c && w.ok.indexOf(hot.src) >= 0, k = list.findIndex(now);
+    const shown = k >= cut && cut > 0 ? list.slice(0, cut - 1).concat([list[k]]) : list.slice(0, cut);
+    const cells = shown.map((w) => {
       const tag = w.ok.length ? (w.all ? '' : VIEW.WAYS[w.ok.join()] || '') : w.passed ? '过胡' : '差 ' + w.lack + ' 胡';
-      const now = !!hot && hot.c === w.c && w.ok.indexOf(hot.src) >= 0;
-      return { c: w.c, left: w.left, tag, look: now ? 'now' : w.ok.length && w.left ? 'on' : 'off' };
+      return { c: w.c, left: w.left, tag, look: now(w) ? 'now' : w.ok.length && w.left ? 'on' : 'off' };
     });
     return { cells, more: list.length - cut };
   },

@@ -1366,6 +1366,7 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 const LZ_PHONES = PHONES.concat([[320, 568], [390, 844]]);
+const LZ_PHONES_3P = PHONES_3P.concat([[320, 568]]);          // 冷江 on the smallest phone too
 // how many cards are left is written as 剩 N 张, on both rule sets: in the phone's top bar (which said 牌墩 N) and under the desktop's deck (牌墩剩 N 张). With 9, 19 and 39 cards left:
 // the words, one line, inside the stage; in the phone's top bar it is no wider than 52 stage px with two digits (牌墩 19 was 45: the bar is to get one more chip), over no other
 // chip of the bar and the title is not cut.
@@ -1399,7 +1400,7 @@ async function lizhiChecks(browser) {
   for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of [[320, 568], [390, 844]]) await deckWords(browser, w, h, true, mode); await deckWords(browser, 1280, 800, false, mode); }
   for (const [w, h] of LZ_PHONES) await lizhiStep(browser, w, h, true, 'qidong');
   await lizhiStep(browser, 1280, 800, false, 'qidong');
-  for (const [w, h] of PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
+  for (const [w, h] of LZ_PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
   await lizhiStep(browser, 1280, 800, false, 'lengjiang');
 }
 
