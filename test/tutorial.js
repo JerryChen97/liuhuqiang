@@ -133,7 +133,7 @@ const PHRASES = {
   dealer2ti: { must: [/庄家不补牌也不打牌，直接轮到下家翻牌/], not: [/(?<!不是)庄家[^。；，]{0,6}(补一张|补牌再打)/] },          // “闲家（不是庄家的人）补一张牌”里的“庄家”不算
   fan2ti: { must: [/闲家（不是庄家的人）补一张牌/], not: [/闲家[^。；]{0,6}不补/, /不是庄家的人[^。；]{0,4}不补/] },
   firstdealer: { must: [/第一局的庄家是随机的/], not: [/第一局[^。；]{0,8}(固定|一定是|总是)/, /第一局[^。；]{0,8}(是你|你来?(坐|当)庄|你是庄家)/, /第一局[^。；]{0,8}(是|由)(电脑|对手|下家|上家|对家)/] },          // 防第 5 课 #7 改成“第一局的庄家是你”
-  chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再吃/] },
+  chou: { must: [/自己打出或翻出的牌，不管没人要还是被别人拿走，这一局里你都不能再吃、碰同样的牌/], not: [/自己打出[^。；]{0,16}(?<!不)(可以|能)再?(吃|碰)/] },
   chou2: { must: [/你按“过”放过的牌，这一局里同样的牌不能再吃；放过不碰的牌，同样的牌不能再碰/, /大字 叁 还能吃/], not: [/放过的牌[^。；]{0,10}(?<!不)(可以|能)再(吃|碰)/] },
   bipai: { must: [/手里如果还有同样的牌，也要一起吃进去，这叫比牌；凑不成句子，就不能吃/], not: [/比牌[^。；]{0,8}(可以不|不用|不必)/] },
   guohu: { must: [/放过一次胡之后，这一局里胡息没有比放过的那次高，就不会再问你胡不胡/, /要比放过的那次高，才会再问你/], not: [/放过[^。；]{0,12}(随时|还能再胡)/] },
@@ -216,14 +216,14 @@ const SPOTS = {
   'priority#8 text': { must: [/能胡的牌，先问你胡不胡/, /翻牌的人自己偎、提时，别人不被问胡/, /几家想要同一张牌：先胡，再自动跑，再碰，最后吃；/], not: [/先(吃|碰|自动跑)，/, /最后(胡|碰)/] },
   // 第 6 课
   'pitfalls#2 wrong.ask': { must: [/不能再吃/], not: [/碰/] },
-  'pitfalls#2 ok': { must: [/不能再吃同样的牌/], not: [/碰/] },          // V10
+  'pitfalls#2 ok': { must: [/不能再吃、碰同样的牌/], not: [/(?<!不)(可以|能)再?碰/] },          // 自己打出或翻出的牌，吃、碰都不行
   'pitfalls#3 wrong.no': { must: [/大字 叁 是另一种牌/], not: [/同一种牌|同样的牌/] },          // V09
   'pitfalls#3 ok': { must: [/只有同样的那种牌才不能再吃/, /大字 叁 还能吃/], not: [/叁 也不能吃/] },
   'pitfalls#5 text': { must: [/胡息还是一样/], not: [/胡息(更高|变高|高了|增加|变多|比[^。；，]{0,4}高)/] },
   'pitfalls#6 text': { must: [/别人翻出了第四张/], not: [/自己翻出/] },          // 补：第四张是别人翻出来的（死手的人自己翻出来是提）
   'pitfalls#6 ok': { must: [/偎着的 五 自动变成跑/], not: [/变成提/] },          // V11
   'pitfalls#6 wrong.no': { must: [/这张牌自动跑/], not: [/自动提/] },
-  'pitfalls#7 text': { must: [/这一局不能再吃（放过不碰的牌也不能再碰）/], not: [/不能再吃[、，]\s*(不能再)?碰/] },
+  'pitfalls#7 text': { must: [/自己打出、翻出的牌不能再吃、碰；/, /放过的牌不能再吃（放过不碰的牌也不能再碰）/], not: [/放过的牌[^。；（]{0,6}不能再吃[、，]\s*(不能再)?碰/] },          // 放过吃只禁吃，放过碰只禁碰
   // 第二层（开局页的开关）
   'lengjiang#2 text': { must: [/开局页上的开关/, /放炮、打明跑和你们家的打法不同，就用开局页上的开关改；翻醒没有开关，改不了/], not: [/把“放炮”关掉|把放炮关掉/, /翻醒[^。；]{0,10}(?<!不)(能改|可以改)/] },          // 能用开关改的是放炮、打明跑；翻醒没有开关（开局页画了哪几个开关，checkSwitchText 读 ui.js 对）
   'modes#3 text': { must: [/放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）/, /跑牌自动进行（关掉就先问你跑不跑）/], not: [/放炮必胡[^。；]{0,30}(一直|总是|随时|任何时候|什么时候都|都能改|都可以改)/, /放炮关着[^。；）]{0,6}(也|还)(有|能)/] }          // 必胡开关只在放炮开着时才画；跑牌自动进行有一句解释
@@ -642,7 +642,7 @@ const CHECKS = {
       eq('firstdealer ' + mode + ': every seat has been the dealer of a first round, and nobody else', [...seen].sort(), [...Array(n).keys()]);
     }
   },
-  async chou() {          // 臭牌：自己打出或翻出的牌（没人要，或被别人拿走），这一局里不能再吃同样的牌；按“过”放过的牌，同样的牌不能再吃（放过不碰的，不能再碰）；大字和小字是两种牌
+  async chou() {          // 臭牌：自己打出或翻出的牌（没人要，或被别人拿走），这一局里不能再吃、碰同样的牌，仍可以胡；按“过”放过的牌，同样的牌不能再吃（放过不碰的，不能再碰）；大字和小字是两种牌
     const t3 = tl('三')[0], t5 = tl('五')[0], t3b = tl('叁')[0];
     const seat = (h) => ({ 0: { hand: h + junk(14 - tl(h).length, t3) } });          // 座位 0 手里 14 张，其余的和 三 凑不成门子
     const later = async (r, P, c, src) => { r.asked.length = 0; await r.g.react(P, c, src); return r.asked.map((a) => a.q + a.p); };          // 之后又翻出（或打出）一张：引擎问了谁什么
@@ -656,6 +656,16 @@ const CHECKS = {
     { const r = rig({ 0: seat('四五')[0], 1: { hand: '四五' + junk(12, t3) } }, { chi: (p, pl) => pl[0] }); await r.g.react(0, t3, 'discard');
       eq('chou own discard taken by seat 1 (吃): seat 1 has the 吃', r.g.players[1].melds.map((m) => m.kind), ['chi']);
       eq('chou own discard taken by someone else: a 三 flipped later by 上家: seat 0 is not asked', await later(r, 3, t3, 'flip'), []); }
+    // 自己的牌也不能再碰。真打时遇不到（打出或翻出之后，同样的牌手里最多剩一张），这里把座位 0 的手牌直接换成一对 三，只为看这条记录挡不挡碰
+    const pair3 = () => hand0('三三' + junk(12, t3));
+    { const r = rig(seat('四五')); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = pair3();
+      eq('chou own discard that nobody wants: seat 0, given a pair of 三 afterwards, is not asked about 碰 when the seat across discards a 三', await later(r, 2, t3, 'discard'), []); }
+    { const r = rig(seat('')); await r.g.react(0, t3, 'flip'); r.g.players[0].hand = pair3();
+      eq('chou own flip that nobody wants: seat 0, given a pair of 三 afterwards, is not asked about 碰 when 上家 flips a 三', await later(r, 3, t3, 'flip'), []); }
+    { const r = rig({ 0: seat('四五')[0], 1: { hand: '四五' + junk(12, t3) } }, { chi: (p, pl) => pl[0] }); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = pair3();
+      eq('chou own discard taken by someone else: seat 0, given a pair of 三 afterwards, is not asked about 碰 when the seat across discards a 三', await later(r, 2, t3, 'discard'), []); }
+    { const r = rig(seat('四五')); await r.g.react(0, t3, 'discard'); r.g.players[0].hand = hand0('一二壹贰叁贰柒拾四五六七八九');          // 胡照样问：一二三 壹贰叁 贰柒拾 四五六 七八九
+      eq('chou own discard: seat 0 can still win on a 三 flipped later by 上家', await later(r, 3, t3, 'flip'), ['hu0']); }
     { const r = rig(seat('四五'));
       eq('chou passed 吃: the first 三 asks seat 0, who says no', await later(r, 3, t3, 'flip'), ['chi0']);
       eq('chou passed 吃: the next 三 flipped: not asked', await later(r, 3, t3, 'flip'), []);
