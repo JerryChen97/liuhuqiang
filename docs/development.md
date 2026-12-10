@@ -159,12 +159,12 @@ npx playwright install chromium webkit
 BROWSERS=chromium,webkit npm run test:ui
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。跑什么看是什么触发的：
+GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏览器任务在官方 Playwright 镜像（`mcr.microsoft.com/playwright`，版本取自 `package-lock.json` 里的 playwright）里跑，浏览器、系统库和字体都在镜像里，任务运行时不用 apt 现装；升级 playwright 时镜像跟着换。跑什么看是什么触发的：
 
 | 触发 | 跑什么 |
 |---|---|
 | PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`、`ui-notrim`）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
-| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，前一天 `main` 没动就跳过） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 和 WebKit 的全部浏览器检查（WebKit 不跑 `ui-notrim`）。不会被取消 |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 和 WebKit 的全部浏览器检查（WebKit 不跑 `ui-notrim`）。不会被取消 |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
 
@@ -172,11 +172,12 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 
 | 改了什么 | 跑什么 |
 |---|---|
-| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js` | `lint`、`engine (quick)`、Chromium |
-| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
+| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js`、`ui.js`（`test/tutorial.js` 用正则读 `ui.js` 的源码） | `lint`、`engine (quick)`、Chromium |
+| 页面文件（`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
 | `test/` 下其余文件 | `lint`、`engine (quick)` |
 | `eslint.config.js`、`tsconfig.json` | 只跑 `lint` |
-| `package.json`、`package-lock.json`、`.github/`、不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
+| `package-lock.json`、`.github/workflows/ci.yml`、`.github/ci-tiers.sh` | 全部，和 `main` 一样（含 WebKit、完整量）：新版 Playwright 和 CI 自己的改动，要在合并前就跑一遍 `main` 会跑的东西 |
+| `package.json`、`.github/` 下其余文件、不认识的文件或目录 | `lint`、`engine (quick)`、Chromium（多跑一遍好过漏掉） |
 
 没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
 
