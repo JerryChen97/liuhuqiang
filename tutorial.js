@@ -65,7 +65,7 @@
     priority: { text: '同一张牌几家都想要：先问能胡的人；没人胡，能跑的人自动跑，不问；再问能碰的人；最后才问能吃的人', engine: 'priority', rule: 'actions' },
     ownfirst: { text: '翻出的牌，翻牌的人自己必须偎或提（手里有一对或三张，或桌上已经偎着）的时候：他先看自己胡不胡，不胡就马上偎、提，别人哪怕能胡这张牌，也不被问胡（碰、吃也不问）', engine: 'ownfirst', rule: 'own-first' },
     duijia: { text: '对家：四人局里坐在你对面的人（座位隔一个）；三人局没有对家', ui: 'ui.js 的 ROLE 表：四人局 下家、对家、上家，三人局 下家、上家（对家在牌桌上方）', engine: 'duijia' },
-    multihu: { text: '几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；翻出的牌，先说“胡”的人胡牌，后面的人不再问；打出的牌，能胡的每一家都问，说“胡”的几家一起胡（一炮多响，开局页可以关，关掉后也是先说“胡”的人胡）', engine: 'multihu', rule: ['hu-order', 'multi-hu'] },
+    multihu: { text: '几家都能胡同一张牌：按座次一家一家问，翻出的牌从翻牌的人自己问起，打出的牌从打牌人的下家问起；翻出的牌，先说“胡”的人胡牌，后面的人不再问；打出的牌，能胡的每一家都问，说“胡”的几家一起胡（一炮多响：祁东默认开，冷江默认关；开局页可以开关，关着时也是先说“胡”的人胡）', engine: 'multihu', rule: ['hu-order', 'multi-hu'] },
     dealti: { text: '发牌时手里有四张一样的，自动亮成提，不用翻牌', engine: 'opening' },
     dealer2ti: { text: '庄家起手有两个提：不补牌也不打牌，直接轮到下家翻牌', readme: '庄家起手两提：不补张也不打牌，直接轮到下家翻牌', engine: 'opening', rule: 'dealer-double-ti' },
     fan2ti: { text: '闲家起手有两个提：补一张牌', readme: '闲家起手两提补一张', engine: 'opening', rule: 'double-ti' },

@@ -8,8 +8,9 @@
 // The '-pao-choice' variants play with paoAuto false (跑牌自己决定): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
-// 一炮多响 (on by default): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
-// on its own and the changes of the round are their sum. The '-single' variants switch it off: one winner, the first who says yes, nobody asked after him.
+// 一炮多响 (on by default in 祁东, off in 冷江): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
+// on its own and the changes of the round are their sum. Off (the '-single' variants of 祁东, and 冷江 as it is played): one winner, the first who says yes, nobody asked
+// after him. 'lengjiang-multi' switches it on in 冷江.
 // 放炮不胡罚 (冷江 under 放炮罚 only, provisional; `fine` and `huang` are written out per variant): a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while
 // exactly one card is left in the deck (底牌); at that moment 放炮必胡 does not force the win either, the seat is asked. A drawn round costs the dealer 10. The scores of a round
 // change by the win's payments (or the dealer's 10) less the fines this file counted from its own answers, so they may fall; the settlement must still cancel out.
@@ -20,10 +21,10 @@ const { specHu } = require('./hucheck.js');
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
-  // 一炮多响 switched off: the first who says 胡 to a discard wins alone, as on main
+  // 一炮多响 switched off in 祁东: the first who says 胡 to a discard wins alone, as on main (and as in 冷江 by default); switched on in 冷江
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false } },
   { name: 'qidong-must-single', opts: { mode: 'qidong', multiHu: false, mustHuDiscard: true } },
-  { name: 'lengjiang-single', opts: { mode: 'lengjiang', multiHu: false }, huang: 10, fine: 30 },
+  { name: 'lengjiang-multi', opts: { mode: 'lengjiang', multiHu: true }, huang: 10, fine: 30 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false } },
   { name: 'qidong-pao-choice-no-fangpao', opts: { mode: 'qidong', paoAuto: false, huDiscard: false } },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },

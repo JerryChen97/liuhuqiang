@@ -16,7 +16,8 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // and the match is settled once somebody reaches `matchTarget`.
 // 冷江 plays 放炮罚 as one local source describes it (名堂, 胡息 added up to 100, 剥皮 settlement; single source, provisional). What it does not mention
 // follows the 娄底放炮罚 rule pages (see docs/rules.md): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
-// multiHu = 一炮多响: a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only.
+// multiHu = 一炮多响: a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only
+// (asked from the discarder's next seat on). 祁东 true; 冷江 false, since the local 冷江 rule has no 一炮多响. Game's option of the same name (the start page's switch) overrides it.
 // Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
 // not forced), mingPao false. Game's options of the same names override them per game.
 // 放炮不胡罚 (冷江 only, from the same local source; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
@@ -27,7 +28,7 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // cap: the most one winner gains in a round (200; 0 = no cap). Game's options of the same names override them.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: true, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100 }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100 }
 };
 
 function comboHu(g) {

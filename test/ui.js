@@ -689,8 +689,8 @@ const SW_LABEL = { fang: '别人打出的牌也能胡（放炮）', must: '放�
 const SW_KEYS = ['fang', 'must', 'multi', 'ming', 'pao'];                                     // in the order they are on the page
 const SW_ACT = { fang: 'fang', must: 'must', multi: 'multi', ming: 'ming', pao: 'paoauto' };           // the data-act of each
 // per rule set: the switches as the rule set has them (放炮, 放炮必胡, 打明跑, 跑牌自动进行) and its 起胡 line, as shown in the sentence about 胡息
-// multi: 一炮多响, on in both rule sets; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
-const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true, multi: true }, minHu: 15 } };
+// multi: 一炮多响, on in 祁东 and off in 冷江; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
+const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true, multi: false }, minHu: 15 } };
 const SW_SAY = {
   multiOn: '一张打出的牌几家都能胡，就一起胡（一炮多响）。',
   fangOn: '，别人打出的牌也能胡（放炮）。', mustOn: '；别人打出的牌能胡就必须胡（放炮必胡）。', fangOff: '，只能胡牌墩翻出来的牌。',
@@ -2347,9 +2347,10 @@ async function flyChecks(browser) {
 //     who pays 3 shares) and its gain.
 //  2. 祁东, 满姐 discards, 阿祁 says 胡 first: the person is asked once, and the question says 阿祁 也胡这张（一炮多响）. 胡: three winners, the person second. 过: two
 //     winners, the person gets nothing.
-//  3. 冷江, the dealer's first discard: 地胡 for both, a fixed 100 each (大炮, not doubled), the discarder loses 100 to each; both winners are over 100, so the match
-//     ends on this page: 结算 column and the 本盘结束 line with both names.
-//  4. With 一炮多响 off the same position 1 is an ordinary result page of the first winner (no .mw block).
+//  3. 冷江 with 一炮多响 switched on (it is off there by default), the dealer's first discard: 地胡 for both, a fixed 100 each (大炮, not doubled), the discarder loses
+//     100 to each; both winners are over 100, so the match ends on this page: 结算 column and the 本盘结束 line with both names.
+//  4. With 一炮多响 off the same position 1 is an ordinary result page of the first winner (no .mw block); so is 冷江's later discard as 冷江 is played: 老周, the
+//     discarder's next seat, wins it alone.
 // On every page: the panel keeps checkPanel's margins, nothing in it is wider than it, the button 下一局 is whole inside the panel and the stage, and every winner's block
 // can be scrolled to and is then whole inside the scrolling part (.mrb); no "undefined" or "NaN".
 const MH = (() => { const SN = '一二三四五六七八九十', BN = '壹贰叁肆伍陆柒捌玖拾', h = (str) => { const a = Array(20).fill(0); for (const ch of str) a[SN.indexOf(ch) >= 0 ? SN.indexOf(ch) : 10 + BN.indexOf(ch)]++; return a; };
@@ -2443,18 +2444,23 @@ async function multiPages(browser, name, w, h, isPhone) {
   r = await pg.evaluate('window.__mh');
   { const v = await pg.evaluate(() => ({ mw: document.querySelectorAll('#stage .mw, #stage .mr').length, h2: document.querySelector('#stage .ov h2').textContent, rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => tr.children[1].textContent) }));
     if (r.winners || v.mw || v.h2 !== '老周 胡了' || J(v.rows) !== J(['-9', '+9', '0', '0'])) fail(tag, '祁东 with 一炮多响 off: want the ordinary page of 老周 alone (-9 / +9 / 0 / 0), got ' + J({ winners: !!r.winners, v })); await checkPanel(pg, tag, '祁东 with 一炮多响 off'); pages++; }
-  // 3. 冷江: the dealer's first discard, 地胡 (大炮) for both, 100 each, the match ends
-  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0, dealer: 0, nDiscards: 1 });
+  // 3. 冷江 with 一炮多响 on: the dealer's first discard, 地胡 (大炮) for both, 100 each, the match ends
+  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0, dealer: 0, nDiscards: 1, opts: { multiHu: true } });
   r = await pg.evaluate('window.__mh');
   await page('冷江, both computers win the dealer\'s first discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一盘', pays: [-200, 100, 100], sum: 0,
     parts: [{ unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 15 胡息　名堂 地胡 大炮　本局 100 胡', '你 放炮，扣 100 胡息'] }, { unit: 100, gain: 100, loss: 100, cards: 21, lines: ['合计 20 胡息　名堂 地胡 大炮 红胡 ×2 卡胡 ×2　本局 100 胡', '你 放炮，扣 100 胡息'] }],
     rows: [['你', '-200', '-200', '-600差 0'], ['老周 下局庄', '+100', '100', '+300差 300'], ['阿祁', '+100', '100', '+300差 300']], has: ['本盘结束', '老周、阿祁 满 100 胡'] });
   // ... and not the first discard: 15 and 80, nobody at 100, the match goes on
-  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0 });
+  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0, opts: { multiHu: true } });
   r = await pg.evaluate('window.__mh');
   await page('冷江, both computers win a later discard', r, { sub: '你 打出 三，两家同胡', who: [1, 2], word: '胡', next: '下一局', pays: [-95, 15, 80], sum: 0,
     parts: [{ unit: 15, gain: 15, loss: 15, cards: 21, lines: ['合计 15 胡息　本局 15 胡', '你 放炮，扣 15 胡息'] }, { unit: 80, gain: 80, loss: 80, cards: 21, lines: ['合计 20 胡息　名堂 红胡 ×2 卡胡 ×2　本局 80 胡', '你 放炮，扣 80 胡息'] }],
     rows: [['你', '-95', '-95'], ['老周 下局庄', '+15', '15'], ['阿祁', '+80', '80']] });
+  // 4. (冷江) the same discard as 冷江 is played, 一炮多响 off: 老周 (the next seat) wins alone, 阿祁 is not asked: the ordinary page
+  await pg.evaluate(MH_PLAY, { mode: 'lengjiang', hands: [MH.X3, MH.L, MH.R], melds: { 2: [3, 4] }, from: 0 });
+  r = await pg.evaluate('window.__mh');
+  { const v = await pg.evaluate(() => ({ mw: document.querySelectorAll('#stage .mw, #stage .mr').length, h2: document.querySelector('#stage .ov h2').textContent, rows: [...document.querySelectorAll('#stage .ov tbody tr')].map((tr) => tr.children[1].textContent) }));
+    if (r.winners || v.mw || v.h2 !== '老周 胡了' || J(v.rows) !== J(['-15', '+15', '0'])) fail(tag, '冷江 as it is played (一炮多响 off): want the ordinary page of 老周 alone (-15 / +15 / 0), got ' + J({ winners: !!r.winners, v })); await checkPanel(pg, tag, '冷江 with 一炮多响 off'); pages++; }
   // ---- 放炮不胡罚 (冷江, provisional): what a no to a discard costs is said under the 胡 question before the answer; the fine shows at once and on the result page ----
   // 老周 discards 三; the person holds L (15 胡息) and is asked. want: the line under the question, what the engine says a no costs, the person's score after 过.
   const pfAsk = async (what, play, want) => {
@@ -2480,9 +2486,9 @@ async function multiPages(browser, name, w, h, isPhone) {
   };
   // a no costs 30: said beforehand, taken at once, and nobody else wins, so the card falls and there is no result page
   await pfAsk('冷江, 老周 discards, the person can win and passes', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.X3], from: 1 }, { note: '不胡罚 30 胡', cost: 30, scores: [-30, 0, 0], fines: [30, 0, 0] });
-  // 阿祁 (R, 80 胡) wins the card the person passed: the result page counts the fine in 本局 and names it under the table
-  await pfAsk('冷江, 老周 discards, the person passes, 阿祁 wins', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.R], melds: { 2: [3, 4] }, from: 1 }, { note: '不胡罚 30 胡', cost: 30, scores: [-30, -80, 80], fines: [30, 0, 0],
-    rows: [['你', '-30', '-30'], ['老周', '-80', '-80'], ['阿祁 下局庄', '+80', '80']], pfl: '你 能胡不胡，罚 30 胡' });
+  // 阿祁 discards; the person (the next seat) is asked first and passes, then 老周 (R, 80 胡) wins the card: the result page counts the fine in 本局 and names it under the table
+  await pfAsk('冷江, 阿祁 discards, the person passes, 老周 wins', { mode: 'lengjiang', hands: [MH.L, MH.R, MH.X3], melds: { 1: [3, 4] }, from: 2 }, { note: '不胡罚 30 胡', cost: 30, scores: [-30, 80, -80], fines: [30, 0, 0],
+    rows: [['你', '-30', '-30'], ['老周 下局庄', '+80', '80'], ['阿祁', '-80', '-80']], pfl: '你 能胡不胡，罚 30 胡' });
   // 底牌: one card left in the deck, a no is free, and the page says so
   await pfAsk('冷江, one card left, 老周 discards, the person passes', { mode: 'lengjiang', hands: [MH.L, MH.X3, MH.X3], from: 1, deck: 1 }, { note: '底牌，不胡不罚', cost: 0, scores: [0, 0, 0], fines: [0, 0, 0] });
   // 放炮必胡 on: at the 底牌 the person is asked all the same
