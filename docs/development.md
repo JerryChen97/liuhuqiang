@@ -159,21 +159,26 @@ npx playwright install chromium webkit
 BROWSERS=chromium,webkit npm run test:ui
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。`main` 的每次推送和手动触发（workflow_dispatch）总是跑以上全部；PR 按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`，对着 PR 的基底用 `git diff --name-only`）：
+GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。跑什么看是什么触发的：
+
+| 触发 | 跑什么 |
+|---|---|
+| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`、`ui-notrim`）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，前一天 `main` 没动就跳过） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 和 WebKit 的全部浏览器检查（WebKit 不跑 `ui-notrim`）。不会被取消 |
+| PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
+| 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
+
+PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`，对着 PR 的基底用 `git diff --name-only`）：
 
 | 改了什么 | 跑什么 |
 |---|---|
-| 只有文档和图片（`*.md`、`docs/`、`LICENSE`、图片） | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
-| `engine.js`、`tutorial.js` | 静态检查、`engine-1`、`engine-2`，加一遍 Chromium 的浏览器检查（不跑 WebKit） |
-| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`） | 静态检查（在 `engine-1` 任务里）、Chromium 和 WebKit 的浏览器检查；`engine.js` 也改了才加 `engine-1` 的规则检查 |
-| `stacks.js`、`view.js`、`saves.js` | 同上，再加 `engine-2`（它们各有不开浏览器的检查） |
-| `test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | 静态检查、Chromium 和 WebKit 的浏览器检查 |
-| `test/` 下其余文件 | 静态检查、`engine-1`、`engine-2` |
-| `eslint.config.js`、`tsconfig.json` | 只跑静态检查 |
-| `package.json`、`package-lock.json`、`.github/`（`.md` 除外） | 全部 |
-| 不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
+| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js` | `lint`、`engine (quick)`、Chromium |
+| 页面文件（`ui.js`、`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
+| `test/` 下其余文件 | `lint`、`engine (quick)` |
+| `eslint.config.js`、`tsconfig.json` | 只跑 `lint` |
+| `package.json`、`package-lock.json`、`.github/`、不认识的文件或目录 | 全部（多跑一遍好过漏掉） |
 
-没跑的任务显示为“skipped”，不是失败；`browser (chromium)`、`browser (webkit)` 在对应的浏览器任务都没跑时也是绿的，所以只跑 Chromium 的 PR 里 `browser (webkit)` 绿了不等于 WebKit 跑过。想在 PR 上跑全部，改一下 `.github/` 下的文件，或本地照上面的命令跑。
+没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
 
 
 ## 静态检查
@@ -183,7 +188,7 @@ npm ci
 npm run lint
 ```
 
-`npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 的 engine 任务在 `npm test` 之前跑它，红了 `npm test` 不跑。
+`npm run lint` 先跑 eslint（`eslint.config.js`），再跑 `tsc`（`tsconfig.json`），两个加起来几秒钟；CI 里它是单独的 `lint` 任务。
 
 - eslint 只开会抓真错的规则（eslint:recommended 里的错误类：没定义的名字、没用到的变量、重复的键、重复声明、到不了的代码、自己赋给自己、改 const、`typeof` 写错、和 NaN 比较等，完整列表在 `eslint.config.js` 的 `RULES`），不开任何格式和风格规则，也不要加：仓库里的文件不整体重排。没用到的参数不报；故意不用的变量以 `_` 开头。
 - 页面的十一个脚本（`index.html` 按 `engine.js`、`stacks.js`、`tutorial.js`、`view.js`、`saves.js`、`arrange.js`、`ting.js`、`fly.js`、`ui.js`、`lizhi.js`、`facade.js` 的顺序加载）共用一个全局作用域：每个文件可以用别的几个文件顶层声明的名字，这些名字由 `eslint.config.js` 从文件里自己读出来，加新的顶层函数不用改配置（加新文件要加进 `PAGE`；只给别的文件用、本文件里没用到的顶层名字，在文件开头用 `/* exported … */` 列出，否则报“没用到”）。`test/` 下按 Node 检查；浏览器检查（`test/ui*.js`、`test/notrim.js`）里交给 `page.evaluate` 的函数在页面里跑，所以这些文件另外认浏览器和页面的全局名字（代价：这几个文件的 Node 部分写错成页面里的名字时不报）。

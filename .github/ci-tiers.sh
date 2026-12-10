@@ -1,38 +1,36 @@
 #!/bin/sh
-# Reads the changed file names (one per line) on stdin and prints what ci.yml should run, as key=value lines:
-#   lint=true|false   eslint and tsc (they run inside the engine-1 job)
-#   e1=true|false     npm run test:engine-1        e2=true|false   npm run test:engine-2
-#   parts=[...]       JSON list of the engine jobs to run (engine-1 carries lint, so it is in when lint or e1 is on)
+# Prints what ci.yml should run, as key=value lines:
+#   lint=true|false   npm run lint
+#   parts=[...]       JSON list of engine jobs: ["quick"] (test/quick.js), ["engine-1","engine-2"] (the full `npm test`), or []
 #   browsers=[...]    JSON list of browsers for the ui jobs ([] = none)
-# With the argument "full" it ignores stdin and prints everything on (pushes to main, manual runs).
+# Argument "full": everything, full size, Chromium and WebKit (main, the nightly run, manual runs, a pull request with the `full` label).
+# Argument "none": nothing (a nightly run when main has not changed).
+# No argument: reads the changed file names (one per line) on stdin, for a pull request: what those files can affect, quick size, Chromium only.
 # A file this script does not know about runs everything: the cost of a wrong guess is a longer run, not a missed check.
-lint=false e1=false e2=false chromium=false webkit=false
-all() { lint=true e1=true e2=true chromium=true webkit=true; }
-if [ "$1" = full ]; then all; else
-  while IFS= read -r f; do
-    case "$f" in
-      *.md|docs/*|LICENSE|*.png|*.gif|*.jpg) ;;                      # documentation and pictures: nothing (docs.yml has its own check)
-      package.json|package-lock.json|.github/*) all ;;               # the checks themselves changed
-      eslint.config.js|tsconfig.json) lint=true ;;
-      engine.js|tutorial.js)                                         # rules: engine checks and one browser
-        lint=true e1=true e2=true chromium=true ;;
-      stacks.js|view.js|saves.js)                                    # page code that also has a no-browser check (test/<name>.js)
-        lint=true e2=true chromium=true webkit=true ;;
-      test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)       # browser checks
-        lint=true chromium=true webkit=true ;;
-      test/*)                                                        # the other checks run without a browser
-        lint=true e1=true e2=true ;;
-      */*) all ;;                                                    # any other folder: unknown
-      *.js|*.css|*.html)                                             # page files at the top level (ui.js, lizhi.js, arrange.js, style.css, index.html ...)
-        lint=true chromium=true webkit=true ;;
-      *) all ;;
-    esac
-  done
+lint=false engine=false ui=false full=false
+case "$1" in
+  full) lint=true engine=true ui=true full=true ;;
+  none) ;;
+  *)
+    while IFS= read -r f; do
+      case "$f" in
+        *.md|docs/*|LICENSE|*.png|*.gif|*.jpg) ;;                  # documentation and pictures: nothing (docs.yml has its own check)
+        eslint.config.js|tsconfig.json) lint=true ;;
+        engine.js|tutorial.js|stacks.js|view.js|saves.js)          # rules, and page code that also has a no-browser check
+          lint=true engine=true ui=true ;;
+        test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)   # browser checks
+          lint=true ui=true ;;
+        test/*) lint=true engine=true ;;                           # the other checks run without a browser
+        */*) lint=true engine=true ui=true ;;                      # .github/, a new folder: unknown
+        *.js|*.css|*.html) lint=true ui=true ;;                    # page files at the top level (ui.js, lizhi.js, style.css, index.html ...)
+        *) lint=true engine=true ui=true ;;                        # package.json, package-lock.json, unknown
+      esac
+    done ;;
+esac
+p='[]' b='[]'
+if [ $full = true ]; then p='["engine-1","engine-2"]' b='["chromium","webkit"]'
+else
+  [ $engine = true ] && p='["quick"]'
+  [ $ui = true ] && b='["chromium"]'
 fi
-b=
-[ $chromium = true ] && b='"chromium"'
-[ $webkit = true ] && b="${b:+$b,}\"webkit\""
-p=
-if [ $lint = true ] || [ $e1 = true ]; then p='"engine-1"'; fi
-[ $e2 = true ] && p="${p:+$p,}\"engine-2\""
-echo "lint=$lint"; echo "e1=$e1"; echo "parts=[$p]"; echo "browsers=[$b]"
+echo "lint=$lint"; echo "parts=$p"; echo "browsers=$b"
