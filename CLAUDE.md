@@ -12,17 +12,19 @@
 - 不要直接推 main，不要自己合并 PR，不要 force push。
 - 只改自己区域的文件。README 只是简短的玩家介绍；规则写在 docs/rules.md，界面和测试的细节写在 docs/development.md，只改自己区域的小节。
 
-## 提 PR 之前在本地跑什么（几分钟），结果写进 PR 描述
+## 提 PR 之前在本地跑什么（几秒到一两分钟），结果写进 PR 描述
 
-本地只跑快的。完整的量和全套浏览器检查由 CI 跑，不用在本地再跑一遍。
+CI 会按改动的文件把该跑的检查都跑一遍（分档见 docs/development.md），小改动不用在本地先跑一遍同样的东西：直接推，让 CI 跑。本地只做两件事：改规则时跑和这条规则有关的检查，改页面时看一眼效果。
 
-- 改了 `engine.js`、`tutorial.js` 或 `test/` 下不开浏览器的检查：跑 `npm run test:quick`（`npm test` 里的每个检查各跑一遍，随机模拟按大约十分之一的量；一台笔记本上约 7 分钟）。最后一行必须是 `quick: all … checks passed`，退出码 0，把这一行贴进 PR 描述；有 `FAILED` 就先修，不要提 PR。
+- 只改文字、文案、注释、样式、文档：本地不用跑检查，推上去让 CI 跑。
+- 改了开关的默认值：跑 `node test/quick.js defaults mingtang qidong-mingtang tutorial`（几秒；钉着默认值的检查会一起红，一起改对），其余让 CI 跑。
+- 改了 `engine.js` 里的规则或 `test/` 下不开浏览器的检查：只跑和这条规则有关的检查（`node test/quick.js <检查名>`，名字是 `test/quick.js` 里 CHECKS 的开头，写错时脚本会列出全部），改规则的同时更新对应的测试；把命令和最后一行（`quick: all … checks passed`）贴进 PR 描述；有 `FAILED` 就先修，不要提 PR。完整的 `npm run test:quick`（笔记本上约 7 分钟）不用在本地跑：CI 在 PR 上跑同一个，约 2 分钟。
 - 改了页面文件（`ui.js`、`style.css` 等）或浏览器检查：只跑和改动有关的那几部分（`ONLY=<部分名> node test/ui.js`，Chromium；部分名写错时脚本会列出全部，装浏览器的命令见 docs/development.md），并说明在哪些屏幕尺寸看了什么。改的是 `ui.js`、`stacks.js`、`view.js` 时再跑 `node test/quick.js tutorial stacks view`（几秒）。本地装不上浏览器就直说，交给 CI。
-- 把 main 并进分支之后：只重跑和冲突有关的那个脚本（例如重新生成 fixture 之后跑 `node test/quick.js scorer`），其余推上去让 CI 在合并后的代码上跑。
+- 把 main 并进分支之后：不用重跑，推上去让 CI 在合并后的代码上跑；只有重新生成了 fixture 时才跑生成它的那个检查（例如 `node test/quick.js scorer`）。
 
 改了规则：同时更新对应的测试和 docs/rules.md。
 
-GitHub 的 CI（.github/workflows/ci.yml）：PR 按改动的文件挑着跑（分档见 docs/development.md）；每次推 main 跑全部（`npm test` 和 `npm run test:ui`，Chromium 和 WebKit）。CI 是红的 PR 不合并。CI 绿不等于在真机或微信里试过。
+GitHub 的 CI（.github/workflows/ci.yml）：PR 按改动的文件挑着跑（分档见 docs/development.md）；每次推 main 跑全部（`npm test` 和 `npm run test:ui`，Chromium 和 WebKit）。CI 是红的 PR 不合并；红在“拉镜像”“启动容器”这类准备环境的步骤上（不是检查本身），直接重跑失败的任务，不用改代码。CI 绿不等于在真机或微信里试过。
 
 ## PR 描述（模板会自动带出）
 
