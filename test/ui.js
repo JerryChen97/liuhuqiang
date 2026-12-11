@@ -8,6 +8,9 @@
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab)
 //        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
+//        ONLY=deep DEEP_MODE=lengjiang node test/ui.js  (the deep stack gates of one rule set only: qidong or lengjiang; without DEEP_MODE both, as always)
+//        ONLY=arrange ARR_MODE=qidong node test/ui.js   (the 理牌 checks of one rule set only, with the whole game played on that rule set: qidong or lengjiang; without ARR_MODE both, as always.
+//                                                        CI runs the two halves of deep and of arrange as separate jobs: test/ui-shards.js)
 //        GEOM_ONLY=1 node test/ui.js                    (only the geometry of the start page and the result pages, on the two tightest phones and the desktop; test/ui-notrim.js runs this with the squeeze of full-width punctuation off)
 // Screenshots are written to test-output/. Exits 1 on any failure.
 const pw = require('playwright');
@@ -204,8 +207,13 @@ async function deepGate(browser, name, w, h, mode) {
   console.log(tag, JSON.stringify({ hands: res.length, with4, minTapArea: worst.min, below: low.length, hidden: hid.length, maxStack: Math.max(...res.map((r) => r.maxg)), stepMin: +smin.toFixed(2), stepMax: +smax.toFixed(2), lift: +lift.toFixed(2), touch: touch.map((x) => x[1]).join('/'), glyph: 'bar ' + pct(glyph.bar) + '% table ' + pct(glyph.table) + '% next ' + glyph.next.toFixed(1) + '% side ' + glyph.side.toFixed(1) + '% (' + glyph.cards + ' cards), at most 7 columns ' + glyph.sideFew.toFixed(1) + '% (' + glyph.cardsFew + ' cards)', touchDesk: touchDesk.join('/') }));
   await ctx.close();
 }
+// DEEP_MODE=qidong|lengjiang: only that rule set's pass. Every call of deepGate deals its hands from a seed of its own (the window and the number of players), so a pass alone
+// tests the same hands as in the full run. Any other value stops the run: it would run nothing and still say "passed".
+const DEEP_MODE = process.env.DEEP_MODE || '';
+if (DEEP_MODE && !Object.prototype.hasOwnProperty.call(ENGINE_MODES, DEEP_MODE)) { console.error('DEEP_MODE=' + DEEP_MODE + ' is no rule set. The rule sets: ' + Object.keys(ENGINE_MODES).join(', ')); process.exit(1); }
 async function deepGates(browser, name) {
   for (const mode of Object.values(ENGINE_MODES)) {
+    if (DEEP_MODE && mode.id !== DEEP_MODE) continue;
     for (const [w, h] of PHONES) await deepGate(browser, name, w, h, mode);
     await deepGate(browser, name, 1280, 800, mode);
   }
@@ -2929,12 +2937,18 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
   await ctx.close();
 }
 const ARR_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]];
+// ARR_MODE=qidong|lengjiang: only that rule set's pass and the whole game played on it (the seeds are written out per window and per game, so each half tests what it does in the full run).
+// ARR_QUICK does not look at it. Any other value stops the run: it would run nothing and still say "passed".
+const ARR_MODES = ['qidong', 'lengjiang'];
+const ARR_MODE = process.env.ARR_MODE || '';
+if (ARR_MODE && ARR_MODES.indexOf(ARR_MODE) < 0) { console.error('ARR_MODE=' + ARR_MODE + ' is no rule set of the 理牌 checks. The rule sets: ' + ARR_MODES.join(', ')); process.exit(1); }
 async function arrangeChecks(browser) {
   if (process.env.ARR_QUICK) { await arrangeStep(browser, 375, 620, true, 'qidong'); await arrangeStep(browser, 1280, 800, false, 'lengjiang'); return; }          // ARR_QUICK=1 ONLY=arrange: one phone and the desktop, to try a change quickly
-  if (!process.env.ARR_GAMES) for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
+  if (!process.env.ARR_GAMES) for (const mode of ARR_MODES) { if (ARR_MODE && mode !== ARR_MODE) continue; for (const [w, h] of ARR_PHONES) await arrangeStep(browser, w, h, true, mode); await arrangeStep(browser, 1280, 800, false, mode); }
   // whole games: one round of 祁东 on a phone and two of 冷江 on the desktop (the desktop is where a note lay on the player's own card). Four games of two rounds each made this
   // part 6 minutes of the CI's ui job; ARR_GAMES=1 ONLY=arrange runs only these
-  await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1); await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
+  if (!ARR_MODE || ARR_MODE === 'qidong') await arrangeGames(browser, 375, 620, true, 'qidong', 11, 1);
+  if (!ARR_MODE || ARR_MODE === 'lengjiang') await arrangeGames(browser, 1280, 800, false, 'lengjiang', 14, 2);
 }
 // ---- window.__app (ONLY=facade): the way browser checks read the page and press its buttons (facade.js) --------------------------------------
 // state() agrees with the page (the screen, the rule set and switches on the start page, the hand on the table, the question's buttons, the result page), is plain JSON,

@@ -89,8 +89,10 @@ jobs:
         with:
           node-version: 22
       - run: ${{ matrix.part == 'quick' && 'node test/quick.js --jobs 4' || format('npm run test:{0}', matrix.part) }}
-  # Each browser script runs as its own job, so a run waits for the longest script (test/ui.js, about 10 minutes) instead of all of them one after another.
-  # Together the jobs run exactly what `npm run test:ui` runs (test/ui.js as three jobs, ui-1 to ui-3: see test/ui-1.js).
+  # The browser checks run as several jobs, so a run waits for the longest job instead of all of them one after another.
+  # Chromium: the ten jobs of test/ui-shards.js, which together run exactly what `npm run test:ui` runs (test/ui-shards.js checks that, and that the names here are its jobs).
+  # WebKit (never on a pull request without the `full` label): the scripts themselves, test/ui.js as three jobs (ui-1 to ui-3: see test/ui-1.js).
+  # A full run is 20 jobs with these 15, the most a free account runs at the same time.
   # The jobs run inside the official Playwright image (browsers, system libraries and fonts included), so nothing is installed from apt while the job runs:
   # on the runner, `npx playwright install --with-deps` sometimes found no Ubuntu package index at all (the install then failed) or stalled for 20 to 45 minutes on a slow mirror.
   ui:
@@ -106,11 +108,39 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.changes.outputs.browsers) }}
-        script: [ui-1, ui-2, ui-3, ui-ting, ui-tutorial, ui-notrim]
-        # test/ui-notrim.js does nothing for WebKit (only Chromium squeezes punctuation): eight minutes of installing a browser to print one line
+        script: [start, deep-qidong, deep-lengjiang, pao, fly, arrange-qidong, arrange-lengjiang, saves, ting-switches, tutorial, ui-1, ui-2, ui-3, ui-ting, ui-tutorial]
+        # the first ten are Chromium's, the ui-... five are WebKit's (test/ui-notrim.js, in Chromium's `tutorial`, does nothing for WebKit: only Chromium squeezes punctuation)
         exclude:
           - browser: webkit
-            script: ui-notrim
+            script: start
+          - browser: webkit
+            script: deep-qidong
+          - browser: webkit
+            script: deep-lengjiang
+          - browser: webkit
+            script: pao
+          - browser: webkit
+            script: fly
+          - browser: webkit
+            script: arrange-qidong
+          - browser: webkit
+            script: arrange-lengjiang
+          - browser: webkit
+            script: saves
+          - browser: webkit
+            script: ting-switches
+          - browser: webkit
+            script: tutorial
+          - browser: chromium
+            script: ui-1
+          - browser: chromium
+            script: ui-2
+          - browser: chromium
+            script: ui-3
+          - browser: chromium
+            script: ui-ting
+          - browser: chromium
+            script: ui-tutorial
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -118,8 +148,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Browser checks (test/${{ matrix.script }}.js, ${{ matrix.browser }})
-        run: node test/${{ matrix.script }}.js
+      - name: Browser checks (${{ matrix.script }}, ${{ matrix.browser }})
+        run: ${{ matrix.browser == 'chromium' && format('node test/ui-shards.js {0}', matrix.script) || format('node test/{0}.js', matrix.script) }}
         env:
           BROWSERS: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7

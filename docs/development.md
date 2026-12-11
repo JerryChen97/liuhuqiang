@@ -163,8 +163,8 @@ GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏�
 
 | 触发 | 跑什么 |
 |---|---|
-| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`、`ui-notrim`）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
-| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 和 WebKit 的全部浏览器检查（WebKit 不跑 `ui-notrim`）。不会被取消 |
+| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十个任务，见下面“浏览器检查的分片”）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。不会被取消 |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
 
@@ -173,13 +173,32 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 | 改了什么 | 跑什么 |
 |---|---|
 | `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js`、`ui.js`（`test/tutorial.js` 用正则读 `ui.js` 的源码） | `lint`、`engine (quick)`、Chromium |
-| 页面文件（`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
+| 页面文件（`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`（含分片表 `test/ui-shards.js`）、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
 | `test/` 下其余文件 | `lint`、`engine (quick)` |
 | `eslint.config.js`、`tsconfig.json` | 只跑 `lint` |
 | `package-lock.json`、`.github/workflows/ci.yml`、`.github/ci-tiers.sh` | 全部，和 `main` 一样（含 WebKit、完整量）：新版 Playwright 和 CI 自己的改动，要在合并前就跑一遍 `main` 会跑的东西 |
 | `package.json`、`.github/` 下其余文件、不认识的文件或目录 | `lint`、`engine (quick)`、Chromium（多跑一遍好过漏掉） |
 
 没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
+
+浏览器检查的分片：PR 等的是最慢的那个浏览器任务，所以 Chromium 的检查按 `test/ui-shards.js` 里的表切成十个任务，每个任务 `node test/ui-shards.js <任务名>`，依次跑表里那几条命令（`ONLY=… node test/ui.js` 之类）。合起来恰好是 `npm run test:ui` 的全部，量不变：表里只许选跑哪几段，不许带改变量的开关。
+
+| 任务 | 跑什么 |
+|---|---|
+| `start` | `test/ui.js` 的 start、dealer、phone、zimo、results、melds、ring |
+| `deep-qidong` | `test/ui.js` 的 deep（祁东那一遍）、desktop、lengjiang |
+| `deep-lengjiang` | `test/ui.js` 的 deep（冷江那一遍）、speed、chi |
+| `pao` | `test/ui.js` 的 pao、lizhi、curside |
+| `fly` | `test/ui.js` 的 huwhy、facade、fly |
+| `arrange-qidong` | `test/ui.js` 的 arrange（祁东那一遍和祁东的整局）、multi |
+| `arrange-lengjiang` | `test/ui.js` 的 arrange（冷江那一遍和冷江的整局） |
+| `saves` | `test/ui.js` 的 saves；`test/ui-ting.js` 的整局里不点开关的四局 |
+| `ting-switches` | `test/ui-ting.js` 的整局里点了开局页开关的八局 |
+| `tutorial` | `test/ui-tutorial.js`；`test/ui-ting.js` 的 position、forced、labels、layout；`test/ui-notrim.js` |
+
+deep、arrange 和听牌的整局各由一个环境变量切成两半：`DEEP_MODE=qidong|lengjiang`、`ARR_MODE=qidong|lengjiang`（`test/ui.js`）、`TING_PLAY=plain|switches`（`test/ui-ting.js`）；不写就是全部，和以前一样，写错会报错退出。每个窗口、每一局的随机种子都是写死的，所以切开以后各半测的还是原来那些手牌。
+
+护栏：`node test/ui-shards.js`（不带任务名，不开浏览器；`npm test` 和 `test/quick.js` 里有，每个 Chromium 任务开头也先跑一遍）从 `test/ui.js`、`test/ui-ting.js` 的源码读出全部分段（`if (part('…'))` 那些行）和上面三个变量各有哪几半，要求每一段、每一半恰好在一个任务里，`npm run test:ui` 里的每个脚本都在表里，`ci.yml` 里 Chromium 的任务名和表一致。给 `test/ui.js` 加了新的一段却没放进表，它就红。WebKit 不走这张表，仍是 `test/ui-1.js`、`ui-2.js`、`ui-3.js`（`test/ui.js` 的三段）、`ui-ting.js`、`ui-tutorial.js` 五个任务：一次完整运行共 20 个任务，正好是免费账号同时能跑的上限，再加任务之前先算这个数。
 
 
 ## 静态检查

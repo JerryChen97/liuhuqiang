@@ -23,6 +23,8 @@
 //        BROWSERS=chromium,webkit node test/ui-ting.js
 //        ONLY=position,forced,labels node test/ui-ting.js   (just these parts of the run: position, forced, labels, layout, play; in that order. A name that is not one of these
 //                                                            stops the run with exit code 1 before anything is started)
+//        ONLY=play TING_PLAY=plain node test/ui-ting.js     (the real games in two halves: plain, the four games on the rule sets' own settings, or switches, the eight games with
+//                                                            start-page switches tapped; without TING_PLAY all twelve, as always. CI runs the halves as separate jobs: test/ui-shards.js)
 // Screenshots are written to test-output/ting-*.png. Exits 1 on any failure.
 const pw = require('playwright');
 require('./offline.js');                   // no web fonts from the network, and a watchdog
@@ -358,6 +360,9 @@ async function play(browser, name, w, h, phone, mode, sw) {
     const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
     if (unknown.length || (process.env.ONLY && !ONLY.length)) { console.error('ONLY=' + process.env.ONLY + ': ' + (unknown.length ? 'unknown part(s) ' + unknown.join(', ') : 'names no part') + '. The parts of this run: ' + PARTS.join(', ')); process.exit(1); }
   }
+  // TING_PLAY=plain|switches: one half of the real games (each game opens a page of its own, so a half plays what it does in the full run). Any other value stops the run: it would play nothing and still say "passed"
+  const TING_PLAYS = ['plain', 'switches'], TING_PLAY = process.env.TING_PLAY || '';
+  if (TING_PLAY && TING_PLAYS.indexOf(TING_PLAY) < 0) { console.error('TING_PLAY=' + TING_PLAY + ' is no half of the games. The halves: ' + TING_PLAYS.join(', ')); process.exit(1); }
   for (const name of (process.env.BROWSERS || 'chromium').split(',')) {
     const browser = await pw[name].launch();
     if (part('position')) {
@@ -383,21 +388,25 @@ async function play(browser, name, w, h, phone, mode, sw) {
       await layout(browser, name, 1280, 800, false, 'lengjiang', 2);
     }
     if (part('play')) {
-      await play(browser, name, 390, 700, true);
-      await play(browser, name, 1280, 800, false);
-      await play(browser, name, 390, 700, true, 'lengjiang');
-      await play(browser, name, 1280, 800, false, 'lengjiang');
-      // the start-page switches: both rule sets with 放炮必胡 and 打明跑 flipped from their own setting, through the real taps
-      await play(browser, name, 390, 700, true, 'lengjiang', ['must', 'ming']);
-      await play(browser, name, 1280, 800, false, 'lengjiang', ['must', 'ming']);
-      await play(browser, name, 1280, 800, false, 'qidong', ['must', 'ming']);
-      // 跑牌自己决定: the games must still match the engine's
-      await play(browser, name, 390, 700, true, undefined, ['paoauto']);
-      await play(browser, name, 1280, 800, false, undefined, ['paoauto']);
-      await play(browser, name, 390, 700, true, 'lengjiang', ['paoauto']);
-      // all four switches away from their own setting, through the real taps (the four switches of the start page together)
-      await play(browser, name, 390, 700, true, 'lengjiang', ['must', 'ming', 'paoauto']);
-      await play(browser, name, 1280, 800, false, 'qidong', ['must', 'ming', 'paoauto']);
+      if (!TING_PLAY || TING_PLAY === 'plain') {
+        await play(browser, name, 390, 700, true);
+        await play(browser, name, 1280, 800, false);
+        await play(browser, name, 390, 700, true, 'lengjiang');
+        await play(browser, name, 1280, 800, false, 'lengjiang');
+      }
+      if (!TING_PLAY || TING_PLAY === 'switches') {
+        // the start-page switches: both rule sets with 放炮必胡 and 打明跑 flipped from their own setting, through the real taps
+        await play(browser, name, 390, 700, true, 'lengjiang', ['must', 'ming']);
+        await play(browser, name, 1280, 800, false, 'lengjiang', ['must', 'ming']);
+        await play(browser, name, 1280, 800, false, 'qidong', ['must', 'ming']);
+        // 跑牌自己决定: the games must still match the engine's
+        await play(browser, name, 390, 700, true, undefined, ['paoauto']);
+        await play(browser, name, 1280, 800, false, undefined, ['paoauto']);
+        await play(browser, name, 390, 700, true, 'lengjiang', ['paoauto']);
+        // all four switches away from their own setting, through the real taps (the four switches of the start page together)
+        await play(browser, name, 390, 700, true, 'lengjiang', ['must', 'ming', 'paoauto']);
+        await play(browser, name, 1280, 800, false, 'qidong', ['must', 'ming', 'paoauto']);
+      }
     }
     await browser.close();
   }
