@@ -26,7 +26,8 @@ const CHECKS = [
   ['saves.js', '200'],           // rounds per rule set; `npm test`: 2000
   ['replay.js', '200'],          // rounds; `npm test`: 2000
   ['scorer-same.js'],
-  ['tutorial.js']
+  ['tutorial.js'],
+  ['ui-shards.js']           // no browser: every browser check is in exactly one CI job
 ];
 // Every check of `npm test` must be in CHECKS, and nothing else: a check added to package.json is added here as well.
 {

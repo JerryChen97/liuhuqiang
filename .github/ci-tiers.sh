@@ -20,7 +20,7 @@ case "$1" in
           lint=true engine=true ui=true full=true ;;
         engine.js|tutorial.js|stacks.js|view.js|saves.js|ui.js)    # rules, and page code that also has a no-browser check (test/tutorial.js reads ui.js)
           lint=true engine=true ui=true ;;
-        test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)   # browser checks
+        test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)   # browser checks (test/ui-shards.js too: every Chromium job starts with its check that no part is left out)
           lint=true ui=true ;;
         test/*) lint=true engine=true ;;                           # the other checks run without a browser
         */*) lint=true engine=true ui=true ;;                      # .github/, a new folder: unknown
