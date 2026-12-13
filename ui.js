@@ -38,7 +38,7 @@ function S(t, o) {
   if (o.cls) cls.push(o.cls);
   const tag = o.btn ? 'button' : 'div';
   const attr = (o.style ? ' style="' + o.style + '"' : '') + (o.btn ? ' data-t="' + t + '" data-g="' + o.g + '" data-k="' + o.k + '" aria-label="' + cname(t) + '"' + (o.dis ? ' disabled' : '') : '');
-  const inner = back ? '' : '<span>' + cname(t) + '</span>' + (o.two ? '<span class="u">' + cname(t) + '</span>' : '');
+  const inner = back ? '' : '<span>' + face(t) + '</span>' + (o.two ? '<span class="u">' + face(t) + '</span>' : '');
   return '<' + tag + ' class="' + cls.join(' ') + '"' + attr + '>' + inner + '</' + tag + '>';
 }
 function meldHtml(m, mine) {
@@ -165,7 +165,7 @@ function qdPart(x, r) {
   const calc = (q.xingTun ? '(' + q.tun + ' + ' + q.xingTun + ')' : q.tun + ' 囤') + ' × ' + q.fan + ' 番 = <b class="gold" style="font-size:26px">' + q.unit + '</b>';
   return '<div><div class="row" style="position:static;gap:18px">' + groupsHtml(x.h.groups, x.h.card) + '</div>' +
     '<div class="qd" data-hu="' + q.hu + '" data-tun="' + q.tun + '" data-xing="' + q.xingTun + '" data-fan="' + q.fan + '" data-unit="' + q.unit + '" style="margin-top:18px;font-size:15px;line-height:2;max-width:560px">' +
-    '<div>合计 <b class="gold" style="font-size:26px">' + q.hu + '</b> 胡息 = <b class="gold">' + q.tun + '</b> 囤' + (x.xing ? '　翻醒 <b class="xf">' + cname(x.xing.card) + '</b>，<span class="xf2">中 ' + x.xing.count + ' 张</span>' + (q.xingTun ? ' <span class="gold xf2">+' + q.xingTun + ' 囤</span>' : '') : '') + '</div>' +
+    '<div>合计 <b class="gold" style="font-size:26px">' + q.hu + '</b> 胡息 = <b class="gold">' + q.tun + '</b> 囤' + (x.xing ? '　翻醒 <b class="xf">' + dname(x.xing.card) + '</b>，<span class="xf2">中 ' + x.xing.count + ' 张</span>' + (q.xingTun ? ' <span class="gold xf2">+' + q.xingTun + ' 囤</span>' : '') : '') + '</div>' +
     '<div>名堂 ' + (q.names.length ? q.names.map((n) => '<span class="chip mtn" style="white-space:nowrap;color:#E8B84A">' + n.name + ' ' + n.fan + ' 番</span>').join(' ') + (q.names.length > 1 ? ' 共 ' + q.fan + ' 番' : '') : '<span class="mut">没有，算 1 番</span>') + '</div>' +
     '<div class="qdc">' + calc + '　' + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + ((N - 1) * q.unit) + '</b> 分（' + q.unit + ' × ' + (N - 1) + '）' : '每家付 <b class="gold">' + q.unit + '</b> 分') + '</div></div></div>';
 }
@@ -177,7 +177,7 @@ const qdTable = (r) => '<table style="border-collapse:collapse;min-width:260px">
 function multiHtml(r) {
   const v = SCORE_VIEW[G.scoring], n = r.winners.length;
   return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:14px"><h2 style="margin:0;white-space:nowrap;font:900 56px ' + SERIF + ';color:#E8B84A;letter-spacing:6px">一炮多响</h2>' +
-    '<span class="mut">' + NAMES[r.from] + ' 打出 ' + cname(r.h.card) + '，' + ['', '', '两', '三'][n] + '家同胡</span></div>' +
+    '<span class="mut">' + NAMES[r.from] + ' 打出 ' + dname(r.h.card) + '，' + ['', '', '两', '三'][n] + '家同胡</span></div>' +
     '<div class="mres">' + v.table(r) + r.winners.map((x) => '<div class="mw" data-w="' + x.winner + '" data-unit="' + x.unit + '" data-gain="' + x.pays[x.winner] + '" data-loss="' + (-x.pays[r.from]) + '">' +
       '<div class="mwh"><b class="gold">' + NAMES[x.winner] + ' 胡了</b>' + (x.winner === r.winner ? ' <span class="zh">下局庄</span>' : '') + ' <span class="mut">+' + x.pays[x.winner] + v.unit + '</span></div>' + v.part(x, r) + '</div>').join('') + '</div>' + v.banner();
 }
@@ -211,7 +211,7 @@ const SCORE_VIEW = {
     win(r, win) {
       const w = r.winner, cn = ['', '', '两', '三'][G.n - 1], op = r.h.opening;
       const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (op ? '' : r.from === w ? '自摸，' : NAMES[r.from] + ' 翻出，') + cn + '家各付一份';
-      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">' + (op ? '起手 ' + (op === '3ti' ? '3 提' : '5 坎') + '，直接胡' : '胡 ' + cname(r.h.card)) + ' · ' + how + '</span></div>' +
+      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">' + (op ? '起手 ' + (op === '3ti' ? '3 提' : '5 坎') + '，直接胡' : '胡 ' + dname(r.h.card)) + ' · ' + how + '</span></div>' +
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
     },
     chip: () => '',
@@ -226,7 +226,7 @@ const SCORE_VIEW = {
     huangMore: (r) => fpTable(r) + fpBanner(),
     win(r, win) {
       const w = r.winner, how = r.src === 'discard' ? NAMES[r.from] + ' 放炮' : r.from === w ? '自摸' : NAMES[r.from] + ' 翻出（堂出）';
-      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">胡 ' + cname(r.h.card) + ' · ' + how + '</span></div>' +
+      return '<div style="display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:20px">' + win + '<span class="mut">胡 ' + dname(r.h.card) + ' · ' + how + '</span></div>' +
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + fpPart(r, r) + fpTable(r) + '</div>' + fpBanner();
     },
     chip: () => '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>',
@@ -257,6 +257,8 @@ function startHtml() {
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     // 电脑出牌速度: one of three, not a rule (choosing a rule set leaves it alone). Each button has its own data-act so that render() gives the focus back to the one that was pressed
     '<div class="spd" role="group" aria-label="电脑出牌速度"><span>电脑出牌速度</span>' + Object.keys(SPEEDS).map((k) => '<button class="chip tog" data-act="spd-' + k + '" data-speed="' + k + '" aria-pressed="' + (U.speed === k) + '">' + SPEED_NAME[k] + '</button>').join('') + '</div>' +
+    // 牌面: not a rule either (faces.js). 汉字 or 数字, the international faces: 1..10 for the small cards, I..X for the big ones
+    '<div class="spd fcs" role="group" aria-label="牌面"><span>牌面</span>' + Object.keys(FACES).map((k) => '<button class="chip tog" data-act="face-' + k + '" data-face="' + k + '" aria-pressed="' + (FACE === k) + '">' + FACES[k] + (k === 'intl' ? ' <span class="fsm">' + faceSvg(0) + faceSvg(10) + '</span>' : '') + '</button>').join('') + '</div>' +
     // 自动理牌: not a rule either. Off: the player moves the hand cards between the stacks
     '<div class="arw"><span>手牌</span><button class="chip tog" data-act="autoarr" role="switch" aria-checked="' + U.auto + '" aria-label="自动理牌：' + (U.auto ? '开' : '关，自己理牌') + '">自动理牌：' + (U.auto ? '开' : '关（自己理）') + '</button></div>' +
     (m.id === 'lengjiang' ? '<p class="mut" style="margin:10px 0 0;font-size:13px;line-height:1.6">按当地的一种打法算放炮罚，只有一个来源，没有和更多人核对；没说到的先按暂定的做。</p>' : '') + '</div>' +
@@ -290,7 +292,7 @@ function curHtml(x, y, size) {
 // ---- phone (portrait) layout: 480 wide virtual stage, height follows the screen ----
 function T(t, cls, style) {
   const back = t == null || t < 0;
-  return '<div class="t' + (back ? ' bk' : red(t) ? ' r' : '') + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') + '>' + (back ? '' : cname(t)) + '</div>';
+  return '<div class="t' + (back ? ' bk' : red(t) ? ' r' : '') + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') + '>' + (back ? '' : face(t)) + '</div>';
 }
 function meldT(m, mine, dir) {
   let show = m.cards;
@@ -337,7 +339,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="height:' + (maxRows * 32) + 'px">' + packed[i].map((row) => '<div style="display:flex;gap:8px;align-items:center;height:30px;margin-bottom:2px">' + row.map((m) => meldT(m, false, 'hz')).join('') + '</div>').join('') + '</div>' +
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
   const acts = t === 'discard'
-    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + cname(U.sel.t) : '先点一张牌') + '</button>'
+    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) +
@@ -419,13 +421,13 @@ function draw() {
   let hint = '';
   if (t === 'hu') hint = (p.h.opening ? '起手 ' + (p.h.opening === '3ti' ? '3 提' : '5 坎') + '，直接胡（天胡），' : '可以胡，') + '<b class="gold">' + p.h.hu + ' 胡息</b>' + pfNote();
   if (t === 'hu' && p.also && p.also.length) hint += '<br><span class="cpn mhn">' + p.also.map((i) => NAMES[i]).join('、') + ' 也胡这张（一炮多响）</span>';
-  else if (t === 'peng') hint = '要碰 <b class="gold">' + cname(p.c) + '</b> 吗？';
-  else if (t === 'pao') hint = '要跑 <b class="gold">' + cname(p.c) + '</b> 吗？';
-  else if (t === 'chi') hint = '要吃 <b class="gold">' + cname(p.c) + '</b> 吗？';
+  else if (t === 'peng') hint = '要碰 <b class="gold">' + dname(p.c) + '</b> 吗？';
+  else if (t === 'pao') hint = '要跑 <b class="gold">' + dname(p.c) + '</b> 吗？';
+  else if (t === 'chi') hint = '要吃 <b class="gold">' + dname(p.c) + '</b> 吗？';
   if (t === 'chi' && p.plans.length > 1) hint += '<br><span class="cpn">有 ' + p.plans.length + ' 种吃法，点「吃」来选</span>';
   if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
   if (t === 'chi' && p.plans.length === 1) hint += chiPlanHtml(p);
-  else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + cname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
+  else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + dname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
   if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
   st.innerHTML =
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
@@ -461,15 +463,15 @@ const io = {
     U.arrNote = ''; U.svNote = '';
     if (U.lzNote > 0) U.lzNote--;
     if (type === 'deal' || type === 'win' || type === 'huang') { U.lizhi = null; U.lzNote = 0; U.over = type !== 'deal'; } else lzCheck();
-    if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + cname(d.shown);
-    else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + cname(d.c) + '</b>';
-    else if (type === 'discard') U.msg = n + '打出 <b>' + cname(d.c) + '</b>';
-    else if (type === 'meld') U.msg = n + ' <b class="gold">' + KIND[d.kind] + '</b> ' + cname(d.c);
+    if (type === 'deal') U.msg = '第 ' + G.round + ' 局，' + NAMES[d.dealer] + '坐庄，挡底 ' + dname(d.shown);
+    else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + dname(d.c) + '</b>';
+    else if (type === 'discard') U.msg = n + '打出 <b>' + dname(d.c) + '</b>';
+    else if (type === 'meld') U.msg = n + ' <b class="gold">' + KIND[d.kind] + '</b> ' + dname(d.c);
     else if (type === 'buzhang') U.msg = n + '补张';
-    else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + cname(d.c) + '</b>，落到' + n + '的弃牌'; }
-    else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : cname(d.h.card));
+    else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + dname(d.c) + '</b>，落到' + n + '的弃牌'; }
+    else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : dname(d.h.card));
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
-    else if (type === 'penalty') U.msg = n + '不胡 <b>' + cname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
+    else if (type === 'penalty') U.msg = n + '不胡 <b>' + dname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d);
     if ((type === 'flip' || type === 'discard') && !snap) U.curIn = G.cur;      // this redraw slides the card in from its owner's side; with 飞牌 on, the card flies instead
@@ -528,6 +530,7 @@ document.addEventListener('click', (e) => {
   }
   if (act === 'next') { if (U.next) U.next(); return; }
   if (b.dataset.speed) { setSpeed(b.dataset.speed); render(); return; }
+  if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
   if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true }; U.lzNote = 0; render(); return; }

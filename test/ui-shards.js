@@ -12,7 +12,7 @@ const SHARDS = {
   'deep-qidong': [['ui.js', { ONLY: 'deep,desktop,lengjiang', DEEP_MODE: 'qidong' }]],
   'deep-lengjiang': [['ui.js', { ONLY: 'deep,speed,chi', DEEP_MODE: 'lengjiang' }]],
   'pao': [['ui.js', { ONLY: 'pao,lizhi,curside' }]],
-  'fly': [['ui.js', { ONLY: 'huwhy,facade,fly' }]],
+  'fly': [['ui.js', { ONLY: 'huwhy,facade,fly,faces' }]],
   'arrange-qidong': [['ui.js', { ONLY: 'arrange,multi', ARR_MODE: 'qidong' }]],
   'arrange-lengjiang': [['ui.js', { ONLY: 'arrange', ARR_MODE: 'lengjiang' }]],
   'saves': [['ui.js', { ONLY: 'saves' }], ['ui-ting.js', { ONLY: 'play', TING_PLAY: 'plain' }]],

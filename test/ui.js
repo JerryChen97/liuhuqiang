@@ -1613,6 +1613,58 @@ async function speedChecks(browser, name) {
   await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
 }
+// ---- 牌面 数字 (faces.js): the international faces ----
+// A new player's page shows 汉字 faces; 数字 on the start page draws every card face as its glyph (1..10, I..X) in the hand, on the table and on the phone, keeps the
+// cards' Chinese aria-labels, colours 二 七 十 / 贰 柒 拾 red, is remembered, and ?faces=zh / ?faces=intl in the address win over what is stored without storing anything.
+const FACE_READ = "({ stored: localStorage.getItem('hnzp.faces.v1'), face: FACE, pressed: [...document.querySelectorAll('#stage [data-face]')].filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.dataset.face) })";
+const FACE_TILES = `(() => {
+  const st = document.querySelector('#stage'), tiles = [...st.querySelectorAll('.s:not(.bk), .t:not(.bk)')];
+  const glyph = tiles.filter((x) => x.querySelector('svg.g')), text = tiles.filter((x) => !x.querySelector('svg.g') && /[一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]/.test(x.textContent));
+  const bad = glyph.filter((x) => { const r = x.querySelector('svg.g').getBoundingClientRect(), b = x.getBoundingClientRect(); return !(r.width > 4 && r.height > 4 && r.left >= b.left - 1 && r.right <= b.right + 1 && r.top >= b.top - 1 && r.bottom <= b.bottom + 1); }).length;
+  const red = glyph.filter((x) => x.classList.contains('r')).map((x) => getComputedStyle(x.querySelector('svg.g')).stroke), black = glyph.filter((x) => !x.classList.contains('r')).map((x) => getComputedStyle(x.querySelector('svg.g')).stroke);
+  const labels = [...st.querySelectorAll('.fan .s[aria-label]')].map((x) => x.getAttribute('aria-label'));
+  return { glyph: glyph.length, text: text.length, bad, red: [...new Set(red)], black: [...new Set(black)], labels };
+})()`;
+async function facesPage(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' faces';
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  let r = await pg.evaluate(FACE_READ);
+  if (r.face !== 'zh' || r.stored !== null || r.pressed.join() !== 'zh') fail(tag, 'a new player\'s page: want 汉字 pressed and nothing stored, got ' + JSON.stringify(r));
+  // 汉字: the table has characters and no glyph
+  await swPress(pg, isPhone, tag, 'start with 汉字', '[data-act=start]'); await pg.waitForTimeout(400);
+  let t = await pg.evaluate(FACE_TILES);
+  if (t.glyph || !t.text) fail(tag, '汉字 table: ' + t.glyph + ' glyph faces and ' + t.text + ' character faces');
+  // 数字, chosen on the start page
+  await pg.goto(URL); await pg.waitForTimeout(300);
+  await swPress(pg, isPhone, tag, 'choose 数字', '[data-face=intl]');
+  r = await pg.evaluate(FACE_READ);
+  if (r.face !== 'intl' || r.stored !== 'intl' || r.pressed.join() !== 'intl') fail(tag, 'after choosing 数字: ' + JSON.stringify(r));
+  await swPress(pg, isPhone, tag, 'start with 数字', '[data-act=start]'); await pg.waitForTimeout(400);
+  t = await pg.evaluate(FACE_TILES);
+  if (!t.glyph || t.text) fail(tag, '数字 table: ' + t.glyph + ' glyph faces and ' + t.text + ' character faces (want glyphs only)');
+  if (t.bad) fail(tag, '数字 table: ' + t.bad + ' glyphs empty or outside their card');
+  if (t.red.length && t.red.join() !== 'rgb(194, 49, 31)') fail(tag, 'red cards draw their glyph in ' + t.red.join(' / '));
+  if (t.black.some((c) => c === 'rgb(194, 49, 31)')) fail(tag, 'a black card draws its glyph red');
+  if (t.labels.some((l) => !/^[一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]$/.test(l))) fail(tag, 'hand cards lost their Chinese labels: ' + t.labels.join(' '));
+  // remembered; the address wins and stores nothing
+  await pg.goto(URL); await pg.waitForTimeout(300); r = await pg.evaluate(FACE_READ);
+  if (r.face !== 'intl') fail(tag, 'reload with 数字 stored opens on ' + r.face);
+  await pg.goto(URL + '&faces=zh'); await pg.waitForTimeout(300); r = await pg.evaluate(FACE_READ);
+  if (r.face !== 'zh' || r.stored !== 'intl') fail(tag, '?faces=zh with 数字 stored: ' + JSON.stringify(r));
+  await pg.evaluate("localStorage.removeItem('hnzp.faces.v1')");
+  for (const q of ['&faces=INTL', '&faces=', '&faces=en']) { await pg.goto(URL + q); await pg.waitForTimeout(250); r = await pg.evaluate(FACE_READ); if (r.face !== 'zh' || r.stored !== null) fail(tag, q + ' with nothing stored: ' + JSON.stringify(r)); }
+  await pg.goto(URL + '&faces=intl'); await pg.waitForTimeout(250); r = await pg.evaluate(FACE_READ);
+  if (r.face !== 'intl' || r.stored !== null) fail(tag, '?faces=intl with nothing stored: ' + JSON.stringify(r));
+  await checkPanel(pg, tag, 'start page with the 牌面 row');
+  await ctx.close();
+}
+async function facesChecks(browser, name) {
+  await facesPage(browser, name, 390, 700, true);
+  await facesPage(browser, name, 320, 568, true);
+  await facesPage(browser, name, 1280, 800, false);
+}
 // ---- why 胡 is grey ----
 // While 吃 / 碰 is asked the 胡 button is grey. The 胡息 bar counts only the melds on the table and the 坎 in hand, so a full bar does not mean the card wins:
 // the question gets one more small line that says why (.why, written by huWhy in ui.js from the engine's read-only checkHu). The positions are built by hand around
@@ -3387,6 +3439,7 @@ async function savesChecks(browser) {
     if (part('melds')) { await melds(browser, 390, 700, true); await melds(browser, 1280, 800, false); }
     if (part('pao')) await paoChecks(browser, name);
     if (part('speed')) await speedChecks(browser, name);
+    if (part('faces')) await facesChecks(browser, name);
     if (part('huwhy')) await huWhyChecks(browser);
     if (part('chi')) await chiChecks(browser);
     if (part('facade')) await facadeChecks(browser);

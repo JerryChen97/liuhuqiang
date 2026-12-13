@@ -32,7 +32,7 @@ function tingHtml(cols) {
   }
   const good = U.pending.opts.filter((t) => tingLeft(opts[t])); // worth playing: something it waits for can still turn up
   if (U.sel) {
-    const ws = opts[U.sel.t] || [], c = '打 <b>' + cname(U.sel.t) + '</b>';
+    const ws = opts[U.sel.t] || [], c = '打 <b>' + dname(U.sel.t) + '</b>';
     if (tingOn(ws)) return '<div class="tgh">' + c + ' <b class="gold">听牌</b> 共 <b>' + tingLeft(ws) + '</b> 张</div>' + tingCells(ws, max);
     if (ws.length) return '<div class="tgh">' + c + '：' + why(ws) + '</div>' + tingCells(ws, max);
     return good.length ? '<div class="tgh">' + c + ' 不听牌</div>' : '';

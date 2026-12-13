@@ -25,9 +25,9 @@ function lzCheck() {
 // 自动胡: 立直 starts with it on (U.lizhi.auto), and the 自动胡 switch beside the 立直中 mark (lzAuto) turns it off and on. While it is on a 胡 question is not put: one line on the table,
 // the wait of lzPass, then the answer of the 胡 button (io.askHu). Off, the question is asked as before. It lives and dies with U.lizhi, so every new 立直 starts with it on again.
 // Where the switch is: on the desktop right of the 胡息 row; on the phone at the right end of the 胡息 line, where "/ 起胡 N" is otherwise (the tick on the bar under it still marks 起胡).
-async function lzHu(c, h, also) { U.msg = lzName() + '中，自动胡' + (c != null ? ' <b>' + cname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c, also }); }      // 自动胡 or 立直 taken off during the wait: asked as always
+async function lzHu(c, h, also) { U.msg = lzName() + '中，自动胡' + (c != null ? ' <b>' + dname(c) + '</b>' : ''); render(); await sleep(450); return U.lizhi && U.lizhi.auto ? true : ask({ type: 'hu', h, c, also }); }      // 自动胡 or 立直 taken off during the wait: asked as always
 const lzAuto = (style) => (U.lizhi ? '<button class="chip lza" data-act="lzauto" role="switch" aria-checked="' + !!U.lizhi.auto + '" aria-label="' + lzName() + '中自动胡牌：' + (U.lizhi.auto ? '开' : '关') + '，点一下' + (U.lizhi.auto ? '关掉' : '打开') + '" style="' + style + '">自动胡：' + (U.lizhi.auto ? '开' : '关') + '</button>' : '');
-async function lzPass(word, c, answer) { U.msg = lzName() + '中，不' + word + ' <b>' + cname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
+async function lzPass(word, c, answer) { U.msg = lzName() + '中，不' + word + ' <b>' + dname(c) + '</b>，自动过'; render(); await sleep(450); return answer; }
 // the line under the table's message after 立直 ended by itself; not while a question is asked (its own lines need the room)
 const lzNote = (t) => (U.lzNote > 0 && (!t || t === 'discard') ? '<br><b class="gold lzn">' + U.lzWhy + '</b>' : '');
 const lzTag = () => (U.lizhi ? ' <span class="zh lzt">' + lzName() + '中</span>' : '');

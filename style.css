@@ -149,3 +149,7 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .sva{flex:none;display:flex;gap:6px}.sva .tog{border:0;cursor:pointer;height:32px;padding:0 12px;white-space:nowrap}
 .svin{width:100%;box-sizing:border-box;height:36px;padding:0 10px;border:0;border-radius:8px;background:#EFEADB;color:#1E3B35;font:inherit;font-size:16px}
 .ph .svi{flex-direction:column;align-items:stretch;gap:8px}.ph .svt b{font-size:17px}.ph .svt small{font-size:13px}.ph .sva .tog{height:46px;flex:1 1 0}
+/* 牌面 数字 (faces.js): the glyph is an svg the size of the character it replaces, its stroke the card's colour (.r: red). .fsm: the two small glyphs on the start page's 数字 button */
+.g{display:block;width:1em;height:.94em;overflow:visible;fill:none;stroke:currentColor;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round}
+.t .g{display:inline-block;vertical-align:-.12em}
+.fsm{display:inline-flex;gap:2px;vertical-align:-.15em}.fsm .g{display:inline-block;width:.9em;height:.85em;stroke-width:3.6}
