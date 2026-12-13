@@ -120,6 +120,7 @@ const BAD_WHY = {
   'melds that are no list': [(d) => { d.players[0].melds = {}; }, '门子'], '21 melds': [(d) => { d.players[0].melds = Array(21).fill({ kind: 'peng', t: 0, cards: [0, 0, 0], hu: 1 }); }, '门子'],
   'a meld of two cards': [(d) => { d.players[0].melds.push({ kind: 'chi', t: -1, cards: [0, 1], hu: 0 }); }, '门子'],
   'a 吃 of four cards': [(d) => { d.players[0].melds.push({ kind: 'chi', t: -1, cards: [0, 1, 2, 2], hu: 0 }); }, '门子'],
+  'a 吃 whose taken card is not in it': [(d) => { d.players[0].melds.push({ kind: 'chi', t: 5, cards: [0, 1, 2], hu: 0 }); }, '门子'],
   'a 碰 of four cards': [(d) => { d.players[0].melds.push({ kind: 'peng', t: 3, cards: [3, 3, 3, 3], hu: 1 }); }, '门子'],
   'a 提 of three cards': [(d) => { d.players[0].melds.push({ kind: 'ti', t: 3, cards: [3, 3, 3], hu: 9 }); }, '门子'],
   'a 跑 of three cards': [(d) => { d.players[0].melds.push({ kind: 'pao', t: 3, cards: [3, 3, 3], hu: 6 }); }, '门子'],

@@ -650,7 +650,7 @@ async function desktop(browser, name, mode, pao) {          // pao === false: �
   await ctx.close();
 }
 
-// Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up.
+// Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up. The card a 吃 took wears a gold ring (.tk), on every seat.
 // Which card shows, and where it sits, is checked too, tile by tile (· is a back): the one face-up tile of a 偎 or 提 is that meld's own card and comes last. The result
 // overlay shows every card face up.
 async function melds(browser, w, h, isPhone) {
@@ -658,17 +658,19 @@ async function melds(browser, w, h, isPhone) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
-  const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }];
+  const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }, { kind: 'chi', t: 13, cards: [12, 13, 14], hu: 0 }];
   await pg.evaluate((M) => { setSeats(4); U.started = true; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1; U.pending = null; U.result = null; for (const p of G.players) p.melds = JSON.parse(JSON.stringify(M)); render(); }, M);
   // [kind, tiles drawn, tiles face down, the tiles from first to last] for every meld, the player's own and the three computers'
   const seen = await pg.evaluate((isPhone) => {
-    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length, [...m.querySelectorAll('.s, .t')].map((e) => (e.classList.contains('bk') ? '·' : e.textContent)).join('')];
+    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length, [...m.querySelectorAll('.s, .t')].map((e) => (e.classList.contains('bk') ? '·' : e.textContent)).join(''),
+      [...m.querySelectorAll('.s, .t')].map((e, i) => (e.classList.contains('tk') && getComputedStyle(e).boxShadow.indexOf('232, 184, 74') >= 0 ? i : -1)).filter((i) => i >= 0).join() || '-'];
     if (isPhone) return { own: [...document.querySelectorAll('#stage .mt.col')].map(info), opp: [...document.querySelectorAll('#stage .mt.hz')].map(info) };
     const mine = [...document.querySelectorAll('#stage .mut')].find((e) => e.textContent === '我的亮牌').nextElementSibling, all = [...document.querySelectorAll('#stage .md')];
     return { own: all.filter((m) => mine.contains(m)).map(info), opp: all.filter((m) => !mine.contains(m)).map(info) };
   }, isPhone);
-  // M above: 偎 of 六 (card 5), 提 of 八 (7), 跑 of 九 (8), 碰 of 四 (3), 吃 一二三
-  const want = [['偎', 3, 2, '··六'], ['提', 4, 3, '···八'], ['跑', 4, 0, '九九九九'], ['碰', 3, 0, '四四四'], ['吃', 3, 0, '一二三']];
+  // M above: 偎 of 六 (card 5), 提 of 八 (7), 跑 of 九 (8), 碰 of 四 (3), 吃 一二三 as an old save has it (no taken card), 吃 叁肆伍 that took 肆.
+  // The last entry: which tile wears the gold ring of the card a 吃 took (- for none)
+  const want = [['偎', 3, 2, '··六', '-'], ['提', 4, 3, '···八', '-'], ['跑', 4, 0, '九九九九', '-'], ['碰', 3, 0, '四四四', '-'], ['吃', 3, 0, '一二三', '-'], ['吃', 3, 0, '叁肆伍', '1']];
   if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
   if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.opp) + ', want the same three times');
   await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 7, pays: [21, 0, 0, -21], qd: { hu: 25, tun: 7, xingTun: 0, reds: 1, names: [], fan: 1, unit: 7 } }; render(); });

@@ -178,7 +178,7 @@ const io = {
     }
     let r = Math.random() > PASS ? E.AI.chi(pl, c, plans) : null;
     if (Math.random() < 0.3) r = plans[Math.floor(Math.random() * plans.length)];
-    if (!r) T.noChi[p].add(c); return r;
+    if (!r) T.noChi[p].add(c); T.chiPlan = r; return r;
   },
   askDiscard: async (p, opts) => {
     inc('askDiscard');
@@ -254,6 +254,8 @@ const io = {
       if (T.expClaim && !g.paoAuto && d.kind === 'pao') inc('paoOfADeadSeatNotAsked');
       declinedCheck('meld');
       inc('meld:' + d.kind);
+      // the 吃 melds are the plan that was chosen, in its order; the first keeps the card that was taken in t (the table rings it), the groups 比牌 adds have t -1
+      if (d.kind === 'chi') { const n = T.chiPlan ? T.chiPlan.length : 1, ms = g.players[d.p].melds.slice(-n); if (!T.chiPlan || ms.some((m, i) => m.kind !== 'chi' || m.t !== (i ? -1 : d.c) || m.cards.join() !== T.chiPlan[i].join())) viol('chiTakenCard', { d, ms, plan: T.chiPlan }); }
       if (d.p !== T.lastOut.P) T.everOut[T.lastOut.P].add(T.lastOut.c);
       if (g.mingPao && d.kind === 'pao' && T.lastOut.type === 'discard' && T.weiBefore) { T.mingpao[T.lastOut.P] = true; inc('mingpao'); }
       // the 打明跑 mark is the engine's, the tracker above is written from the rule: only a 跑 that happened marks, and only the discarder

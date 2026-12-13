@@ -16,6 +16,7 @@ body{font-family:'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-s
 .md .s,.ds .s{position:relative;width:28px;height:70px;border-radius:5px;font-size:19px;padding:5px 0;justify-content:flex-start}
 .md .s+.s{margin-top:-46px}.ds{opacity:.9;margin-bottom:4px}.ds .s{height:36px;flex:none}
 .ds .s.new{box-shadow:0 0 0 2px #E8B84A}
+.md .s.tk,.mt .t.tk{box-shadow:0 0 0 2px #E8B84A}
 #stage button:focus-visible{outline:3px solid #7FD4FF;outline-offset:2px}
 .row{position:absolute;display:flex;gap:12px;align-items:flex-start}
 .lab{font-size:12px;color:#C9D3CB;margin-top:6px;white-space:nowrap}
