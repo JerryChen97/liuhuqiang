@@ -5,7 +5,7 @@
 // Only the face changes: the cards, the rules and every aria-label keep the Chinese names (cname), so nothing a check or a screen reader reads moves.
 // The choice is made on the start page (牌面 row) and remembered in localStorage; ?faces=zh or ?faces=intl in the address opens the page on that one
 // whatever is stored, and stores nothing (anything else there is ignored).
-/* exported setFace dname face */      // used by ui.js, ting.js, lizhi.js
+/* exported setFace, dname, face */      // used by ui.js, ting.js, lizhi.js
 const FACE_PATHS = [
   'M10 8 L16 3 V25 M9 25 H23', 'M7 8 Q8 3 16 3 Q25 3 25 10 Q25 14 18 18 L7 25 H25', 'M8 5 Q16 1 22 5 Q28 11 17 14 Q28 15 25 21 Q22 29 7 24',
   'M21 25 V3 L6 18 H27', 'M25 3 H9 L8 13 Q16 10 22 14 Q29 20 21 25 Q14 29 7 23',
