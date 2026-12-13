@@ -1648,6 +1648,11 @@ async function facesPage(browser, name, w, h, isPhone) {
   if (t.red.length && t.red.join() !== 'rgb(194, 49, 31)') fail(tag, 'red cards draw their glyph in ' + t.red.join(' / '));
   if (t.black.some((c) => c === 'rgb(194, 49, 31)')) fail(tag, 'a black card draws its glyph red');
   if (t.labels.some((l) => !/^[一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾]$/.test(l))) fail(tag, 'hand cards lost their Chinese labels: ' + t.labels.join(' '));
+  // the label of a meld says 胡 after its 胡息 (碰 3胡), so that with 数字 faces the number is not read as a card; a meld worth nothing has no number
+  const labs = await pg.evaluate(() => { const lab = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d.querySelector('.lab, .lab2').textContent; };
+    const peng = { kind: 'peng', t: 15, cards: [15, 15, 15], hu: 3 }, chi = { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 };
+    return [peng, chi].map((m) => [lab(meldHtml(m)), lab(meldT(m, false, 'hz')), lab(meldT(m, true, 'col'))].join('|')); });
+  if (labs.join(' / ') !== '碰 3胡|碰 3胡|碰 3胡 / 吃|吃|吃') fail(tag, 'meld labels read ' + labs.join(' / ') + ', want 碰 3胡 on the desktop and the phone, and 吃 alone for a 吃 worth 0');
   // remembered; the address wins and stores nothing
   await pg.goto(URL); await pg.waitForTimeout(300); r = await pg.evaluate(FACE_READ);
   if (r.face !== 'intl') fail(tag, 'reload with 数字 stored opens on ' + r.face);

@@ -45,7 +45,7 @@ function meldHtml(m, mine) {
   let show = m.cards;
   if (m.kind === 'wei') show = [-1, -1, m.t];
   if (m.kind === 'ti') show = [-1, -1, -1, m.t];
-  return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + ' 胡' : '') + '</div></div>';
+  return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</div></div>';
 }
 // every discard stays visible: two rows of short strips, squeezed closer when a seat has many
 function discHtml(i, right) {
@@ -132,7 +132,7 @@ function chiPlanHtml(p) {
 }
 function groupsHtml(groups, mark) {
   let left = 1;
-  return groups.map((g) => '<div class="md">' + g.cards.map((t) => S(t, { cls: t === mark && left-- > 0 ? 'hl' : '' })).join('') + '<div class="lab">' + KIND[g.kind] + '</div><div class="lab ' + (g.hu ? 'gold' : '') + '" style="font-size:15px;font-weight:700;margin-top:2px">' + g.hu + '</div></div>').join('');
+  return groups.map((g) => '<div class="md">' + g.cards.map((t) => S(t, { cls: t === mark && left-- > 0 ? 'hl' : '' })).join('') + '<div class="lab">' + KIND[g.kind] + '</div><div class="lab ' + (g.hu ? 'gold' : '') + '" style="font-size:15px;font-weight:700;margin-top:2px">' + g.hu + '胡</div></div>').join('');
 }
 const SERIF = "'Noto Serif SC','Songti SC','STSong','SimSun',serif";
 // 放炮罚: the hands of one match add up; this table is the running 胡息 and, once somebody reaches 100, the settlement
@@ -298,7 +298,7 @@ function meldT(m, mine, dir) {
   let show = m.cards;
   if (m.kind === 'wei') show = [-1, -1, m.t];
   if (m.kind === 'ti') show = [-1, -1, -1, m.t];
-  return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu : '') + '</span></div>';
+  return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</span></div>';
 }
 function discT(i, W, right, rows) {
   const d = G.players[i].discards, per = Math.max(Math.floor(W / 26), Math.ceil(d.length / rows));
@@ -315,7 +315,7 @@ function discT(i, W, right, rows) {
 function packMelds(melds, W) {
   const rows = []; let cur = [], used = 0;
   for (const m of melds) {
-    const w = 24 * m.cards.length + 2 + 11 + (m.hu ? 3 + 7 * String(m.hu).length : 0) + 10;
+    const w = 24 * m.cards.length + 2 + 11 + (m.hu ? 3 + 7 * String(m.hu).length + 11 : 0) + 10;      // label 碰 3胡: 胡 is 11 px
     if (cur.length && used + 8 + w > W) { rows.push(cur); cur = []; used = 0; }
     used += (cur.length ? 8 : 0) + w; cur.push(m);
   }
