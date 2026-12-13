@@ -1,6 +1,6 @@
 // 立直: moved here from ui.js as it was. A classic script that shares the page's global scope; index.html loads it after ui.js (nothing here runs while the page loads:
 // ui.js calls these only once a game is on).
-/* exported lzCheck, lzHu, lzAuto, lzPass, lzNote, lzTag, lzSeals */      // used by ui.js
+/* exported lzCheck, lzHu, lzAuto, lzPass, lzNote, lzTag, lzSeals, lzEarly */      // used by ui.js
 // ---- 立直: a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is saved with the game, its 自动胡 too (saves.js) ----
 // While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
 // 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
@@ -12,6 +12,9 @@
 // What the player reads for it: 冷江 players call it 听牌, so every word on the table for it is 听牌 there (button, mark, lines, labels); 祁东 keeps 立直. The code and its comments say 立直 throughout.
 const lzName = () => (G && G.mode && G.mode.id === 'lengjiang' ? '听牌' : '立直');
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
+// 两立直 (祁东): 立直 said early enough counts toward it. Early: the player has discarded at most once and the engine still has the wait the hand had at the first
+// discard (Game.lzWait; a hand dealt waiting counts before any discard). U.lizhi.early keeps that; whether the round ends in 两立直 is the engine's (Game.lz2 asks io.lz2).
+const lzEarly = () => !!G.players[0] && G.players[0].played <= 1 && G.players[0].lzWait > 0;
 function lzCan() {
   if (!U.started || U.result || U.over || U.pending || !G.ting) return false;      // U.over: the round has ended (胡 or 黄牌) and its result page is not up yet
   const ws = G.ting(0); return !!ws && tingOn(ws);

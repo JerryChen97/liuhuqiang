@@ -28,7 +28,7 @@ function svUi(raw, g) {
     if (!r || (r.type !== 'win' && r.type !== 'huang') || !Array.isArray(r.pays) || r.pays.length !== g.n || r.pays.some((x) => typeof x !== 'number')) throw new Error('result');
     if (r.type === 'win' && (!seat(r.winner) || !seat(r.from) || !r.h || !Array.isArray(r.h.groups) || (g.scoring === 'fangpao' ? !r.mingtang : !r.qd))) throw new Error('result');
     out.result = r;
-  } else if (u.lizhi && typeof u.lizhi.sig === 'string' && /^[0-9,]{0,60}$/.test(u.lizhi.sig)) out.lizhi = { sig: u.lizhi.sig, auto: !!u.lizhi.auto };
+  } else if (u.lizhi && typeof u.lizhi.sig === 'string' && /^[0-9,]{0,60}$/.test(u.lizhi.sig)) out.lizhi = { sig: u.lizhi.sig, auto: !!u.lizhi.auto, early: !!u.lizhi.early };
   // 手动理牌: any list of stacks of cards will do, layNow brings it in line with the hand (laySync)
   if (Array.isArray(u.lay) && u.lay.length >= 1 && u.lay.length <= MAXSTACKS && u.lay.every((st) => Array.isArray(st) && st.length >= 1 && st.length <= MAXLEN && st.every((t) => Number.isInteger(t) && t >= 0 && t < 20))) out.lay = u.lay.map((st) => st.slice());
   if (u.lastDrop && seat(u.lastDrop.p)) out.lastDrop = { p: u.lastDrop.p };
@@ -57,7 +57,7 @@ function svKeepPrev(s, gid) {
 function svAuto(at) {
   let ok = false;
   try {
-    const slot = { id: 'auto', name: '', t: Date.now(), data: { gid: U.gid, game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
+    const slot = { id: 'auto', name: '', t: Date.now(), data: { gid: U.gid, game: G.save(at), ui: { result: at.type === 'end' ? U.result : null, lizhi: U.lizhi ? { sig: U.lizhi.sig, auto: !!U.lizhi.auto, early: !!U.lizhi.early } : null, lay: !U.auto && U.lay ? U.lay : null, lastDrop: U.lastDrop ? { p: U.lastDrop.p } : null } } };
     const s = svRead(); svKeepPrev(s, U.gid); s.slots = [slot].concat(s.slots.filter((x) => x.id !== 'auto')); ok = svWrite(s);
   } catch (e) { ok = false; }
   if (ok) U.svUi = svUiSig();
@@ -66,7 +66,7 @@ function svAuto(at) {
   return ok;
 }
 // While the player is choosing a card the game stands still, but the page's part of the save may change (a card moved to another stack, 立直 taken off): render saves again then
-const svUiSig = () => JSON.stringify([U.lizhi ? [U.lizhi.sig, !!U.lizhi.auto] : null, !U.auto && U.lay ? U.lay : null]);
+const svUiSig = () => JSON.stringify([U.lizhi ? [U.lizhi.sig, !!U.lizhi.auto, !!U.lizhi.early] : null, !U.auto && U.lay ? U.lay : null]);
 function svTouch() { if (U.started && !U.result && U.pending && U.pending.type === 'discard' && U.svUi != null && U.svUi !== svUiSig()) { U.svUi = svUiSig(); svAuto({ type: 'discard', p: 0 }); } }
 const svNote = () => (U.svNote ? '<br><span class="mut svw" style="font-size:12px">' + U.svNote + '</span>' : '');
 // 保存并退出 (the chip under the top bar once 换玩法 was tapped, menuDrop): a copy of the 'auto' slot, which is the game as it stood when the player was last asked for a card, under a name of its own

@@ -219,7 +219,7 @@ const SCORE_VIEW = {
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
     },
     chip: () => '',
-    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。'
+    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，两立直、自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。'
   },
   // 放炮罚 (冷江) shows the 胡息 of the running match (full: with the 100 to reach)
   fangpao: {
@@ -458,6 +458,7 @@ function ask(pending) { return new Promise((res) => { U.pending = Object.assign(
 const io = {
   askHu: (p, h, c, also) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h, also) : ask({ type: 'hu', h, c, also }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers. also: 一炮多响, the seats that already said 胡 to this card
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
+  lz2: (p) => p !== 0 || !!(U.lizhi && U.lizhi.early),      // 两立直 (engine.js Game.lz2): the computers have it by their wait alone, the player also needs 立直 said in time and kept
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
@@ -540,7 +541,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
-  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true }; U.lzNote = 0; render(); return; }
+  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true, early: lzEarly() }; U.lzNote = 0; render(); return; }
   if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'autoarr') { setAuto(!U.auto); render(); return; }

@@ -189,8 +189,10 @@ async function positions() {
 // The 祁东 hashes were taken again when 全大 and 全小 (3 番 each) came in; with those two 名堂 taken out of qidongScore the old hashes still came out.
 // And again for 未听罚福 (a drawn 祁东 round costs every seat that is not waiting 1 for each seat that is): with SCORERS.share.huang doing nothing again, the
 // hashes of 全大 / 全小 came out.
+// And again for 两立直 (祁东 2 番: waiting since the first discard, no 吃 / 碰, the same wait until the win): with Game.lz2 always saying no, the hashes of
+// 未听罚福 came out.
 const MAIN = {
-  qidong: '218a9e3ec05f09f64b2a86b87330f8ad2efae28c6f74259734cbab68d66c9890', 'qidong-must-pao': 'c859b91507d698b65df090ed3561c7d57719171fcee4b816d5c02fe808b2b826', 'qidong-single-nofang': 'c90c61bfb1701761c3a1abaa73f5cde5302063ca0b2beccbd661ac15e74a6898',
+  qidong: '460517246c3d18f482cb5bc193aab28349b1ca7061437fee9c07700236720158', 'qidong-must-pao': 'b7ab5c29c2210704bdbcecab7f3cabf2e1b0e69665211bdb20da560d027d07dd', 'qidong-single-nofang': 'c94782a8025b5044def5f652d96705485e21dd9d1398be7ab0519ffbdb62d8bc',
   'lengjiang-as-main': 'd8ebff622c67142a1a21c890c4da69c1a760a3c79a115be8197f7450dea04959', 'lengjiang-strict-as-main': '2e09a15f011c53134f9df8147eeed99aa0ff8073b81fea5ca1b351534feb61d5'
 };
 const SEEDED = {

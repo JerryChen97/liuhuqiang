@@ -44,6 +44,7 @@ function qidongShare(r, seen) {
   if (reds === 1) ids.push(['yidianhong', 3]);
   if (cards.every((t) => t >= 10)) ids.push(['quanda', 3]);
   if (cards.every((t) => t < 10)) ids.push(['quanxiao', 3]);
+  if (seen.lz2) ids.push(['lianglizhi', 2]);
   if (r.src === 'self' && !seen.tian && !seen.di) ids.push(['zimo', 2]);      // 天胡 and 地胡 do not stack 自摸
   const xing = r.xing ? cards.filter((t) => t === r.xing.card).length : 0;
   return { unit: (Math.floor((r.h.hu - 3) / 3) + xing) * (ids.reduce((a, x) => a + x[1], 0) || 1), ids: ids.map((x) => x[0]) };
@@ -129,7 +130,11 @@ async function run(variant) {
         else if (g.scoring === 'share') {
           if (w.pays.reduce((a, b) => a + b, 0) !== 0) fail('payments', w.pays);
           // 囤 × 番, worked out again: one share, who pays it, and the 名堂 the engine names
-          const q = qidongShare({ h: w.h, src: r.src, xing: w.xing }, { tian: !seen.moved, di: w.winner !== seen.dealer && seen.out === 1 }), e = Array(g.n).fill(0);
+          // 两立直 depends on the whole round, which test/flow.js follows and works out again; here it is taken from the engine, and only checked against what rules it
+          // out for sure: an opening win, or a winner that has 吃'd or 碰'd
+          const lz2 = !!w.qd && w.qd.names.some((x) => x.id === 'lianglizhi');
+          if (lz2 && (w.h.opening || !seen.moved || (w.winner !== seen.dealer && seen.out === 1) || g.players[w.winner].melds.some((m) => m.kind === 'chi' || m.kind === 'peng'))) fail('两立直 after a 吃 or 碰, or with 天胡 / 地胡 / an opening win');
+          const q = qidongShare({ h: w.h, src: r.src, xing: w.xing }, { tian: !seen.moved, di: w.winner !== seen.dealer && seen.out === 1, lz2 }), e = Array(g.n).fill(0);
           if (r.src === 'discard') { e[r.from] = -(g.n - 1) * q.unit; e[w.winner] = (g.n - 1) * q.unit; } else for (let k = 0; k < g.n; k++) e[k] = k === w.winner ? (g.n - 1) * q.unit : -q.unit;
           if (w.unit !== q.unit || w.pays.join() !== e.join()) fail('qidong share', w.unit, q.unit, w.pays, e);
           if (!w.qd || w.qd.names.map((x) => x.id).join() !== q.ids.join()) fail('qidong mingtang', w.qd && w.qd.names, q.ids);

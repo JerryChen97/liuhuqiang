@@ -176,8 +176,10 @@ async function positions() {
 // The 祁东 hashes were taken again when 全大 and 全小 (3 番 each) came in; with those two 名堂 taken out of qidongScore the old hashes still came out.
 // And again for 未听罚福 (a drawn 祁东 round costs every seat that is not waiting 1 for each seat that is): with SCORERS.share.huang doing nothing again, the
 // hashes of 全大 / 全小 came out.
+// And again for 两立直 (祁东 2 番: waiting since the first discard, no 吃 / 碰, the same wait until the win): with Game.lz2 always saying no, the hashes of
+// 未听罚福 came out.
 const MAIN = {
-  qidong: '90055303bb646465c0ef2a715c57a4bf0a09f6b54d7311cfb5e0efab5c950a30', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '2002c86d7ec9e1917ed8f20e027a99b5b4fb05b9a3ec2370ac01e74b2f6cd23f', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
+  qidong: 'a0734ec4a3f938dd1df086e4f7eb5f82f7ab7b03960f44035825ff42cba5a64b', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '8ade723fd370b838f4ad696fafcdb7593fa66cfd1b1d22a89dfa3fde2e0688fe', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
 };
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The two 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing else

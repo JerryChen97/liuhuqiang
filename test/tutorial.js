@@ -1712,8 +1712,8 @@ function checkFactText() {
     for (const l of TU.LESSONS2) for (const st of l.steps) for (const p of st.text) { const t = TU.fmt(p);
       if (/每醒[^。；，]{0,6}[0-9一二两三四五六七八九十]\s*分|醒[^。；，]{0,4}加\s*[0-9一二两三四五六七八九十]\s*分/.test(t)) fail('lesson ' + l.id, 'a number of points per 醒 is written in the text (it is a placeholder): ' + t); }
     if (text(lesson('qidong')).indexOf('每醒加 1 囤') < 0 || /还没定/.test(text(lesson('qidong')))) fail('lesson qidong', 'it must say that a 醒 adds 1 囤, and no longer that it is not decided');
-    // 祁东课的算分：名堂表的八个名字和番数、囤的算法都写在课里
-    for (const re of [/6 到 8 胡是 1 囤，每多 3 胡加 1 囤/, /天胡、地胡、黑胡、大红各 5 番，一点红、全大、全小各 3 番，自摸 2 番/, /番数相加，没有名堂算 1 番/, /一份 = （囤 \+ 醒加的囤）× 番/]) if (!re.test(text(lesson('qidong')))) fail('lesson qidong', 'the scoring page must say ' + re);
+    // 祁东课的算分：名堂表的九个名字和番数、囤的算法都写在课里
+    for (const re of [/6 到 8 胡 1 囤，每多 3 胡加 1 囤/, /天胡、地胡、黑胡、大红各 5 番，一点红、全大、全小各 3 番，两立直、自摸 2 番/, /番数相加，没名堂算 1 番/, /一份 = （囤 \+ 醒加的囤）× 番/]) if (!re.test(text(lesson('qidong')))) fail('lesson qidong', 'the scoring page must say ' + re);
     if (/几胡几分/.test(text(lesson('qidong')))) fail('lesson qidong', 'it still says 几胡几分');
     // 娄底放炮罚不在 MODES 里，不是这个游戏的玩法：课里只有第 4 课（规则页的表）写它，别的课都不写
     for (const id of ['modes', 'qidong']) if (text(lesson(id)).indexOf('娄底') >= 0) fail('lesson ' + id, '娄底放炮罚 is not a rule set of this game (not in MODES); only layer 2 lesson 4 (the table of what the rule pages write) names it');
