@@ -2707,7 +2707,7 @@ const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
 const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
 tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
-return {cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+return {flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
@@ -2989,6 +2989,8 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
   await ctx.close();
 }
 // whole games with 自动理牌 off: before each play, and now and then while the others play, some random moves with the buttons, the mouse and the keys
+// Not while U.flipHid: a seat has just flipped a card it must 偎 / 提, the page did not redraw for it (io.event), so G.cur is that flip while the table still shows the
+// last drawing, where the player's own discard may lie on the foot of the notes and hide some. arrCheck reads G.cur and would want those notes. The 偎 / 提 redraws at once.
 async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
   const name = browser.browserType().name(), tag = name + ' 理牌 games ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : ' ' + mode);
   const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
@@ -3032,7 +3034,7 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
     else if (st === 'hu' || st === 'peng') { if (rnd() < 0.5) await move(); await press('[data-act=' + st + ']'); }
     else if (st === 'pao') await press('[data-act=pao]');
     else if (st === 'chi') { await move(); await press('[data-act=chi]'); if (await pg.evaluate('U.chooser')) await press('[data-plan="0"]'); }
-    else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.started && !r.auto && !r.ov) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
+    else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.started && !r.auto && !r.ov && !r.flipHid) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
     await pg.waitForTimeout(80);
   }
   if (rounds < ARR_ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
