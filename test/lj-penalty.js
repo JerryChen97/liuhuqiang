@@ -187,8 +187,10 @@ async function positions() {
 // One seeded stream deals (the rng option) and decides (the computers' ties too); Math.random throws meanwhile: every seat (the person's seat 0 too) declines a 胡 15 times in 100 and a 碰 as often, so 过胡 and passed discards happen all the time.
 // Every question, every event with everything in it, every result and the scores after every round go into one hash.
 // The 祁东 hashes were taken again when 全大 and 全小 (3 番 each) came in; with those two 名堂 taken out of qidongScore the old hashes still came out.
+// And again for 未听罚福 (a drawn 祁东 round costs every seat that is not waiting 1 for each seat that is): with SCORERS.share.huang doing nothing again, the
+// hashes of 全大 / 全小 came out.
 const MAIN = {
-  qidong: '50d9830d132d72df6103f879dbd4514f569b0b34eef5bd72fc2c5120c253a033', 'qidong-must-pao': 'b15fd0520dba394dc010bbad342b795fdf3d85eb2a9fd0e738fb8699f6de9b16', 'qidong-single-nofang': '6baa81f464be7d5f52ff89044d8afbced5125f4ea1c19c15c1e6a7c518154c18',
+  qidong: '218a9e3ec05f09f64b2a86b87330f8ad2efae28c6f74259734cbab68d66c9890', 'qidong-must-pao': 'c859b91507d698b65df090ed3561c7d57719171fcee4b816d5c02fe808b2b826', 'qidong-single-nofang': 'c90c61bfb1701761c3a1abaa73f5cde5302063ca0b2beccbd661ac15e74a6898',
   'lengjiang-as-main': 'd8ebff622c67142a1a21c890c4da69c1a760a3c79a115be8197f7450dea04959', 'lengjiang-strict-as-main': '2e09a15f011c53134f9df8147eeed99aa0ff8073b81fea5ca1b351534feb61d5'
 };
 const SEEDED = {

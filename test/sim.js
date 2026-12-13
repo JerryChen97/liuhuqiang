@@ -7,12 +7,14 @@
 // 一炮多响 (on by default in 祁东, off in 冷江): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds,
 // multi3: with three winners). A run whose game has it off must have no round of two winners ('qidong-single' switches it off; 冷江 as it is played has it off);
 // a run of 3000 rounds whose game has it on must have some ('lengjiang-multi' switches it on in 冷江).
+// 未听罚福 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (huangPaid: such rounds).
 // 放炮不胡罚 (冷江, provisional): a drawn round costs the dealer 10; a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while one card is left in the deck.
 // `fine` is that number, written out per run (0: the run has no such rule, which is every 祁东 run). The computers never say no, so the '-decline' runs make every seat decline
 // a win 3 times in 10. In every run every round is checked: each seat's score changes by the round's payments less the fines this file counted by the rule, and by nothing else
 // (under 放炮罚 the scores are no longer a sum that only the winner raises: they may fall below zero, and the settlement of a match must still cancel out).
 // Usage: node test/sim.js [rounds=3000] [run name, or the start of it, default all]. Exits 1 on any violation.
 const E = require('../engine.js');
+const { specHu } = require('./hucheck.js');
 const ROUNDS0 = +process.argv[2] || 3000, ONLY = process.argv[3];
 // huang: what the dealer loses on a drawn round under 放炮罚, written out here and not read from the engine
 const RUNS = [
@@ -48,7 +50,7 @@ function qidongShare(r, seen) {
 }
 async function run(variant) {
   const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);
-  let wins = 0, huang = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0, multi = 0, multi3 = 0, fineBy = [], fines = 0, lastCardFree = 0, below0 = 0, askedForced = 0;
+  let wins = 0, huang = 0, huangPaid = 0, sumHu = 0, pao = 0, bad = 0, maxHu = 0, kinds = {}, turnsDeck = 0, matches = 0, names = {}, g, seen, opening = 0, multi = 0, multi3 = 0, fineBy = [], fines = 0, lastCardFree = 0, below0 = 0, askedForced = 0;
   const fail = (...a) => { bad++; if (bad < 5) console.log('FAIL', mode, ...a); };
   const io = {
     // 放炮不胡罚, counted here by the rule and not read from the engine: a no to a discard costs `fine`, unless exactly one card is left in the deck.
@@ -89,7 +91,16 @@ async function run(variant) {
     if (r.type === 'huang') {
       huang++;
       const e = Array(g.n).fill(0); if (g.scoring === 'fangpao') e[g.dealer] = -variant.huang;
-      if (r.pays.join() !== e.join()) fail('huang pays', r.pays);
+      else {
+        // 未听罚福 (囤 × 番): every seat not waiting pays every waiting seat 1. Waiting, written out here with test/hucheck.js: not a 死手, the hand at its waiting
+        // size, and some card it holds fewer than four of completes it with at least minHu 胡息 by some way (过胡 does not matter)
+        const srcs = g.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'];
+        const waits = g.players.map((pl) => !pl.dead && E.total(pl) === E.target(pl, g.deal) && Array.from({ length: 20 }, (_, c) => c).some((c) =>
+          pl.hand[c] + pl.melds.reduce((a, m) => a + m.cards.filter((t) => t === c).length, 0) < 4 && srcs.some((s) => { const h = specHu(pl, c, s, true); return h != null && h >= g.minHu; })));
+        for (let i = 0; i < g.n; i++) if (!waits[i]) for (let j = 0; j < g.n; j++) if (waits[j]) { e[i]--; e[j]++; }
+        if (e.some((v) => v)) huangPaid++;
+      }
+      if (r.pays.join() !== e.join()) fail('huang pays', r.pays, e);
     } else {
       wins++; sumHu += r.h.hu; maxHu = Math.max(maxHu, r.h.hu); if (r.src === 'discard') pao++;
       turnsDeck += g.deck.length;
@@ -142,7 +153,7 @@ async function run(variant) {
       if (g.players.some((p) => p.score !== 0)) fail('scores not reset after a match');
     }
   }
-  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, multiHu: g.multiHu, rounds: ROUNDS, wins, huang, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, fines, lastCardFree, askedForced, below0, bad };
+  const out = { mode, players: g.n, deal: g.deal, minHu: g.minHu, multiHu: g.multiHu, rounds: ROUNDS, wins, huang, huangPaid, pao, avgHu: (sumHu / wins).toFixed(2), maxHu, avgDeckLeft: (turnsDeck / wins).toFixed(1), kinds, multi, multi3, fines, lastCardFree, askedForced, below0, bad };
   if (g.scoring === 'fangpao') Object.assign(out, { matches, mingtang: names, scoreSum: g.players.reduce((a, p) => a + p.total, 0) });
   else Object.assign(out, { mingtang: names, opening, scoreSum: g.players.reduce((a, p) => a + p.score, 0) });
   return out;
