@@ -80,6 +80,9 @@ function specQidong(r, x) {
   if (reds === 0) { fan += 5; ids.push('hei'); }
   if (reds >= 10) { fan += 5; ids.push('dahong'); }
   if (reds === 1) { fan += 3; ids.push('yidianhong'); }
+  const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), bigs = cards.filter((t) => t >= 10).length;
+  if (bigs === cards.length) { fan += 3; ids.push('quanda'); }
+  if (bigs === 0) { fan += 3; ids.push('quanxiao'); }
   if (r.src === 'self' && !x.tian && !x.di) { fan += 2; ids.push('zimo'); }
   const tun = Math.floor((r.h.hu - 3) / 3);
   return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };

@@ -173,8 +173,9 @@ async function positions() {
 // ---- 2. switched off, whole games are what they were on main ----
 // 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). One seeded stream deals (the rng option) and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
 // scores after every round go into one hash. MAIN: the hashes main's engine.js gives (it does not know the option and ignores it).
+// The 祁东 hashes were taken again when 全大 and 全小 (3 番 each) came in; with those two 名堂 taken out of qidongScore the old hashes still came out.
 const MAIN = {
-  qidong: '092957d34fcf9c37f2f4b336b631292150b34aa761838305d9f68f589dd63a45', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '0d0232597d6f15755d76651deda85146947928589ad2b7abafbed516336771ea', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
+  qidong: '827dda84e3d61898b250a372a33e036c29851683070de64d2c617d1d198a37a9', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': 'd7c0685164de36fe6b97f076f3df3d6f520812b6223993769bc5269a16ee4e9e', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
 };
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The two 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing else
