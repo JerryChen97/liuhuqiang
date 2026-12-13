@@ -325,7 +325,7 @@ const SCORERS = {
 /**
  * A seat. The fields after `discards` are set when a round starts (playRound).
  * @typedef {{ score: number, total: number, hand: number[], melds: any[], discards: number[],
- *   noChi?: Set<number>, noPeng?: Set<number>, passedHu?: number, dead?: boolean, mingpao?: boolean, played?: number }} Player
+ *   noChi?: Set<number>, noPeng?: Set<number>, passedHu?: number, dead?: boolean, mingpao?: boolean, played?: number, lzWait?: number, lzOpen?: boolean }} Player
  * `played` (cards this seat discarded in the round) is still counted, saved and checked on load, but no rule reads it any
  * more: 地胡 looks at the first card of the round (diHu). It stays so the save format does not change.
  */
