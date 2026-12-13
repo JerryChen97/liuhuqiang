@@ -201,7 +201,7 @@ function mingtang(h, ctx, cap) {
 // 囤 = floor((胡息 - 3) / 3); 番 add up (1 without any 名堂); one share = (囤 + 醒 囤) × 番. Red cards are counted over the whole hand, as mingtang does;
 // so are big and small ones (全大: every card of the hand is big, 全小: every card is small).
 // Returns { hu, tun, xingTun, reds, names: [{ id, name, fan }], fan, unit }.
-const QD_FAN = { tian: 5, di: 5, hei: 5, dahong: 5, yidianhong: 3, quanda: 3, quanxiao: 3, zimo: 2 };
+const QD_FAN = { tian: 5, di: 5, hei: 5, dahong: 5, yidianhong: 3, quanda: 3, quanxiao: 3, lianglizhi: 2, zimo: 2 };
 function qidongScore(h, ctx) {
   ctx = ctx || {};
   const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
@@ -213,6 +213,7 @@ function qidongScore(h, ctx) {
   const cards = h.groups.reduce((a, g) => a.concat(g.cards), []), bigs = cards.filter(big).length;
   if (cards.length && bigs === cards.length) add('quanda', '全大');
   if (cards.length && bigs === 0) add('quanxiao', '全小');
+  if (ctx.lz2 && !ctx.tian && !ctx.di) add('lianglizhi', '两立直');      // ctx.lz2: Game.lz2 said yes for this winner; 天胡 and 地胡 already pay for being ready that early
   if (ctx.src === 'self' && !ctx.tian && !ctx.di) add('zimo', '自摸');      // 天胡 and 地胡 do not stack 自摸
   const tun = Math.floor((h.hu - 3) / 3), xingTun = (ctx.xing || 0) * (ctx.xingBonus == null ? 1 : ctx.xingBonus);
   const fan = names.reduce((a, n) => a + n.fan, 0) || 1;
@@ -285,7 +286,7 @@ const SCORERS = {
     xing: true, passPenalty: false, openingHu: true,
     scoreWin(game, w, h, ctx) {
       const N = game.n, own = Array(N).fill(0);
-      const qd = qidongScore(h, { src: ctx.src, tian: ctx.tian, di: diHu(game, w), xing: ctx.xing ? ctx.xing.count : 0, xingBonus: game.xingBonus });
+      const qd = qidongScore(h, { src: ctx.src, tian: ctx.tian, di: diHu(game, w), lz2: !h.opening && game.lz2(w), xing: ctx.xing ? ctx.xing.count : 0, xingBonus: game.xingBonus });
       const unit = qd.unit;
       if (ctx.src === 'discard') { own[ctx.from] -= (N - 1) * unit; own[w] += (N - 1) * unit; }
       else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
@@ -417,6 +418,20 @@ class Game {
     if (drop != null) pl.hand[drop]++;
     return total(pl) - (drop != null ? 1 : 0) === target(pl, this.deal) ? out : null;
   }
+  // 两立直 (祁东): seat p was waiting at its first discard (or, before it has discarded, is waiting now), has not 吃'd or 碰'd, and its wait has stayed the same since.
+  // Kept for every seat on every change of its own cards (a seat's wait changes only with its own hand and melds): lzWait is the wait as a bit mask of the cards that
+  // complete the hand with enough 胡息, 过胡 or not (the cards of tingSig in lizhi.js), -1 once 两立直 is out of reach for the round; lzOpen: the seat has not discarded
+  // yet and has not 吃'd or 碰'd, so its wait is still being taken. waitMask: that mask for seat p now, null when the hand is not at its waiting size.
+  waitMask(p) { const ws = this.ting(p); return ws === null ? null : ws.reduce((m, w) => (w.ok.length || w.passed ? m | (1 << w.c) : m), 0); }
+  lzTrack(p) {
+    const pl = this.players[p];
+    if (!pl.lzOpen && pl.lzWait < 0) return;
+    const m = this.waitMask(p); if (m === null) return;
+    if (pl.lzOpen) { pl.lzWait = m || -1; if (pl.played > 0) pl.lzOpen = false; }
+    else if (m !== pl.lzWait) pl.lzWait = -1;
+  }
+  // does winner w have 两立直? Its wait (above), and for a seat the page plays io.lz2(w): whether the player said 立直 in time and kept it (a game without io.lz2: every seat)
+  lz2(w) { return this.players[w].lzWait > 0 && (!this.io || typeof this.io.lz2 !== 'function' || !!this.io.lz2(w)); }
   // Would seat p's own flip of card c be forced into its own 偎 / 提? Then nobody else is asked about the card: react's flip branch
   // lets p win on it by itself, otherwise takes it into p's own meld. Same condition as there: a pair or three of c in hand,
   // or a 偎 of c already on the table. Read-only, so the 听牌 hint can ask it before the flip is played out.
@@ -434,7 +449,7 @@ class Game {
   }
   async after(x) {
     if (await this.settle(x) === 'huang') return { huang: true };
-    const pl = this.players[x];
+    const pl = this.players[x]; this.lzTrack(x);
     return total(pl) > target(pl, this.deal) ? { type: 'discard', p: x } : { type: 'draw', p: (x + 1) % this.n };
   }
   win(w, h, src, from, extra) { return this.winAll([{ p: w, h }], src, from, extra); }
@@ -557,7 +572,7 @@ class Game {
       if (p === P || pl.dead || pl.mingpao || pl.hand[c] !== 2 || pl.noPeng.has(c)) continue;
       if (!discardable(pl).some((t) => t !== c)) continue;
       if (await this.ask('askPeng', p, c)) {
-        pl.hand[c] = 0; this.addMeld(p, 'peng', c, [c, c, c]);
+        pl.hand[c] = 0; this.addMeld(p, 'peng', c, [c, c, c]); pl.lzWait = -1; pl.lzOpen = false;
         stink(p); this.cur = null; await this.emit('meld', { p, kind: 'peng', c });
         return this.after(p);
       }
@@ -573,6 +588,7 @@ class Game {
         let first = true;
         // t of a 吃 meld is -1, but the first group keeps the card that was taken in t, so the table can mark it (the groups 比牌 adds have none)
         for (const g of plan) { for (const t of g) pl.hand[t]--; this.addMeld(p, 'chi', first ? c : -1, g.slice()); if (first) { pl.hand[c]++; first = false; } }
+        pl.lzWait = -1; pl.lzOpen = false;      // 两立直 is over for a seat that 吃s or 碰s
         stink(p); this.cur = null; await this.emit('meld', { p, kind: 'chi', c });
         return this.after(p);
       }
@@ -588,7 +604,7 @@ class Game {
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
     this.deck = deck; this.cur = null; this.nDiscards = 0; this.nFlips = 0; this.fines = Array(this.n).fill(0);
     const N = this.n;
-    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; }
+    for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; pl.lzWait = -1; pl.lzOpen = true; }
     for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
@@ -599,6 +615,7 @@ class Game {
       if (this.scorer.openingHu) for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
         if (oh && oh.hu >= this.minHu && await this.ask('askHu', p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
+    for (let k = 1; k < N; k++) this.lzTrack((D + k) % N);      // 两立直: a seat dealt a waiting hand is waiting before its first discard
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
     let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };
@@ -617,7 +634,7 @@ class Game {
         const opts = discardable(pl);
         // 死手: must discard but has nothing to discard; cannot win or claim for the rest of the round
         if (!opts.length) { if (!pl.dead) { pl.dead = true; await this.emit('dead', { p }); } turn = { type: 'draw', p: (p + 1) % N }; continue; }
-        const t = await this.ask('askDiscard', p, opts); pl.hand[t]--; pl.played++; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++;
+        const t = await this.ask('askDiscard', p, opts); pl.hand[t]--; pl.played++; this.cur = { p, c: t, src: 'discard' }; this.nDiscards++; this.lzTrack(p);
         await this.emit('discard', { p, c: t }); r = await this.react(p, t, 'discard');
       }
       if (r.win) return r.win;
@@ -690,7 +707,9 @@ class Game {
       for (const k of ['score', 'total']) if (typeof pl[k] !== 'number') bad(k);
       for (const k of ['hand', 'melds', 'discards']) if (!pl[k]) bad(k);
       // the fields a round gives a player: a save taken in a round has them all; one taken before the first round has none, and playRound makes them
-      if (at.type === 'discard' || g.round > 0) { if (!(pl.noChi instanceof Set) || !(pl.noPeng instanceof Set) || typeof pl.passedHu !== 'number' || typeof pl.dead !== 'boolean' || typeof pl.mingpao !== 'boolean' || !int(pl.played, 0, 80)) bad('本局的记录'); }
+      if (at.type === 'discard' || g.round > 0) { if (!(pl.noChi instanceof Set) || !(pl.noPeng instanceof Set) || typeof pl.passedHu !== 'number' || typeof pl.dead !== 'boolean' || typeof pl.mingpao !== 'boolean' || !int(pl.played, 0, 80)) bad('本局的记录');
+        // 两立直 came later: a save without it loads with 两立直 out of reach for the rest of that round
+        if (pl.lzWait === undefined && pl.lzOpen === undefined) { pl.lzWait = -1; pl.lzOpen = false; } else if (!int(pl.lzWait, -1, (1 << 20) - 1) || pl.lzWait === 0 || typeof pl.lzOpen !== 'boolean') bad('两立直'); }
       return pl;
     });
     g.deck.forEach((t) => seen[t]++); if (g.cur) seen[g.cur.c]++;

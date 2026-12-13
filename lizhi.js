@@ -12,6 +12,9 @@
 // What the player reads for it: 冷江 players call it 听牌, so every word on the table for it is 听牌 there (button, mark, lines, labels); 祁东 keeps 立直. The code and its comments say 立直 throughout.
 const lzName = () => (G && G.mode && G.mode.id === 'lengjiang' ? '听牌' : '立直');
 const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w) => w.c).sort((a, b) => a - b).join();
+// 两立直 (祁东): 立直 said early enough counts toward it. Early: the player has discarded at most once and the engine still has the wait the hand had at the first
+// discard (Game.lzWait; a hand dealt waiting counts before any discard). U.lizhi.early keeps that; whether the round ends in 两立直 is the engine's (Game.lz2 asks io.lz2).
+const lzEarly = () => !!G.players[0] && G.players[0].played <= 1 && G.players[0].lzWait > 0;
 function lzCan() {
   if (!U.started || U.result || U.over || U.pending || !G.ting) return false;      // U.over: the round has ended (胡 or 黄牌) and its result page is not up yet
   const ws = G.ting(0); return !!ws && tingOn(ws);

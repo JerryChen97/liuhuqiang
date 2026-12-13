@@ -164,8 +164,8 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   // only the first card: seat 1 as above with 贰叁肆 for 叁肆伍 (two red cards); the dealer discards 十 (the first card, nobody takes it), seat 1 flips 五, the second card.
   const DI2 = [10, 10, 10, 2, 3, 4, 11, 12, 13, 5, 6, 7, 3, 5];
   x = await play({ hands: [JUNK, DI2, null, null], shown: 9, next: [4, 18], script: { discard: () => 9, hu: (p) => p === 1 } });
-  eq('played out: seat 1 has discarded nothing and wins on its own flip, the round\'s second card, 6 胡: no 地胡, 自摸 2 alone, each of the three pays 2',
-    [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta, x.g.nDiscards + x.g.nFlips], ['win', 1, 'self', 6, ['自摸2'], 2, [-2, 6, -2, -2], 2]);
+  eq('played out: seat 1 has discarded nothing and wins on its own flip, the round\'s second card, 6 胡: no 地胡; it waits since the deal and has not discarded, so 两立直 2 + 自摸 2, each of the three pays 4',
+    [x.r.type, x.r.winner, x.r.src, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta, x.g.nDiscards + x.g.nFlips], ['win', 1, 'self', 6, ['两立直2', '自摸2'], 4, [-4, 12, -4, -4], 2]);
   // the dealer is dealt two 提 (九九九九 捌捌捌捌) and discards nothing: the first card of the round is the one seat 1 flips. TWO_TI wins nothing and holds none of 五.
   const TWO_TI = [8, 8, 8, 8, 17, 17, 17, 17, 0, 1, 14, 15, 18, 19];
   x = await play({ hands: [TWO_TI, DI2, null, null], shown: 16, next: [4, 18], script: { hu: (p) => p === 1 } });
@@ -175,8 +175,8 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   eq('played out: the dealer has two 提, seat 2 wins on the round\'s first card, which seat 1 flips: 地胡 5, each of the three pays 5',
     [x.r.type, x.r.winner, x.r.src, x.r.from, names(x.r.qd), x.r.unit, x.delta], ['win', 2, 'flip', 1, ['地胡5'], 5, [-5, -5, 15, -5]]);
   x = await play({ hands: [TWO_TI, null, DI2, null], shown: 16, next: [0, 4, 18], script: { hu: (p) => p === 2 } });
-  eq('played out: the dealer has two 提, nobody takes the 一 seat 1 flips, seat 2 wins on its own flip, the second card: no 地胡, 自摸 2 alone',
-    [x.r.type, x.r.winner, x.r.src, names(x.r.qd), x.r.unit, x.delta, x.g.players[1].discards, x.g.nFlips], ['win', 2, 'self', ['自摸2'], 2, [-2, -2, 6, -2], [0], 2]);
+  eq('played out: the dealer has two 提, nobody takes the 一 seat 1 flips, seat 2 wins on its own flip, the second card: no 地胡; seat 2 waits since the deal, so 两立直 2 + 自摸 2',
+    [x.r.type, x.r.winner, x.r.src, names(x.r.qd), x.r.unit, x.delta, x.g.players[1].discards, x.g.nFlips], ['win', 2, 'self', ['两立直2', '自摸2'], 4, [-4, -4, 12, -4], [0], 2]);
   // the dealer wins the first card: 九九九九 捌捌捌捌 (9 + 12) 一二三 (3) 四四 六七 waiting for 五, 24 胡, red cards 二 七
   x = await play({ hands: [[8, 8, 8, 8, 17, 17, 17, 17, 0, 1, 2, 3, 3, 5], null, null, null], shown: 6, next: [4, 18], script: { hu: (p) => p === 0 } });
   eq('played out: the dealer has two 提 and wins on the round\'s first card, which seat 1 flips: no 地胡 for the dealer, 24 胡 = 7 囤 × 1, each pays 7',

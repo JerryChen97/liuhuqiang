@@ -28,10 +28,10 @@ const RUNS = [
   { name: 'lengjiang-share', opts: { mode: 'lengjiang', scoring: 'share', xing: true }, pass: 0.2, rounds: 150, seed: 24 },
   { name: 'qidong-fangpao', opts: { mode: 'qidong', scoring: 'fangpao' }, pass: 0.2, rounds: 150, seed: 25 }
 ];
-const KEYS = ['multi', 'multi3', 'huang', 'huangPaid', 'fines', 'matchOver', 'tian', 'di', 'dapao', 'hundred', 'capped', 'selfWin', 'flipWin', 'discardWin', 'xing'];
+const KEYS = ['multi', 'multi3', 'huang', 'huangPaid', 'fines', 'matchOver', 'tian', 'di', 'dapao', 'hundred', 'capped', 'selfWin', 'flipWin', 'discardWin', 'xing', 'lianglizhi'];
 // situations each rule set must meet in its runs taken together (a 祁东-scored run has no fines or matches, and what its drawn rounds pay is 未听罚福; a 放炮罚 run has no 醒)
 const NEED = {
-  share: ['multi', 'huang', 'huangPaid', 'tian', 'di', 'selfWin', 'flipWin', 'discardWin', 'xing'],
+  share: ['multi', 'huang', 'huangPaid', 'tian', 'di', 'selfWin', 'flipWin', 'discardWin', 'xing', 'lianglizhi'],
   fangpao: ['multi', 'huang', 'huangPaid', 'fines', 'matchOver', 'di', 'dapao', 'hundred', 'capped', 'selfWin', 'flipWin', 'discardWin']
 };
 const dig = (o) => crypto.createHash('sha1').update(JSON.stringify(o)).digest('hex').slice(0, 8);
@@ -63,6 +63,7 @@ async function run(v) {
       if (w.qd && w.qd.names.some((n) => n.id === 'tian')) cnt.tian++;
       if (w.qd && w.qd.names.some((n) => n.id === 'di')) cnt.di++;
       if (w.qd && w.xing && w.xing.count) cnt.xing++;
+      if (w.qd && w.qd.names.some((n) => n.id === 'lianglizhi')) cnt.lianglizhi++;
       if (w.mingtang && w.mingtang.names.some((n) => n.id === 'tian')) cnt.tian++;
       if (w.mingtang && w.mingtang.names.some((n) => n.id === 'di')) { cnt.di++; cnt.dapao++; }
       if (w.mingtang && w.mingtang.names.some((n) => n.kind === 'hundred')) cnt.hundred++;

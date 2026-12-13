@@ -73,6 +73,27 @@ function specFangpao(r, x) {
 }
 // 祁东 囤 × 番, written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
 // di (地胡: the winner is not the dealer and wins on the first card that came out in the round), xing (cards of the hand that match the 醒 card).
+// the wait of a seat, written out here with test/hucheck.js: null when the hand is not at its waiting size, otherwise a bit mask of the cards that complete it by some way
+// with at least minHu 胡息, 过胡 or not (a card the seat holds four of cannot come; a 死手 waits on nothing). The engine's own is Game.waitMask.
+function specMask(pl) {
+  if (E.total(pl) !== E.target(pl, g.deal)) return null;
+  if (pl.dead) return 0;
+  const srcs = g.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'];
+  let m = 0;
+  for (let c = 0; c < 20; c++) {
+    const own = pl.hand[c] + pl.melds.reduce((a, x) => a + x.cards.filter((t) => t === c).length, 0);
+    if (own < 4 && srcs.some((s) => { const h = specHu(pl, c, s, true); return h != null && h >= g.minHu; })) m |= 1 << c;
+  }
+  return m;
+}
+// 两立直 (祁东, 2 番), from the rule: the seat was waiting at its first discard (a seat that has not discarded yet: is waiting now), has not 吃'd or 碰'd, and its wait
+// has stayed the same since. T.lz[p]: { open: no discard and no 吃 / 碰 yet, wait: the mask, or -1 once it is out of reach }. Looked at whenever the seat's own cards change.
+function lzSpec(p, discarded) {
+  const z = T.lz[p], m = specMask(g.players[p]);
+  if (!z.open && z.wait < 0) return;
+  if (m === null) { if (discarded) viol('lzDiscardSize', { p }); return; }
+  if (z.open) { z.wait = m || -1; if (discarded) z.open = false; } else if (m !== z.wait) z.wait = -1;
+}
 function specQidong(r, x) {
   const reds = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []).filter(isRed).length, ids = [];
   let fan = 0;
@@ -84,6 +105,7 @@ function specQidong(r, x) {
   const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), bigs = cards.filter((t) => t >= 10).length;
   if (bigs === cards.length) { fan += 3; ids.push('quanda'); }
   if (bigs === 0) { fan += 3; ids.push('quanxiao'); }
+  if (x.lz2 && !x.tian && !x.di) { fan += 2; ids.push('lianglizhi'); }
   if (r.src === 'self' && !x.tian && !x.di) { fan += 2; ids.push('zimo'); }
   const tun = Math.floor((r.h.hu - 3) / 3);
   return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
@@ -200,12 +222,16 @@ const io = {
     if (type !== 'win' && type !== 'huang' && type !== 'deal' && n !== 80) viol('conservation', { type, n });
     if (type === 'deal') {
       const seats = () => Array.from({ length: N }, (_, i) => i);
-      T = { passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nOut: 0, fine: Array(N).fill(0), fineEv: Array(N).fill(0) };
+      T = { lz: Array.from({ length: N }, () => ({ open: true, wait: -1 })), passedHu: Array(N).fill(0), noPeng: seats().map(() => new Set()), noChi: seats().map(() => new Set()), dropped: seats().map(() => new Set()), everOut: seats().map(() => new Set()), mingpao: Array(N).fill(false), next: null, expectHu: null, dealDone: false, dealer: d.dealer, nOut: 0, fine: Array(N).fill(0), fineEv: Array(N).fill(0) };
       const size = (i) => g.players[i].hand.reduce((a, b) => a + b, 0);
       if (size(d.dealer) !== g.deal + 1) viol('dealerSize', { got: size(d.dealer), want: g.deal + 1 });
       for (let i = 0; i < N; i++) if (i !== d.dealer && size(i) !== g.deal) viol('otherSize', { i, got: size(i), want: g.deal });
       if (g.deck.length !== 80 - N * g.deal - 1) viol('deckAfterDeal', { got: g.deck.length });
     }
+    if ((type === 'flip' || type === 'discard') && !T.dealDone) for (let i = 0; i < N; i++) if (i !== T.dealer) lzSpec(i);      // the hands as dealt and settled
+    if (type === 'discard') lzSpec(d.p, true);
+    if (type === 'meld') { if (d.kind === 'chi' || d.kind === 'peng') T.lz[d.p] = { open: false, wait: -1 }; else lzSpec(d.p); }
+    if (type === 'buzhang') lzSpec(d.p);
     if (type === 'flip' || type === 'discard') {
       T.nOut++;          // the cards that have come out in the round, discarded or flipped (地胡 is a win on the first of them)
       if (type === 'flip') { if (T.next != null && T.next !== d.p) viol('turnOrder', { exp: T.next, got: d.p }); for (let i = 0; i < N; i++) { const pl = g.players[i]; if (E.total(pl) !== E.target(pl, g.deal)) { if (E.discardable(pl).length) viol('sizeAtFlip', { i, tot: E.total(pl), tg: E.target(pl, g.deal) }); else inc('stuckOverfullNoDiscard'); } } }
@@ -345,7 +371,7 @@ async function run(variant, R) {
         // 天胡 (囤 × 番) = the win came before anything was flipped or discarded; 地胡 (both scorings) = the winner is not the dealer and the card is the first
         // that came out in the round: the dealer's first discard, or the first flip when the dealer had nothing to discard. Only that card.
         const di = w.winner !== T.dealer && T.nOut === 1; if (di) inc('diOn:' + r.src);
-        const sq = g.scoring === 'fangpao' ? null : specQidong({ h: w.h, src: r.src }, { tian: !T.dealDone, di, xing: cnt });
+        const sq = g.scoring === 'fangpao' ? null : specQidong({ h: w.h, src: r.src }, { tian: !T.dealDone, di, xing: cnt, lz2: !w.h.opening && T.lz[w.winner].wait > 0 });
         const unit = sq ? sq.units : 0;
         if (sq) {
           if (w.unit !== sq.units || !w.qd || w.qd.unit !== sq.units || w.qd.tun !== sq.tun || w.qd.fan !== sq.fan || w.qd.xingTun !== cnt || w.qd.names.map((n) => n.id).join() !== sq.ids.join()) viol('qidongUnit', { got: w.unit, qd: w.qd, want: sq });

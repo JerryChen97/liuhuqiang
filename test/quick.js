@@ -20,6 +20,7 @@ const CHECKS = [
   ['multihu.js'],
   ['lj-penalty.js'],
   ['huang.js'],
+  ['lianglizhi.js'],
   ['ting.js', '60'],             // rounds per variant; `npm test`: 600
   ['stacks.js', '300'],          // random hands per size; `npm test`: 3000
   ['view.js'],
