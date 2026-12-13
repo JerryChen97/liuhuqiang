@@ -32,6 +32,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SP
 // ---- 自动理牌 / 手动理牌: arrange.js (loaded before this file). Its state on U is set up here, where U is ----
 U.auto = (() => { let raw = null; try { raw = localStorage.getItem(ARR_KEY); } catch (e) { /* 当作没选过 */ } return raw !== 'manual'; })();
 U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
+U.flipHid = false;      // the card on the table is a forced 偎 / 提 that was never drawn (io.event)
 function S(t, o) {
   o = o || {}; const back = t == null || t < 0, cls = ['s'];
   if (back) cls.push('bk'); else if (red(t)) cls.push('r');
@@ -475,7 +476,10 @@ const io = {
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
     else if (type === 'penalty') U.msg = n + '不胡 <b>' + dname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
-    const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d);
+    // a flip its own flipper must 偎 / 提 (flipForced) is not laid on the table: no redraw and no wait, the 偎 / 提 follows at once and its tile flies out of the 牌墩
+    // (U.flipHid, read by flySnap). If the flipper is the player and can win on it, the 胡 question draws the card as always.
+    if (type === 'flip' && G.flipForced(d.p, d.c)) { U.flipHid = true; return; }
+    const wait = type === 'drop' ? 450 : type === 'win' || type === 'huang' ? 0 : 800, snap = flySnap(type, d); U.flipHid = false;
     if ((type === 'flip' || type === 'discard') && !snap) U.curIn = G.cur;      // this redraw slides the card in from its owner's side; with 飞牌 on, the card flies instead
     render(); U.curIn = null;
     const flown = flyGo(type, d, snap, U.fast ? wait / 3 : wait * SPEEDS[U.speed]); U.mc = G.players.map((pl) => pl.melds.length);

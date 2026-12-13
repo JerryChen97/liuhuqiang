@@ -1971,6 +1971,19 @@ async function chiChecks(browser) {
 // The slide: the redraw of a real flip or discard event gives the card one animation of 180 ms (90 ms on 最快) that starts on the owner's side of the place the card rests at
 // (the phone: above it for an opponent, below it for the player) and ends exactly there; the next redraw has none; a table drawn without the event has none; and with
 // prefers-reduced-motion the event's redraw has none and the card is at rest at once.
+// A forced flip (the flipper holds a pair of the card, so it must 偎 it): the flip event draws nothing and waits nothing (under CS_HID_MS), and the 偎 that follows
+// flies the flipped tile out of the 牌墩 (one flight starts within 12 px of the 牌墩's middle).
+const CS_HIDDEN = (p) => `(async()=>{const st=document.getElementById('stage'),at=(e)=>{const r=e.getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]};
+const pl=G.players[${p}],had=pl.hand[12];pl.hand[12]=2;G.cur=null;U.pending=null;U.fast=false;render();U.mc=G.players.map((x)=>x.melds.length);
+const before=st.innerHTML,dk=flyDeck(st),deck=dk?at(dk):null;
+G.cur={p:${p},c:12,src:'flip'};const t=performance.now();await window.__ev('flip',{p:${p},c:12});
+const out={ms:performance.now()-t,same:st.innerHTML===before,hid:U.flipHid};
+pl.hand[12]=0;pl.melds.push({kind:'wei',t:12,cards:[12,12,12],hu:6});G.cur=null;
+window.__ev('meld',{p:${p},kind:'wei',c:12});
+const starts=[...st.querySelectorAll('.fly')].map((e)=>{const a=e.getAnimations()[0];if(!a)return [-999,-999];a.pause();a.currentTime=0;const s=at(e);a.finish();return s});
+out.n=starts.length;out.fromDeck=!!deck&&starts.some((s)=>Math.hypot(s[0]-deck[0],s[1]-deck[1])<12);out.hidAfter=U.flipHid;
+pl.melds.pop();pl.hand[12]=had;render();return out})()`;
+const CS_HID_MS = 60;
 const CS_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], CS_SIDE = 120, CS_APART = { phone: 40, desktop: 100 }, CS_DROP = 40;
 function csSetup({ table, p, names, ting }) {
   const N = G.n, M = N === 3 ? 7 : 5, full = table !== 'bare', me = G.players[0];
@@ -2090,6 +2103,13 @@ async function cursideStep(browser, w, h, isPhone, mode) {
     if (s.again.n || s.again.cin || !near(s.again.at[0], s.rest[0]) || !near(s.again.at[1], s.rest[1])) fail(tag, what + ': the next redraw moves the card again: ' + JSON.stringify(s.again));
     if (s.msg.indexOf(type === 'flip' ? '翻出' : '打出') < 0) fail(tag, what + ': the event did not say its line: ' + s.msg);
   }
+  // a flip its flipper must 偎: not laid on the table, no wait, the 偎's tile comes out of the 牌墩
+  await set('bare', null);
+  for (const p of seats) {
+    const what = 'seat ' + p + ' flips a card it must 偎', s = await pg.evaluate(CS_HIDDEN(p));
+    if (!(s.ms < CS_HID_MS) || !s.same || !s.hid) fail(tag, what + ': the flip took ' + s.ms.toFixed(0) + ' ms, ' + (s.same ? 'drew nothing' : 'redrew the table') + ', marked ' + s.hid + '; want no wait (under ' + CS_HID_MS + ' ms), no redraw and the mark');
+    if (!s.n || !s.fromDeck || s.hidAfter) fail(tag, what + ': the 偎 has ' + s.n + ' flight(s), ' + (s.fromDeck ? 'one' : 'none') + ' from the 牌墩, mark after it ' + s.hidAfter + '; want its tile to fly out of the 牌墩 and the mark gone');
+  }
   // the screenshots: a table in the middle of a game, 上家's card on the desktop and 下家's on the phone
   await set('mid', isPhone ? 1 : N - 1);
   await pg.screenshot({ path: path.join(OUT, 'curside-' + (isPhone ? w + 'x' + h : 'desktop') + (mode === 'qidong' ? '' : '-' + mode) + '.png') });
@@ -2132,9 +2152,10 @@ async function cursideChecks(browser) {
 // 2. flyWin: (f) the real loop with a round that is one flip and a win (Game.prototype.playRound replaced; the win is the engine's own Game.win), on real timers: when the
 //    win event has drawn, the copy flies and no result page is there; the result page comes flight + 30 ms after the event, the flight is over by then and the copy is gone.
 // 3. flyGames: (g) three rounds with Math.random seeded, the player's answers given by the computer's AI and every timer run at once (so every redraw lands in the middle
-//    of the flights before it): the events and the waits they ask for, with flights and with prefers-reduced-motion, are the same list but for the wins; every wait is main's;
-//    every meld and drop event flew something, and nothing flew under prefers-reduced-motion. FLY_MAIN=<dir of a checkout of main> plays the same rounds on main's page
-//    too and wants the same list (not in CI: it needs that checkout).
+//    of the flights before it): the events and the waits they ask for, with flights and with prefers-reduced-motion, are the same list but for the wins; every wait is main's,
+//    but for a card flipped that its seat must 偎 or 提, which waits for nothing and is followed by that 偎 or 提; every meld and drop event flew something,
+//    and nothing flew under prefers-reduced-motion. FLY_MAIN=<dir of a checkout of main> plays the same rounds on main's page too and wants the same list (not in CI: it
+//    needs that checkout; a card that must be 偎ed or 提ed waits 800 ms there).
 const FLY_PHONES = [[320, 568], [375, 620], [430, 932]], FLY_T = { slow: 420, mid: 300, fast: 200, fastest: 100 }, FLY_LAND = 30;
 const FLY_KINDS = ['chi', 'chi2', 'peng', 'wei', 'ti', 'tiup', 'pao', 'paoup', 'drop', 'win', 'winself'];
 const FLY_COUNT = { chi: 3, chi2: 6, peng: 3, wei: 3, ti: 4, tiup: 1, pao: 4, paoup: 1, drop: 1, win: 1, winself: 1 };
@@ -2352,12 +2373,12 @@ const FLY_AUTO = () => {
   io.askHu = () => Promise.resolve(true); io.askPeng = () => Promise.resolve(true); io.askPao = () => Promise.resolve(true);
   io.askChi = (p, c, plans) => Promise.resolve(AI.chi(G.players[p], c, plans)); io.askDiscard = (p, opts) => Promise.resolve(AI.discard(G.players[p], opts));
   const ev = io.event, st = document.getElementById('stage'); window.__log = [];
-  io.event = (type, d) => { window.__d = []; const pr = ev(type, d), w = window.__d; window.__d = null;
+  io.event = (type, d) => { const hid = type === 'flip' && G.flipForced(d.p, d.c); window.__d = []; const pr = ev(type, d), w = window.__d; window.__d = null;
     // the deal: how far from the 牌墩 the farthest flying tile starts (stage px; each flight looked at where it starts, then put back)
     let far = null;
     if (type === 'deal') { const dk = st.querySelector('.dkp'), k = U.k, c = (e) => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; };
       if (dk) { const o = c(dk); far = 0; for (const e of st.querySelectorAll('.fly')) for (const a of e.getAnimations()) { const t = a.currentTime; a.currentTime = a.effect.getTiming().delay || 0; const q = c(e); far = Math.max(far, Math.hypot(q[0] - o[0], q[1] - o[1]) / k); a.currentTime = t; } } }
-    window.__log.push([type, d.p != null ? d.p : d.winner != null ? d.winner : '', d.kind || '', d.c != null ? d.c : d.h && d.h.card != null ? d.h.card : '', w.join('/'), st.querySelectorAll('.fly, .fw').length, far]); return pr; };
+    window.__log.push([type, d.p != null ? d.p : d.winner != null ? d.winner : '', d.kind || '', d.c != null ? d.c : d.h && d.h.card != null ? d.h.card : '', w.join('/'), st.querySelectorAll('.fly, .fw').length, far, hid]); return pr; };
   window.__instant = true;
 };
 async function flyGame(browser, w, h, isPhone, mode, calm, url, tag) {
@@ -2388,7 +2409,18 @@ async function flyGames(browser, w, h, isPhone, mode) {
       if (L[i][0] === 'win' && L[i][4] !== '0') fail(tag, 'event ' + i + ': the win waits ' + L[i][4] + ' on ' + name);
     }
   }
-  for (const e of A) {
+  let hidden = 0;
+  for (let i = 0; i < A.length; i++) {
+    const e = A[i];
+    // a card flipped that its seat must 偎 or 提 (G.flipForced) is not put on the table: no wait (and no redraw, so no flight of its own: test curside; the tiles counted
+    // here can be the last event's, still in the air); the next event is that seat's 偎 or 提 of it (the card flies from the 牌墩 there, test curside) or a win
+    if (e[7]) {
+      hidden++;
+      if (e[4] !== '') fail(tag, 'the event ' + what(e) + ' (a card its seat must 偎 or 提) waits ' + e[4] + ' ms, want nothing');
+      const nx = A[i + 1];
+      if (!nx || !(nx[0] === 'win' || (nx[0] === 'meld' && nx[1] === e[1] && (nx[2] === 'wei' || nx[2] === 'ti')))) fail(tag, 'the event ' + what(e) + ' (a card its seat must 偎 or 提) is followed by ' + (nx ? what(nx) : 'nothing') + ', want its 偎 or 提');
+      continue;
+    }
     const want = e[0] === 'drop' ? '450' : e[0] === 'huang' ? '0' : e[0] === 'win' ? (e[3] === '' ? '0' : String(FLY_T.fast + FLY_LAND)) : '800';
     if (e[4] !== want) fail(tag, 'the event ' + what(e) + ' waits ' + e[4] + ' ms, want ' + want);
     // the card played, the card flipped and the deal fly, too (a discard or a flip: the one card on the table; the deal: the player's hand and, on the desktop, the computers' backs)
@@ -2399,7 +2431,7 @@ async function flyGames(browser, w, h, isPhone, mode) {
     if (e[0] === 'deal' && !(e[6] != null && e[6] <= 12)) fail(tag, 'a tile of the deal starts ' + e[6] + ' stage px from the 牌墩, want 12 at most (PR #43 review: the fan\'s transform-origin moved the start)');
   }
   if (!n.meld || !n.drop || !n.discard || !n.flip) fail(tag, 'the rounds have ' + JSON.stringify(n) + ': nothing to compare');
-  console.log(tag, A.length + ' events in 3 rounds (' + n.meld + ' melds, ' + n.drop + ' drops, ' + n.win + ' wins on a card): same events and waits with the flights, with prefers-reduced-motion' + (M ? ' and on main' : ''));
+  console.log(tag, A.length + ' events in 3 rounds (' + n.meld + ' melds, ' + n.drop + ' drops, ' + n.win + ' wins on a card, ' + hidden + ' cards flipped straight into a 偎 or 提): same events and waits with the flights, with prefers-reduced-motion' + (M ? ' and on main' : ''));
 }
 async function flyChecks(browser) {
   const quick = !!process.env.FLY_QUICK;          // FLY_QUICK=1 ONLY=fly: one phone and the desktop on 祁东 only (to try a change; the full run is the gate)

@@ -37,7 +37,7 @@ function flySnap(type, d) {
     const bs = !U.auto && U.lay ? laySync(U.lay, G.players[0].hand, U.gone).left.map((x) => st.querySelector('.fan [data-g="' + x.g + '"][data-k="' + x.k + '"]')).filter(Boolean) : st.querySelectorAll('.fan [data-t]');
     for (const b of bs) (hand[b.dataset.t] = hand[b.dataset.t] || []).push(flyAt(b));
   }
-  return { cur: cur ? flyAt(cur) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };
+  return { cur: cur ? flyAt(cur) : U.flipHid && dk ? flyAt(dk) : null, node: cur, hand, had: U.mc ? U.mc[d.p] : null };      // a forced 偎 / 提 never drawn on the table: from the 牌墩
 }
 // after the redraw: starts the flights, answers how long they take (0: nothing flies). wait: the wait of this event in real ms
 function flyGo(type, d, snap, wait) {
