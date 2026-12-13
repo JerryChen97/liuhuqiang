@@ -218,7 +218,7 @@ const SCORE_VIEW = {
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
     },
     chip: () => '',
-    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红 3 番，自摸 2 番。'
+    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，自摸 2 番。'
   },
   // 放炮罚 (冷江) shows the 胡息 of the running match (full: with the 100 to reach)
   fangpao: {

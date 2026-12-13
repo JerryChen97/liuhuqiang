@@ -1,5 +1,5 @@
 // 祁东六胡抢 名堂 and 囤 × 番. Every expected value is written out here by hand from the rule table:
-//   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 自摸 2; the 番 add up; no 名堂 = 1 番;
+//   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 全大 3 (every card of the hand big), 全小 3 (every card small), 自摸 2; the 番 add up; no 名堂 = 1 番;
 //   囤 = floor((胡息 - 3) / 3); one share = (囤 + cards matching the 醒 card) × 番; the discarder pays three shares, otherwise each other player pays one.
 //   地胡: a seat that is not the dealer wins on the first card that comes out in the round (the dealer's first discard; when the dealer has two 提 and
 //   discards nothing, the first card flipped from the deck), and only on that card; 天胡 and 地胡 do not stack 自摸.
@@ -12,7 +12,8 @@ const E = require('../engine.js');
 const kit = require('./kit.js');
 const { eq, done } = kit.check();
 // card index: 0-9 = 一..十, 10-19 = 壹..拾; 二 七 十 (1, 6, 9) and 贰 柒 拾 (11, 16, 19) are the red ones
-const REDS = [1, 1, 1, 6, 6, 6, 9, 9, 9, 11, 11, 11, 16, 16, 16], BLACKS = [0, 0, 2, 3, 4, 5, 7, 8, 10, 12, 13, 14, 15, 17, 18];
+// (壹 comes second among the black cards, so that every hand made below has both big and small cards: no 全大 or 全小 unless a check builds one)
+const REDS = [1, 1, 1, 6, 6, 6, 9, 9, 9, 11, 11, 11, 16, 16, 16], BLACKS = [0, 10, 0, 2, 3, 4, 5, 7, 8, 12, 13, 14, 15, 17, 18];
 // a 15-card hand with exactly `reds` red cards and the 胡息 given (the scoring reads only the cards and the 胡息, so the groups are just threes)
 const hand = (reds, hu) => {
   const cards = REDS.slice(0, reds).concat(BLACKS.slice(0, 15 - reds)), groups = [];
@@ -35,6 +36,23 @@ eq('10 red cards: 大红 5', names(sc(10, 6)), ['大红5']);
 eq('13 red cards: still 大红 5, nothing more', names(sc(13, 6)), ['大红5']);
 eq('the red cards are counted: reds', [0, 1, 2, 9, 10].map((n) => sc(n, 6).reds), [0, 1, 2, 9, 10]);
 eq('黑胡 one share: 6 胡 = 1 × 5', sc(0, 6).unit, 5);
+// 全大 / 全小: every card of the hand (the 将 and what lies on the table too, all of h.groups) big, or every card small; 3 番 each, added to the rest
+const only = (cards, hu) => { const groups = []; for (let i = 0; i < cards.length; i += 3) groups.push({ kind: cards.length - i === 2 ? 'pair' : 'seq', cards: cards.slice(i, i + 3), hu: 0 }); return { groups, hu, card: cards[cards.length - 1] }; };
+const qs = (cards, hu, ctx) => E.qidongScore(only(cards, hu), Object.assign({ src: 'flip' }, ctx || {}));
+const BIG15 = [10, 11, 12, 13, 14, 15, 15, 16, 17, 18, 18, 18, 19, 19, 19], SMALL15 = BIG15.map((t) => t - 10);
+eq('全大: 15 big cards, 5 of them red (贰 柒 拾拾拾): 全大 3 alone', [names(qs(BIG15, 9)), qs(BIG15, 9).unit], [['全大3'], 6]);
+eq('全小: the same 15 cards small: 全小 3 alone', [names(qs(SMALL15, 9)), qs(SMALL15, 9).unit], [['全小3'], 6]);
+eq('one small card among 14 big (the 将 一一 counts too: here the pair is the small one) is no 全大', names(qs(BIG15.slice(0, 13).concat([0, 0]), 9)), []);
+eq('one big card among 14 small is no 全小', names(qs(SMALL15.slice(0, 14).concat([19]), 9)), []);
+const BLACKBIG = [10, 12, 13, 13, 14, 14, 14, 17, 17, 17, 17, 18, 18, 18, 18], BLACKSMALL = BLACKBIG.map((t) => t - 10);
+eq('全大 and 黑胡 add up: 9 胡 = 2 × (5 + 3)', [names(qs(BLACKBIG, 9)), qs(BLACKBIG, 9).unit], [['黑胡5', '全大3'], 16]);
+eq('全小, 黑胡 and 自摸 add up: 12 胡 = 3 × (5 + 3 + 2)', [names(qs(BLACKSMALL, 12, { src: 'self' })), qs(BLACKSMALL, 12, { src: 'self' }).unit], [['黑胡5', '全小3', '自摸2'], 30]);
+const ONEREDBIG = [10, 11, 12, 13, 13, 14, 14, 14, 17, 17, 17, 17, 18, 18, 18];
+eq('全大 and 一点红 add up: 6 胡 = 1 × (3 + 3)', [names(qs(ONEREDBIG, 6)), qs(ONEREDBIG, 6).unit], [['一点红3', '全大3'], 6]);
+const REDBIG = [11, 11, 11, 16, 16, 16, 19, 19, 19, 11, 16, 19, 10, 12, 13];
+eq('全大 and 大红 add up (12 big red cards): 9 胡 = 2 × (5 + 3)', [names(qs(REDBIG, 9)), qs(REDBIG, 9).unit], [['大红5', '全大3'], 16]);
+eq('天胡, 全小, no 自摸 on top: 9 胡 = 2 × (5 + 3)', [names(qs(SMALL15, 9, { src: 'self', tian: true })), qs(SMALL15, 9, { src: 'self', tian: true }).unit], [['天胡5', '全小3'], 16]);
+eq('地胡 and 全大: 6 胡 = 1 × (5 + 3)', [names(qs(BIG15, 6, { src: 'discard', di: true })), qs(BIG15, 6, { src: 'discard', di: true }).unit], [['地胡5', '全大3'], 8]);
 eq('一点红 one share: 6 胡 = 1 × 3', sc(1, 6).unit, 3);
 eq('大红 one share: 9 胡 = 2 × 5', sc(10, 9).unit, 10);
 // the worked examples of the spec, as one share
@@ -175,8 +193,8 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   // opening 3 提 of a seat that is not the dealer: 一一一一 三三三三 四四四四 二 七 = 27 胡 = 8 囤; the 醒 turns up 二 (one of them in the hand)
   const TI3 = [0, 0, 0, 0, 2, 2, 2, 2, 3, 3, 3, 3, 1, 6];
   x = await play({ hands: [JUNK, null, TI3, null], shown: 9, next: [1] });
-  eq('played out: 3 提 dealt to seat 2 win at once: 天胡 5 番 and nothing else, 27 胡 = 8 囤, 1 醒: (8 + 1) × 5 = 45, each of the three pays 45',
-    [x.r.type, x.r.winner, x.r.src, x.r.h.opening, x.r.h.hu, x.r.qd.tun, x.r.xing.count, names(x.r.qd), x.r.unit, x.delta], ['win', 2, 'self', '3ti', 27, 8, 1, ['天胡5'], 45, [-45, -45, 135, -45]]);
+  eq('played out: 3 提 dealt to seat 2 win at once: 天胡 5 番 and 全小 3 (the 14 cards are all small), 27 胡 = 8 囤, 1 醒: (8 + 1) × 8 = 72, each of the three pays 72',
+    [x.r.type, x.r.winner, x.r.src, x.r.h.opening, x.r.h.hu, x.r.qd.tun, x.r.xing.count, names(x.r.qd), x.r.unit, x.delta], ['win', 2, 'self', '3ti', 27, 8, 1, ['天胡5', '全小3'], 72, [-72, -72, 216, -72]]);
   eq('3 提: the player is asked once, with no card, before anything is discarded', x.log, [['hu', 2, null, '3ti', true]]);
   eq('3 提: the hand in the result is the whole hand as dealt (14 cards), the three 提 counted at 9 each', [sum(x.r.h.groups.map((g) => g.cards.length)), x.r.h.groups.filter((g) => g.kind === 'ti').map((g) => g.hu)], [14, [9, 9, 9]]);
   // the dealer's own 3 提 that is not a formed hand
@@ -187,10 +205,10 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   eq('two seats with 3 提: the one that comes first after the dealer wins', [x.r.winner, x.r.h.opening], [1, '3ti']);
   // the dealer's opening hand is a win and the dealer says no: the dealer is not asked a second time, the seat with 3 提 still is
   x = await play({ hands: [[10, 10, 10, 5, 5, 5, 12, 13, 14, 13, 14, 15, 4, 4], null, TI3, null], shown: 4, next: [18], script: { hu: (p) => p === 2 } });
-  eq('the dealer declines an opening win, seat 2 holds 3 提: one question each, seat 2 wins as 天胡', [x.log, x.r.winner, names(x.r.qd)], [[['hu', 0, 4, '', false], ['hu', 2, null, '3ti', true]], 2, ['天胡5']]);
+  eq('the dealer declines an opening win, seat 2 holds 3 提: one question each, seat 2 wins as 天胡 (and 全小)', [x.log, x.r.winner, names(x.r.qd)], [[['hu', 0, 4, '', false], ['hu', 2, null, '3ti', true]], 2, ['天胡5', '全小3']]);
   // 5 坎 can only be the dealer's 15 cards, and those are a formed hand anyway: the old opening-hand path takes it, as 天胡
   x = await play({ hands: [[0, 0, 0, 2, 2, 2, 3, 3, 3, 4, 4, 4, 7, 7], null, null, null], shown: 7, next: [18] });
-  eq('played out: 5 坎 dealt to the dealer: 天胡 5 + 黑胡 5 on 15 胡 = 4 囤 × 10', [x.r.type, x.r.winner, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 15, ['天胡5', '黑胡5'], 40, [120, -40, -40, -40]]);
+  eq('played out: 5 坎 dealt to the dealer (all small cards): 天胡 5 + 黑胡 5 + 全小 3 on 15 胡 = 4 囤 × 13', [x.r.type, x.r.winner, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 15, ['天胡5', '黑胡5', '全小3'], 52, [156, -52, -52, -52]]);
   eq('openingHu: 5 坎 in a hand', (E.openingHu({ hand: [3, 0, 3, 3, 3, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }) || {}).opening, '5kan');
   eq('openingHu: 4 坎 and a 提 is neither', E.openingHu({ hand: [3, 0, 3, 3, 3, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), null);
   eq('openingHu: 2 提 and 2 坎 is neither', E.openingHu({ hand: [4, 0, 4, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), null);

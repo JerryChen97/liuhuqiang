@@ -40,6 +40,8 @@ function qidongShare(r, seen) {
   if (reds === 0) ids.push(['hei', 5]);
   if (reds >= 10) ids.push(['dahong', 5]);
   if (reds === 1) ids.push(['yidianhong', 3]);
+  if (cards.every((t) => t >= 10)) ids.push(['quanda', 3]);
+  if (cards.every((t) => t < 10)) ids.push(['quanxiao', 3]);
   if (r.src === 'self' && !seen.tian && !seen.di) ids.push(['zimo', 2]);      // 天胡 and 地胡 do not stack 自摸
   const xing = r.xing ? cards.filter((t) => t === r.xing.card).length : 0;
   return { unit: (Math.floor((r.h.hu - 3) / 3) + xing) * (ids.reduce((a, x) => a + x[1], 0) || 1), ids: ids.map((x) => x[0]) };
