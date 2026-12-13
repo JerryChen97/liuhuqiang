@@ -173,7 +173,7 @@ function qdPart(x, r) {
     '<div class="qdc">' + calc + '　' + (r.src === 'discard' ? NAMES[r.from] + ' 付 <b class="gold">' + ((N - 1) * q.unit) + '</b> 分（' + q.unit + ' × ' + (N - 1) + '）' : '每家付 <b class="gold">' + q.unit + '</b> 分') + '</div></div></div>';
 }
 const qdTable = (r) => '<table style="border-collapse:collapse;min-width:260px"><thead><tr><th>玩家</th><th>本局</th><th>累计</th></tr></thead><tbody>' +
-  G.players.map((_, i) => '<tr><td>' + NAMES[i] + (i === r.winner ? ' <span class="zh">下局庄</span>' : '') + '</td><td' + (r.pays[i] > 0 ? ' class="gold"' : '') + '>' + (r.pays[i] > 0 ? '+' : '') + r.pays[i] + '</td><td>' + G.players[i].score + '</td></tr>').join('') + '</tbody></table>';
+  G.players.map((_, i) => '<tr><td>' + NAMES[i] + (i === r.winner ? ' <span class="zh">下局庄</span>' : '') + (r.ting && r.ting[i] ? ' <span class="mut">听牌</span>' : '') + '</td><td' + (r.pays[i] > 0 ? ' class="gold"' : '') + '>' + (r.pays[i] > 0 ? '+' : '') + r.pays[i] + '</td><td>' + G.players[i].score + '</td></tr>').join('') + '</tbody></table>';
 // 一炮多响: several players won the same discard (r.winners, in seat order from the discarder's next seat; the first is the next dealer). One table with everybody's
 // change for the round on top (it is what the round comes to, so it is in view without scrolling), then every winner's hand and sum, one under the other: .mw, with the
 // winner's seat, share and gain in data- attributes for test/ui.js. The hands do not all fit on a phone, so .mrb scrolls inside the panel and the button stays under it.
@@ -210,7 +210,8 @@ const SCORE_VIEW = {
     score: (pl) => (pl.score > 0 ? '+' : '') + pl.score + ' 分',
     unit: ' 分',
     part: (x, r) => qdPart(x, r), table: (r) => qdTable(r), banner: () => '',
-    huang: () => '牌墩摸完没有人胡，庄家不变。', huangMore: () => '',
+    // 未听罚福 (engine.js SCORERS.share.huang): r.ting is there only when somebody paid, then the table shows who paid whom
+    huang: (r) => '牌墩摸完没有人胡，庄家不变。' + (r.ting ? '未听罚福：没听牌的给每家听牌的各 1 分。' : ''), huangMore: (r) => (r.ting ? qdTable(r) : ''),
     win(r, win) {
       const w = r.winner, cn = ['', '', '两', '三'][G.n - 1], op = r.h.opening;
       const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (op ? '' : r.from === w ? '自摸，' : NAMES[r.from] + ' 翻出，') + cn + '家各付一份';
@@ -218,7 +219,7 @@ const SCORE_VIEW = {
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + qdPart(r, r) + qdTable(r) + '</div>';
     },
     chip: () => '',
-    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，自摸 2 番。'
+    rules: () => '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。'
   },
   // 放炮罚 (冷江) shows the 胡息 of the running match (full: with the 100 to reach)
   fangpao: {
@@ -473,7 +474,7 @@ const io = {
     else if (type === 'buzhang') U.msg = n + '补张';
     else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + dname(d.c) + '</b>，落到' + n + '的弃牌'; }
     else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : dname(d.h.card));
-    else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
+    else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.ting ? '，未听罚福' : G.scoring === 'fangpao' && d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
     else if (type === 'penalty') U.msg = n + '不胡 <b>' + dname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     // a flip its own flipper must 偎 / 提 (flipForced) is not laid on the table: no redraw and no wait, the 偎 / 提 follows at once and its tile flies out of the 牌墩
