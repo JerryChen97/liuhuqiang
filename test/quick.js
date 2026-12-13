@@ -23,6 +23,7 @@ const CHECKS = [
   ['ting.js', '60'],             // rounds per variant; `npm test`: 600
   ['stacks.js', '300'],          // random hands per size; `npm test`: 3000
   ['view.js'],
+  ['faces.js'],
   ['saves.js', '200'],           // rounds per rule set; `npm test`: 2000
   ['replay.js', '200'],          // rounds; `npm test`: 2000
   ['scorer-same.js'],
