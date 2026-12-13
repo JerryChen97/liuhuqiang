@@ -2153,7 +2153,7 @@ async function cursideChecks(browser) {
 //    win event has drawn, the copy flies and no result page is there; the result page comes flight + 30 ms after the event, the flight is over by then and the copy is gone.
 // 3. flyGames: (g) three rounds with Math.random seeded, the player's answers given by the computer's AI and every timer run at once (so every redraw lands in the middle
 //    of the flights before it): the events and the waits they ask for, with flights and with prefers-reduced-motion, are the same list but for the wins; every wait is main's,
-//    but for a card flipped that its seat must 偎 or 提, which waits for nothing, flies nothing and is followed by that 偎 or 提; every meld and drop event flew something,
+//    but for a card flipped that its seat must 偎 or 提, which waits for nothing and is followed by that 偎 or 提; every meld and drop event flew something,
 //    and nothing flew under prefers-reduced-motion. FLY_MAIN=<dir of a checkout of main> plays the same rounds on main's page too and wants the same list (not in CI: it
 //    needs that checkout; a card that must be 偎ed or 提ed waits 800 ms there).
 const FLY_PHONES = [[320, 568], [375, 620], [430, 932]], FLY_T = { slow: 420, mid: 300, fast: 200, fastest: 100 }, FLY_LAND = 30;
@@ -2412,11 +2412,11 @@ async function flyGames(browser, w, h, isPhone, mode) {
   let hidden = 0;
   for (let i = 0; i < A.length; i++) {
     const e = A[i];
-    // a card flipped that its seat must 偎 or 提 (G.flipForced) is not put on the table: no wait and nothing flies; the next event is that seat's 偎 or 提 of it (the card
-    // flies from the 牌墩 there, test curside) or a win
+    // a card flipped that its seat must 偎 or 提 (G.flipForced) is not put on the table: no wait (and no redraw, so no flight of its own: test curside; the tiles counted
+    // here can be the last event's, still in the air); the next event is that seat's 偎 or 提 of it (the card flies from the 牌墩 there, test curside) or a win
     if (e[7]) {
       hidden++;
-      if (e[4] !== '' || e[5]) fail(tag, 'the event ' + what(e) + ' (a card its seat must 偎 or 提) waits ' + (e[4] || 'nothing') + ' and flew ' + e[5] + ' tiles, want neither');
+      if (e[4] !== '') fail(tag, 'the event ' + what(e) + ' (a card its seat must 偎 or 提) waits ' + e[4] + ' ms, want nothing');
       const nx = A[i + 1];
       if (!nx || !(nx[0] === 'win' || (nx[0] === 'meld' && nx[1] === e[1] && (nx[2] === 'wei' || nx[2] === 'ti')))) fail(tag, 'the event ' + what(e) + ' (a card its seat must 偎 or 提) is followed by ' + (nx ? what(nx) : 'nothing') + ', want its 偎 or 提');
       continue;
