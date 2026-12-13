@@ -542,7 +542,7 @@
     const ts = typeof cards === 'string' ? tiles(cards) : cards;
     return '<div class="tg' + (cls ? ' ' + cls : '') + '">' + (U.phone ? '<div class="mt col">' + ts.map((t) => T(t)).join('') + '</div>' : '<div class="md">' + ts.map((t) => S(t)).join('') + '</div>') + (label ? '<div class="tcap">' + label + '</div>' : '') + '</div>';
   };
-  const label = (g) => KINDS[g.kind] + (g.hu != null ? ' ' + g.hu + ' 胡' : '');
+  const label = (g) => KINDS[g.kind] + (g.hu != null ? ' ' + g.hu + '胡' : '');
   // 手牌：和 ui.js fanHtml 同一套摆法（成摞，从同一个支点扇形展开）
   function fan(stacks, o) {
     const n = stacks.length, step = n > 1 ? Math.min(9.5, 58 / (n - 1)) : 0;
@@ -597,7 +597,7 @@
       if (s.modes) { top += modeCardsHtml(s); return; }
       if (s.research) { top += researchHtml(s); return; }
       if (s.rows) top += rowsHtml(s.rows);
-      else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + ' ' + g.hu : KINDS[g.kind])).join('') + '</div>';
+      else if (s.groups) top += '<div class="tz tgs">' + s.groups.map((g) => grp(g.cards, g.hu != null ? KINDS[g.kind] + ' ' + g.hu + '胡' : KINDS[g.kind])).join('') + '</div>';
       else if (s.melds) top += '<div class="tz tgs">' + s.melds.map((g) => grp(g.cards, label(g), 'tm')).join('') + '</div>';
       else if (s.partial) top += '<div class="tz tgs">' + grp(s.partial, s.label) + '</div>';
       else if (s.table) top += tableHtml(s.table);
