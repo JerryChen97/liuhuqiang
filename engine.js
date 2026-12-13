@@ -557,7 +557,8 @@ class Game {
       const plan = await this.ask('askChi', p, c, plans);
       if (plan) {
         let first = true;
-        for (const g of plan) { for (const t of g) pl.hand[t]--; if (first) { pl.hand[c]++; first = false; } this.addMeld(p, 'chi', -1, g.slice()); }
+        // t of a 吃 meld is -1, but the first group keeps the card that was taken in t, so the table can mark it (the groups 比牌 adds have none)
+        for (const g of plan) { for (const t of g) pl.hand[t]--; this.addMeld(p, 'chi', first ? c : -1, g.slice()); if (first) { pl.hand[c]++; first = false; } }
         stink(p); this.cur = null; await this.emit('meld', { p, kind: 'chi', c });
         return this.after(p);
       }
@@ -663,7 +664,7 @@ class Game {
           if (!Array.isArray(v) || v.length > 20) bad('门子');
           pl.melds = v.map((m) => {
             if (!m || KINDS.indexOf(m.kind) < 0 || !cards(m.cards, 4) || m.cards.length < 3 || !int(m.t, -1, 19) || !int(m.hu, 0, 12)) bad('门子');
-            if (m.kind === 'chi' ? m.cards.length !== 3 : m.t < 0 || m.cards.length !== (m.kind === 'ti' || m.kind === 'pao' ? 4 : 3) || m.cards.some((t) => t !== m.t)) bad('门子');
+            if (m.kind === 'chi' ? m.cards.length !== 3 || (m.t >= 0 && m.cards.indexOf(m.t) < 0) : m.t < 0 || m.cards.length !== (m.kind === 'ti' || m.kind === 'pao' ? 4 : 3) || m.cards.some((t) => t !== m.t)) bad('门子');
             if (m.hu !== (m.kind === 'chi' ? comboHu(m.cards) : HU[m.kind][big(m.t)])) bad('门子的胡息');
             m.cards.forEach((t) => seen[t]++);
             return { kind: m.kind, t: m.t, cards: m.cards.slice(), hu: m.hu };

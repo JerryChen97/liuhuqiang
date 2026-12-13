@@ -42,11 +42,13 @@ function S(t, o) {
   const inner = back ? '' : '<span>' + face(t) + '</span>' + (o.two ? '<span class="u">' + face(t) + '</span>' : '');
   return '<' + tag + ' class="' + cls.join(' ') + '"' + attr + '>' + inner + '</' + tag + '>';
 }
+// the card a 吃 took (t of its first group, see Game.react) wears a gold ring (.tk) on the table, so everyone sees what was taken; old saves have none
+const chiTk = (m) => (m.kind === 'chi' && m.t >= 0 ? m.cards.indexOf(m.t) : -1);
 function meldHtml(m, mine) {
-  let show = m.cards;
+  let show = m.cards; const tk = chiTk(m);
   if (m.kind === 'wei') show = [-1, -1, m.t];
   if (m.kind === 'ti') show = [-1, -1, -1, m.t];
-  return '<div class="md">' + show.map((t) => S(t)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</div></div>';
+  return '<div class="md">' + show.map((t, i) => S(t, i === tk ? { cls: 'tk' } : null)).join('') + '<div class="lab">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</div></div>';
 }
 // every discard stays visible: two rows of short strips, squeezed closer when a seat has many
 function discHtml(i, right) {
@@ -296,10 +298,10 @@ function T(t, cls, style) {
   return '<div class="t' + (back ? ' bk' : red(t) ? ' r' : '') + (cls ? ' ' + cls : '') + '"' + (style ? ' style="' + style + '"' : '') + '>' + (back ? '' : face(t)) + '</div>';
 }
 function meldT(m, mine, dir) {
-  let show = m.cards;
+  let show = m.cards; const tk = chiTk(m);
   if (m.kind === 'wei') show = [-1, -1, m.t];
   if (m.kind === 'ti') show = [-1, -1, -1, m.t];
-  return '<div class="mt ' + dir + '">' + show.map((t) => T(t)).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</span></div>';
+  return '<div class="mt ' + dir + '">' + show.map((t, i) => T(t, i === tk ? 'tk' : '')).join('') + '<span class="lab2">' + KIND[m.kind] + (m.hu ? ' ' + m.hu + '胡' : '') + '</span></div>';
 }
 function discT(i, W, right, rows) {
   const d = G.players[i].discards, per = Math.max(Math.floor(W / 26), Math.ceil(d.length / rows));

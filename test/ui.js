@@ -650,7 +650,7 @@ async function desktop(browser, name, mode, pao) {          // pao === false: �
   await ctx.close();
 }
 
-// Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up.
+// Own 偎 and 提 are covered like the opponents' (偎: 2 backs + 1 face, 提: 3 backs + 1 face); 跑/碰/吃 stay face up. The card a 吃 took wears a gold ring (.tk), on every seat.
 // Which card shows, and where it sits, is checked too, tile by tile (· is a back): the one face-up tile of a 偎 or 提 is that meld's own card and comes last. The result
 // overlay shows every card face up.
 async function melds(browser, w, h, isPhone) {
@@ -658,17 +658,19 @@ async function melds(browser, w, h, isPhone) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: isPhone, hasTouch: isPhone });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300);
-  const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }];
+  const M = [{ kind: 'wei', t: 5, cards: [5, 5, 5], hu: 3 }, { kind: 'ti', t: 7, cards: [7, 7, 7, 7], hu: 9 }, { kind: 'pao', t: 8, cards: [8, 8, 8, 8], hu: 6 }, { kind: 'peng', t: 3, cards: [3, 3, 3], hu: 1 }, { kind: 'chi', t: -1, cards: [0, 1, 2], hu: 0 }, { kind: 'chi', t: 13, cards: [12, 13, 14], hu: 0 }];
   await pg.evaluate((M) => { setSeats(4); U.started = true; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); G.dealer = 1; U.pending = null; U.result = null; for (const p of G.players) p.melds = JSON.parse(JSON.stringify(M)); render(); }, M);
   // [kind, tiles drawn, tiles face down, the tiles from first to last] for every meld, the player's own and the three computers'
   const seen = await pg.evaluate((isPhone) => {
-    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length, [...m.querySelectorAll('.s, .t')].map((e) => (e.classList.contains('bk') ? '·' : e.textContent)).join('')];
+    const info = (m) => [m.querySelector('.lab, .lab2').textContent.split(' ')[0], m.querySelectorAll('.s, .t').length, m.querySelectorAll('.s.bk, .t.bk').length, [...m.querySelectorAll('.s, .t')].map((e) => (e.classList.contains('bk') ? '·' : e.textContent)).join(''),
+      [...m.querySelectorAll('.s, .t')].map((e, i) => (e.classList.contains('tk') && getComputedStyle(e).boxShadow.indexOf('232, 184, 74') >= 0 ? i : -1)).filter((i) => i >= 0).join() || '-'];
     if (isPhone) return { own: [...document.querySelectorAll('#stage .mt.col')].map(info), opp: [...document.querySelectorAll('#stage .mt.hz')].map(info) };
     const mine = [...document.querySelectorAll('#stage .mut')].find((e) => e.textContent === '我的亮牌').nextElementSibling, all = [...document.querySelectorAll('#stage .md')];
     return { own: all.filter((m) => mine.contains(m)).map(info), opp: all.filter((m) => !mine.contains(m)).map(info) };
   }, isPhone);
-  // M above: 偎 of 六 (card 5), 提 of 八 (7), 跑 of 九 (8), 碰 of 四 (3), 吃 一二三
-  const want = [['偎', 3, 2, '··六'], ['提', 4, 3, '···八'], ['跑', 4, 0, '九九九九'], ['碰', 3, 0, '四四四'], ['吃', 3, 0, '一二三']];
+  // M above: 偎 of 六 (card 5), 提 of 八 (7), 跑 of 九 (8), 碰 of 四 (3), 吃 一二三 as an old save has it (no taken card), 吃 叁肆伍 that took 肆.
+  // The last entry: which tile wears the gold ring of the card a 吃 took (- for none)
+  const want = [['偎', 3, 2, '··六', '-'], ['提', 4, 3, '···八', '-'], ['跑', 4, 0, '九九九九', '-'], ['碰', 3, 0, '四四四', '-'], ['吃', 3, 0, '一二三', '-'], ['吃', 3, 0, '叁肆伍', '1']];
   if (JSON.stringify(seen.own) !== JSON.stringify(want)) fail(tag, 'own melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.own) + ', want ' + JSON.stringify(want));
   if (JSON.stringify(seen.opp) !== JSON.stringify([].concat(want, want, want))) fail(tag, 'opponents\' melds (kind, tiles, covered, faces) ' + JSON.stringify(seen.opp) + ', want the same three times');
   await pg.evaluate(() => { U.result = { type: 'win', winner: 0, from: 3, src: 'discard', h: { hu: 25, card: 5, groups: [{ kind: 'wei', cards: [5, 5, 5], hu: 3 }, { kind: 'ti', cards: [7, 7, 7, 7], hu: 9 }, { kind: 'seq', cards: [0, 1, 2], hu: 3 }, { kind: 'pair', cards: [4, 4], hu: 0 }] }, xing: null, unit: 7, pays: [21, 0, 0, -21], qd: { hu: 25, tun: 7, xingTun: 0, reds: 1, names: [], fan: 1, unit: 7 } }; render(); });
@@ -1128,11 +1130,11 @@ async function paoChecks(browser, name) {
 //  1. no button while the hand does not wait, and none while a question is asked; the bar is then the usual 吃 碰 过 胡;
 //  2. the hand waits and nothing is asked: one 立直 button exactly where 吃 and 碰 were (from the left edge of 吃 to the right edge of 碰, as high as they are), 过 and 胡 where
 //     they were, its two lines inside it, nothing on the table overlapping or outside the stage; a tap turns it on (立直中, the mark beside the player's 胡息), a tap turns it off;
-//  3. 立直中, a card the player could 碰 or 吃: no question is ever put, the table says 立直中…自动过 with the card, the wait is the one of the speed setting, and the game is
+//  3. 立直中, a card the player could 碰 or 吃: no question is ever put, the table says 立直中…自动过 with the card, the answer comes at once (no wait of its own), and the game is
 //     left exactly as the 过 button leaves it (the same position is played again without 立直 and answered with 过: result, 臭牌, 过张, discards, hand, melds);
 //  4. 立直中, a card that wins: 立直 starts with 自动胡 on, and the switch 自动胡：开 stands by the player's 胡息 (one line, inside the stage and on the phone the bottom bar, as high to the finger as the
 //     速度 chip of the top bar, on top over its whole height, clear of the buttons, the mark, the words around it and the hand (on the phone: of what the bottom bar leaves to see of the hand), also on the fullest board and with a discard owed). On: no question is put, the table says
-//     立直中，自动胡 with the card, the wait is the one of the speed setting, the player wins. A tap turns it off (自动胡：关) and on again; pressing 立直 anew starts with it on. Off: the 胡 question is asked, the bar has 立直中, 过 and 胡 and no 吃 or 碰, keyboard focus is on 胡; 过 goes on without asking the 吃 the card also
+//     立直中，自动胡 with the card, the answer comes at once (no wait of its own), the player wins. A tap turns it off (自动胡：关) and on again; pressing 立直 anew starts with it on. Off: the 胡 question is asked, the bar has 立直中, 过 and 胡 and no 吃 or 碰, keyboard focus is on 胡; 过 goes on without asking the 吃 the card also
 //     allows and leaves 立直 on; 胡 wins and 立直 is over;
 //  5. a forced 偎 / 提 / 跑: 立直 stays through the meld (a discard is owed), the player chooses the discard; after the discard the same wait keeps it and says nothing,
 //     another wait or none ends it with one line that says which (the line goes after three events, or when 立直 is pressed again); if the hand still waits the button is on offer again;
@@ -1175,6 +1177,10 @@ over:[...document.querySelectorAll('#stage .seal, #stage .big, #stage .lzt, #sta
 // the position after the card on the table has been dealt with, as far as the engine keeps it
 const LZ_AFTER = `(async()=>{const t0=performance.now(),r=await window.__r,me=G.players[0];return {ms:performance.now()-t0,state:{res:r.win?['win',r.win.winner]:[r.type,r.p],noChi:[...me.noChi].sort(),noPeng:[...me.noPeng].sort(),discards:G.players.map((p)=>p.discards.slice()),hand:me.hand.slice(),melds:me.melds.map((m)=>[m.kind,m.cards.length]),passedHu:me.passedHu,noChiAll:G.players.map((p)=>[...p.noChi].sort())},
 lizhi:U.lizhi?U.lizhi.sig:null,pending:U.pending?U.pending.type:null,seen:window.__seen.slice()}})()`;
+// 立直 adds no wait of its own: how long the engine's question (G.io.askPeng / askChi / askHu) took to get its answer, in window.__askMs. The old wait was 150 ms at 最快,
+// the answer now comes after one redraw only; LZ_NO_WAIT is the bound, well under the old wait and well over a slow redraw
+const LZ_TIME = (fn) => `window.__askMs=null;{const f=G.io.${fn};G.io.${fn}=async(...a)=>{const t=performance.now(),r=await f(...a);window.__askMs=performance.now()-t;return r}};`;
+const LZ_NO_WAIT = 100;
 // the discard the player owes after a forced meld, played as Game.playRound plays it, up to the event (the table's reaction to the discard is not part of the check)
 const LZ_DISCARD = (t) => `(async()=>{const me=G.players[0];if(!U.pending||U.pending.type!=='discard')return 'no discard is asked';U.pending=null;U.sel=null;me.hand[${t}]--;G.cur={p:0,c:${t},src:'discard'};G.nDiscards++;await G.emit('discard',{p:0,c:${t}});return null})()`;
 const LZ_FORCED = [
@@ -1263,13 +1269,13 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
   for (const cs of [{ word: '碰', type: 'peng', by: 1, c: 17 }, { word: '吃', type: 'chi', by: N - 1, c: 6 }]) {
     const what = '立直中, seat ' + cs.by + ' discards ' + CARD_NAMES[cs.c] + ' (' + cs.word + ')';
     await set({}); await press('[data-act=lizhi]');
-    await pg.evaluate('window.__seen=[];window.__r=G.react(' + cs.by + ',' + cs.c + ",'discard');0");
+    await pg.evaluate(LZ_TIME('askPeng') + LZ_TIME('askChi') + 'window.__seen=[];window.__r=G.react(' + cs.by + ',' + cs.c + ",'discard');0");
     const auto = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
     if (auto.stuck) { fail(tag, what + ': the game waits for ' + auto.stuck); continue; }
     const said = auto.seen.filter((x) => x[0] === LZ + '中，不' + cs.word + ' <b>' + CARD_NAMES[cs.c] + '</b>，自动过');
     if (auto.seen.some((x) => x[1])) fail(tag, what + ': a question was put: ' + JSON.stringify(auto.seen.filter((x) => x[1])));
     if (!said.length) fail(tag, what + ': the table never said ' + LZ + '中，不' + cs.word + ' ' + CARD_NAMES[cs.c] + '，自动过: ' + JSON.stringify(auto.seen.map((x) => x[0])));
-    if (auto.ms < 250) fail(tag, what + ': the card was dealt with after ' + auto.ms.toFixed(0) + ' ms, want the wait of the speed setting before the 过 (150 ms at 最快) and then the 150 ms of a card nobody wanted');
+    { const ask = await pg.evaluate('window.__askMs'); if (!(ask < LZ_NO_WAIT)) fail(tag, what + ': the 过 reached the game ' + (ask == null ? 'never' : ask.toFixed(0) + ' ms') + ' after the question, want it at once (no wait of its own, under ' + LZ_NO_WAIT + ' ms)'); }
     if (auto.lizhi !== '12' || auto.pending) fail(tag, what + ': afterwards 立直 is ' + JSON.stringify(auto.lizhi) + ' and the table asks ' + auto.pending + ', want it still on and nothing asked');
     if (auto.state.res[0] !== 'draw' || auto.state.res[1] !== (cs.by + 1) % N || auto.state.discards[cs.by].join() !== String(cs.c)) fail(tag, what + ': the game did not go on (' + JSON.stringify(auto.state.res) + ', discards ' + JSON.stringify(auto.state.discards) + '), want the card in front of seat ' + cs.by + ' and the next seat to draw');
     // the same position without 立直, answered with the 过 button
@@ -1281,17 +1287,16 @@ async function lizhiStep(browser, w, h, isPhone, mode) {
     if (JSON.stringify(hand2.state) !== JSON.stringify(auto.state)) fail(tag, what + ': the game is not where the 过 button leaves it: ' + JSON.stringify(auto.state) + ' vs ' + JSON.stringify(hand2.state));
     if ((cs.type === 'peng' ? auto.state.noPeng : auto.state.noChi).join() !== String(cs.c)) fail(tag, what + ': the pass left no mark on ' + CARD_NAMES[cs.c] + ' (' + JSON.stringify([auto.state.noPeng, auto.state.noChi]) + ')');
   }
-  // 4. a card that wins, 自动胡 on (as 立直 starts): not asked, one line, the wait, the player's win. 上家 discards 叁 (a 放炮), and the player flips 叁 (自摸)
+  // 4. a card that wins, 自动胡 on (as 立直 starts): not asked, one line, no wait of its own, the player's win. 上家 discards 叁 (a 放炮), and the player flips 叁 (自摸)
   for (const by of [N - 1, 0]) {
     const what = '立直中 with 自动胡 on, ' + (by ? 'seat ' + by + ' discards' : 'the player flips') + ' 叁 (胡)';
     await set({}); await press('[data-act=lizhi]');
-    await pg.evaluate('window.__seen=[];window.__t0=performance.now();window.__t1=0;window.__r=G.react(' + by + ",12,'" + (by ? 'discard' : 'flip') + "');window.__r.then(()=>{window.__t1=performance.now()});0");
+    await pg.evaluate(LZ_TIME('askHu') + 'window.__seen=[];window.__r=G.react(' + by + ",12,'" + (by ? 'discard' : 'flip') + "');0");
     const auto = await pg.evaluate("Promise.race([" + LZ_AFTER + ",new Promise((ok)=>setTimeout(()=>ok({stuck:U.pending?U.pending.type:'nothing'}),5000))])");
     if (auto.stuck) { fail(tag, what + ': the game waits for ' + auto.stuck); continue; }
     if (auto.seen.some((x) => x[1])) fail(tag, what + ': a question was put: ' + JSON.stringify(auto.seen.filter((x) => x[1])));
     if (!auto.seen.some((x) => x[0] === LZ + '中，自动胡 <b>叁</b>')) fail(tag, what + ': the table never said ' + LZ + '中，自动胡 叁: ' + JSON.stringify(auto.seen.map((x) => x[0])));
-    auto.ms = await pg.evaluate('window.__t1-window.__t0');
-    if (!(auto.ms >= 140)) fail(tag, what + ': the win came after ' + auto.ms.toFixed(0) + ' ms, want the wait of the speed setting before it (150 ms at 最快)');
+    { const ask = await pg.evaluate('window.__askMs'); if (!(ask < LZ_NO_WAIT)) fail(tag, what + ': the 胡 reached the game ' + (ask == null ? 'never' : ask.toFixed(0) + ' ms') + ' after the question, want it at once (no wait of its own, under ' + LZ_NO_WAIT + ' ms)'); }
     if (auto.state.res.join() !== 'win,0' || auto.lizhi !== null || auto.state.passedHu) fail(tag, what + ': got ' + JSON.stringify(auto.state.res) + ' with 立直 ' + JSON.stringify(auto.lizhi) + ' and 过胡 ' + auto.state.passedHu + ', want the player\'s win, 立直 over and no 过胡');
   }
   // 自动胡 turned off: asked as always, with 立直中, 过 and 胡 only. 上家 discards 叁, which the player could also 吃
