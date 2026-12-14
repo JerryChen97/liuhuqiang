@@ -7,7 +7,7 @@
 // 一炮多响 (on by default in 祁东, off in 冷江): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds,
 // multi3: with three winners). A run whose game has it off must have no round of two winners ('qidong-single' switches it off; 冷江 as it is played has it off);
 // a run of 3000 rounds whose game has it on must have some ('lengjiang-multi' switches it on in 冷江).
-// 未听罚福 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (huangPaid: such rounds).
+// 未听罚符 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (huangPaid: such rounds).
 // 放炮不胡罚 (冷江, provisional): a drawn round costs the dealer 10; a seat that says no to a DISCARD it can win on loses 30 胡息 at once, except while one card is left in the deck.
 // `fine` is that number, written out per run (0: the run has no such rule, which is every 祁东 run). The computers never say no, so the '-decline' runs make every seat decline
 // a win 3 times in 10. In every run every round is checked: each seat's score changes by the round's payments less the fines this file counted by the rule, and by nothing else
@@ -93,7 +93,7 @@ async function run(variant) {
       huang++;
       const e = Array(g.n).fill(0); if (g.scoring === 'fangpao') e[g.dealer] = -variant.huang;
       else {
-        // 未听罚福 (囤 × 番): every seat not waiting pays every waiting seat 1. Waiting, written out here with test/hucheck.js: not a 死手, the hand at its waiting
+        // 未听罚符 (囤 × 番): every seat not waiting pays every waiting seat 1. Waiting, written out here with test/hucheck.js: not a 死手, the hand at its waiting
         // size, and some card it holds fewer than four of completes it with at least minHu 胡息 by some way (过胡 does not matter)
         const srcs = g.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'];
         const waits = g.players.map((pl) => !pl.dead && E.total(pl) === E.target(pl, g.deal) && Array.from({ length: 20 }, (_, c) => c).some((c) =>

@@ -2,7 +2,7 @@
 //   * A seat whose cards are short of its size after a 提 or 跑 (a second 提 or 跑 makes its size one larger) draws from the deck at once (补张, event 'buzhang').
 //     With the deck empty there is nothing to draw: the round ends as a drawn round (黄牌), right there, and nobody plays on.
 //   * That drawn round is an ordinary one: result { type: 'huang', pays }, an event 'huang' with the same result, the dealer stays the dealer,
-//     祁东 pays only 未听罚福 (section 3; in these positions one dealt hand is waiting), 冷江 takes huangPenalty (10 by default; 0 when the game says 0) from the dealer and gives it to nobody.
+//     祁东 pays only 未听罚符 (section 3; in these positions one dealt hand is waiting), 冷江 takes huangPenalty (10 by default; 0 when the game says 0) from the dealer and gives it to nobody.
 // The positions:
 //   1. 起手补张 (playRound): a non-dealer is dealt two sets of four. Each becomes a 提 and the seat is owed one card. The deck is cut to nothing right after the deal
 //      (the 'deal' event), which no real deal can do (23 cards are left in 祁东, 19 in 冷江): this is the only way to reach the empty deck there.
@@ -92,7 +92,7 @@ async function midRound(name, mode, game, deck, want) {
   eq(name + ': scores, the dealer stays, the deck is empty, nothing on the table', [g.players.map((p) => p.score), g.dealer, g.deck.length, g.cur], [want.scores, qd ? 2 : 1, 0, null]);
 }
 
-// ---- 3. 未听罚福 (祁东, 囤 × 番) ----
+// ---- 3. 未听罚符 (祁东, 囤 × 番) ----
 // A drawn round costs every seat that is not waiting 1 分 for each seat that is. The hands (14 cards, 祁东's waiting size), each checked by hand:
 //   WAIT  壹贰叁 一二三 四五六 七八九 + 十 拾: 9 胡息, waits on 十 (大小三搭 十十拾) or 拾 (十拾拾); 起胡 is 6, so it is waiting
 //   NONE  odd cards that make no set at all: not waiting
@@ -109,23 +109,23 @@ async function weiting(name, mode, seats, want, setup) {
   eq(name + ': scores, the dealer stays', [g.players.map((p) => p.score), g.dealer], [base.map((v, i) => v + want.pays[i]), 0]);
 }
 async function weitingAll() {
-  await weiting('未听罚福: seat 1 waits, three do not', 'qidong', [NONE, WAIT, NONE, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
-  await weiting('未听罚福: seats 1 and 2 wait', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-2, 2, 2, -2], ting: [false, true, true, false] });
-  await weiting('未听罚福: three wait, the dealer does not', 'qidong', [NONE, WAIT, WAIT, WAIT], { pays: [-3, 1, 1, 1], ting: [false, true, true, true] });
-  await weiting('未听罚福: everybody waits, nothing moves', 'qidong', [WAIT, WAIT, WAIT, WAIT], { pays: [0, 0, 0, 0] });
-  await weiting('未听罚福: nobody waits, nothing moves', 'qidong', [NONE, NONE, NONE, NONE], { pays: [0, 0, 0, 0] });
-  await weiting('未听罚福: a hand that completes under 起胡 is not waiting', 'qidong', [NONE, WAIT, LOW, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
-  await weiting('未听罚福: a win ruled out by 过胡 still counts as waiting', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-2, 2, 2, -2], ting: [false, true, true, false] }, (g) => { g.players[2].passedHu = 20; });
-  await weiting('未听罚福: a 死手 is not waiting', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] }, (g) => { g.players[2].dead = true; });
-  await weiting('未听罚福: a seat with a card too many is not waiting', 'qidong', [NONE, WAIT, WAIT + '肆', NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
-  await weiting('未听罚福: 祁东 without 放炮 still has it', 'qidong', [NONE, WAIT, NONE, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] }, (g) => { g.huDiscard = false; });
-  // 冷江 has no 未听罚福: only the dealer's huangPenalty (20-card hands there; a waiting 冷江 seat changes nothing either way)
-  await weiting('冷江: no 未听罚福, only the dealer pays its 10', 'lengjiang', ['', '', ''], { pays: [-10, 0, 0] });
+  await weiting('未听罚符: seat 1 waits, three do not', 'qidong', [NONE, WAIT, NONE, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
+  await weiting('未听罚符: seats 1 and 2 wait', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-2, 2, 2, -2], ting: [false, true, true, false] });
+  await weiting('未听罚符: three wait, the dealer does not', 'qidong', [NONE, WAIT, WAIT, WAIT], { pays: [-3, 1, 1, 1], ting: [false, true, true, true] });
+  await weiting('未听罚符: everybody waits, nothing moves', 'qidong', [WAIT, WAIT, WAIT, WAIT], { pays: [0, 0, 0, 0] });
+  await weiting('未听罚符: nobody waits, nothing moves', 'qidong', [NONE, NONE, NONE, NONE], { pays: [0, 0, 0, 0] });
+  await weiting('未听罚符: a hand that completes under 起胡 is not waiting', 'qidong', [NONE, WAIT, LOW, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
+  await weiting('未听罚符: a win ruled out by 过胡 still counts as waiting', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-2, 2, 2, -2], ting: [false, true, true, false] }, (g) => { g.players[2].passedHu = 20; });
+  await weiting('未听罚符: a 死手 is not waiting', 'qidong', [NONE, WAIT, WAIT, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] }, (g) => { g.players[2].dead = true; });
+  await weiting('未听罚符: a seat with a card too many is not waiting', 'qidong', [NONE, WAIT, WAIT + '肆', NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] });
+  await weiting('未听罚符: 祁东 without 放炮 still has it', 'qidong', [NONE, WAIT, NONE, NONE], { pays: [-1, 3, -1, -1], ting: [false, true, false, false] }, (g) => { g.huDiscard = false; });
+  // 冷江 has no 未听罚符: only the dealer's huangPenalty (20-card hands there; a waiting 冷江 seat changes nothing either way)
+  await weiting('冷江: no 未听罚符, only the dealer pays its 10', 'lengjiang', ['', '', ''], { pays: [-10, 0, 0] });
 }
 
 (async () => {
   await weitingAll();
-  // 未听罚福 there: seat 2's dealt hand 五六七 八十 壹贰叁 肆伍陆 柒捌玖 is waiting on 九 (八九十; 壹贰叁 alone is 6 胡息, 起胡), the dealer
+  // 未听罚符 there: seat 2's dealt hand 五六七 八十 壹贰叁 肆伍陆 柒捌玖 is waiting on 九 (八九十; 壹贰叁 alone is 6 胡息, 起胡), the dealer
   // still owes its first discard (15 cards) and seat 1 is a card short, so neither of them is, nor is seat 3: three seats pay seat 2 1 each
   await opening('祁东 起手补张, deck empty', { mode: 'qidong' }, QD_DEAL, [5, 0, 0, 0], false, { pays: [-1, -1, 3, -1], scores: [4, -1, 3, -1], ting: [false, false, true, false] });
   await opening('祁东 起手补张', { mode: 'qidong' }, QD_DEAL, [0, 0, 0, 0], true);

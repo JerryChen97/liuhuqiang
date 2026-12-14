@@ -5,7 +5,7 @@
 // (`huang`, written out per variant), every match settlement (written out again in this file), and, in the variants that
 // switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with the three unconfirmed details switched
 // on (放炮必胡, 打明跑, 10 胡 for a drawn round): what the 娄底放炮罚 rule pages describe.
-// 未听罚福 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (see the 黄牌 check).
+// 未听罚符 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (see the 黄牌 check).
 // The '-pao-choice' variants play with paoAuto false (跑牌自己决定): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
 // 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
@@ -326,7 +326,7 @@ async function run(variant, R) {
       if (g.dealer !== prevDealer) viol('huangDealer', {}); if (g.deck.length) viol('huangDeckNotEmpty', {});
       const d = g.players.map((p, k) => p.score - before[k]), e = Array(N).fill(0); if (g.scoring === 'fangpao') e[prevDealer] = -variant.huang;
       if (g.scoring === 'share') {
-        // 未听罚福 (囤 × 番): every seat that is not waiting pays every seat that is 1. Waiting, written out here: not a 死手, the hand at its waiting size, and some card
+        // 未听罚符 (囤 × 番): every seat that is not waiting pays every seat that is 1. Waiting, written out here: not a 死手, the hand at its waiting size, and some card
         // it could still get (it holds fewer than four) completes it by some way with at least minHu 胡息 (a win 过胡 rules out still counts)
         const srcs = g.huDiscard === false ? ['self', 'flip'] : ['self', 'flip', 'discard'];
         const waits = g.players.map((pl) => !pl.dead && E.total(pl) === E.target(pl, g.deal) && Array.from({ length: 20 }, (_, c) => c).some((c) => {

@@ -174,10 +174,10 @@ async function positions() {
 // 1000 rounds of 祁东 and 400 of 冷江, each as it is played and with 放炮必胡 (and what else SEEDED says). One seeded stream deals (the rng option) and decides (胡 and 碰 are declined now and then, so that 过胡 and 过张 happen); every event with everything in it, every result and the
 // scores after every round go into one hash. MAIN: the hashes main's engine.js gives (it does not know the option and ignores it).
 // The 祁东 hashes were taken again when 全大 and 全小 (3 番 each) came in; with those two 名堂 taken out of qidongScore the old hashes still came out.
-// And again for 未听罚福 (a drawn 祁东 round costs every seat that is not waiting 1 for each seat that is): with SCORERS.share.huang doing nothing again, the
+// And again for 未听罚符 (a drawn 祁东 round costs every seat that is not waiting 1 for each seat that is): with SCORERS.share.huang doing nothing again, the
 // hashes of 全大 / 全小 came out.
 // And again for 两立直 (祁东 2 番: waiting since the first discard, no 吃 / 碰, the same wait until the win): with Game.lz2 always saying no, the hashes of
-// 未听罚福 came out.
+// 未听罚符 came out.
 const MAIN = {
   qidong: 'a0734ec4a3f938dd1df086e4f7eb5f82f7ab7b03960f44035825ff42cba5a64b', lengjiang: '87cfe5b089a3ccfc7ea5119070f1c86d2a3ebf30c4b81cf65b1c2f136b82098d', 'qidong-must': '8ade723fd370b838f4ad696fafcdb7593fa66cfd1b1d22a89dfa3fde2e0688fe', 'lengjiang-strict': '11f12a4762dc373887437f651dcd53b0b2cb021edb8f6d094ad5d416fdb1e7aa'
 };

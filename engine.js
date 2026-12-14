@@ -278,7 +278,7 @@ const diHu = (game, w) => w !== game.dealer && game.nDiscards + game.nFlips === 
 //   scoreWin(game, w, h, ctx)  one winner w of hand h, before anything of the win is applied. ctx: { src, from, tian, deckLeft, xing } (xing: that winner's
 //                  { card, count, fromDeck } or null). Returns { unit, own, mingtang, qd }: own = every seat's change from this win, mingtang / qd = the breakdown
 //                  of the one scoring that has it (null for the other). game.dealer is still the round's dealer here.
-//   huang(game, pays)  a drawn round: changes pays and the players' scores (囤 × 番: 未听罚福; 放炮罚: the dealer's huangPenalty). May return { ting } for the result
+//   huang(game, pays)  a drawn round: changes pays and the players' scores (囤 × 番: 未听罚符; 放炮罚: the dealer's huangPenalty). May return { ting } for the result
 //   matchOver(game)    a match is over and is to be settled (never under 囤 × 番)
 const SCORERS = {
   // 囤 × 番 (祁东): every other player pays one share, the discarder pays all of them
@@ -292,7 +292,7 @@ const SCORERS = {
       else for (let i = 0; i < N; i++) if (i !== w) { own[i] -= unit; own[w] += unit; }
       return { unit, own, mingtang: null, qd };
     },
-    // 未听罚福: a drawn round costs every seat that is not waiting 1 分 for each seat that is (each not-waiting seat pays each waiting seat 1). Waiting is what
+    // 未听罚符: a drawn round costs every seat that is not waiting 1 分 for each seat that is (each not-waiting seat pays each waiting seat 1). Waiting is what
     // the 听牌 hint (ting) and 立直 call waiting: some card completes the hand with enough 胡息, 过胡 or not. A hand that is not at its waiting size (a seat that
     // still owes a discard, or is short of cards because the deck ran out during its 补张) and a 死手 are not waiting. Nobody or everybody waiting: nothing moves.
     // Returns { ting } (who was waiting) when something moved, for the result page.
