@@ -63,6 +63,13 @@ eq('碰碰胡: 坎, 偎, 提, 碰, 坎', isPP(pp([G('kan', 2, 3), G('wei', 3, 3)
 eq('碰碰胡: five triplets, no pair', isPP(pp([G('kan', 2, 3), G('kan', 3, 3), G('peng', 14, 3), G('peng', 17, 3), G('wei', 0, 3)], 12)), ['碰碰胡3']);
 for (const kind of ['seq', 'jiao', 'chi', 'loose']) eq('one ' + kind + ' group: no 碰碰胡', isPP(pp([G('kan', 2, 3), { kind, cards: [2, 3, 4], hu: 0 }, G('peng', 14, 3), G('peng', 17, 3), G('wei', 15, 3)], 12)), []);
 eq('two pairs: no 碰碰胡', isPP(pp([G('ti', 2, 4), G('ti', 3, 4), G('ti', 14, 4), G('pair', 17, 2), G('pair', 15, 2)], 30)), []);
+// the same through the real decomposition (checkHu on a hand and its exposed melds, openingHu on a dealt hand)
+const counts = (o) => { const h = Array(20).fill(0); for (const k in o) h[k] = o[k]; return h; };
+const won = (hand, melds, c) => { const h = E.checkHu({ hand: counts(hand), melds }, c, 'discard'); return h && isPP(E.qidongScore(h, { src: 'discard' })); };
+eq('a discard completes a 碰 beside an exposed 碰: 碰碰胡', won({ 0: 3, 3: 3, 14: 3, 17: 2 }, [{ kind: 'peng', t: 12, cards: [12, 12, 12], hu: 3 }], 17), ['碰碰胡3']);
+eq('the same with an exposed 一句话 instead: no 碰碰胡', won({ 0: 3, 3: 3, 14: 3, 17: 2 }, [{ kind: 'seq', t: 2, cards: [2, 3, 4], hu: 0 }], 17), []);
+eq('opening 3 提 with a pair left: 碰碰胡', isPP(E.qidongScore(E.openingHu({ hand: counts({ 0: 4, 3: 4, 14: 4, 17: 2 }) }), { tian: true })), ['碰碰胡3']);
+eq('opening 3 提 with two single cards left: no 碰碰胡', isPP(E.qidongScore(E.openingHu({ hand: counts({ 0: 4, 3: 4, 14: 4, 17: 1, 12: 1 }) }), { tian: true })), []);
 eq('一点红 one share: 6 胡 = 1 × 3', sc(1, 6).unit, 3);
 eq('大红 one share: 9 胡 = 2 × 5', sc(10, 9).unit, 10);
 // the worked examples of the spec, as one share
