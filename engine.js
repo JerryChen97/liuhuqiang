@@ -200,8 +200,10 @@ function mingtang(h, ctx, cap) {
 // xing (cards of the hand that match the 醒 card), xingBonus (囤 added per such card).
 // 囤 = floor((胡息 - 3) / 3); 番 add up (1 without any 名堂); one share = (囤 + 醒 囤) × 番. Red cards are counted over the whole hand, as mingtang does;
 // so are big and small ones (全大: every card of the hand is big, 全小: every card is small).
+// 碰碰胡: every group is 坎 / 碰 / 偎 / 提 / 跑, apart from at most one pair (the 将).
 // Returns { hu, tun, xingTun, reds, names: [{ id, name, fan }], fan, unit }.
-const QD_FAN = { tian: 5, di: 5, hei: 5, dahong: 5, yidianhong: 3, quanda: 3, quanxiao: 3, lianglizhi: 2, zimo: 2 };
+const TRIPLES = { kan: true, peng: true, wei: true, ti: true, pao: true };
+const QD_FAN = { tian: 5, di: 5, hei: 5, dahong: 5, yidianhong: 3, quanda: 3, quanxiao: 3, pengpeng: 3, lianglizhi: 2, zimo: 2 };
 function qidongScore(h, ctx) {
   ctx = ctx || {};
   const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
@@ -213,6 +215,7 @@ function qidongScore(h, ctx) {
   const cards = h.groups.reduce((a, g) => a.concat(g.cards), []), bigs = cards.filter(big).length;
   if (cards.length && bigs === cards.length) add('quanda', '全大');
   if (cards.length && bigs === 0) add('quanxiao', '全小');
+  if (h.groups.every((g) => TRIPLES[g.kind] || g.kind === 'pair') && h.groups.filter((g) => g.kind === 'pair').length <= 1) add('pengpeng', '碰碰胡');
   if (ctx.lz2 && !ctx.tian && !ctx.di) add('lianglizhi', '两立直');      // ctx.lz2: Game.lz2 said yes for this winner; 天胡 and 地胡 already pay for being ready that early
   if (ctx.src === 'self' && !ctx.tian && !ctx.di) add('zimo', '自摸');      // 天胡 and 地胡 do not stack 自摸
   const tun = Math.floor((h.hu - 3) / 3), xingTun = (ctx.xing || 0) * (ctx.xingBonus == null ? 1 : ctx.xingBonus);

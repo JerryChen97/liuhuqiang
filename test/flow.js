@@ -105,6 +105,8 @@ function specQidong(r, x) {
   const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), bigs = cards.filter((t) => t >= 10).length;
   if (bigs === cards.length) { fan += 3; ids.push('quanda'); }
   if (bigs === 0) { fan += 3; ids.push('quanxiao'); }
+  const seqs = r.h.groups.filter((gr) => !['kan', 'peng', 'wei', 'ti', 'pao'].includes(gr.kind));
+  if (seqs.length === 0 || (seqs.length === 1 && seqs[0].cards.length === 2 && seqs[0].cards[0] === seqs[0].cards[1])) { fan += 3; ids.push('pengpeng'); }
   if (x.lz2 && !x.tian && !x.di) { fan += 2; ids.push('lianglizhi'); }
   if (r.src === 'self' && !x.tian && !x.di) { fan += 2; ids.push('zimo'); }
   const tun = Math.floor((r.h.hu - 3) / 3);
