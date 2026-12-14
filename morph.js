@@ -82,4 +82,7 @@ function restage(st, html, dress) {
   if (dress) dress(tpl.content);
   st.classList.add('mrp');
   try { mKids(st, tpl.content, new Map()); void st.offsetWidth; } finally { st.classList.remove('mrp'); }      // offsetWidth: the new places are taken while transitions are off
+  // The stage is overflow:hidden and fitted to the screen, so it never scrolls on its own; a browser can still scroll it to bring a node that sticks out into view (a tap or a focus:
+  // hand cards of a full fan reach past its edges). The stage stays in place now, so it is put back where a fresh stage is, or the whole table would stay shifted.
+  if (st.scrollLeft || st.scrollTop) st.scrollLeft = st.scrollTop = 0;
 }

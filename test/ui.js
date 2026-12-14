@@ -3351,9 +3351,11 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   // ---- 保存并退出: the armed bar, a copy is made, the start page is back
   // the first tap on 换玩法: every chip of the top bar stays where it was (a second tap meant for one of them lands on it), the chip turns red, and the line under the bar says
   // 再点一次「换玩法」就换 and offers 保存并退出, inside the stage and clear of every chip that was there before
-  const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const r=e.getBoundingClientRect();return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
+  // where each chip is laid out: the 1 px press offset of a chip still :active (button.chip:active, style.css) left out; the redraw keeps the tapped chip (morph.js), and Chromium's
+  // touch emulation leaves it :active after the tap
+  const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const t=e.style.cssText;e.style.transition='none';e.style.transform='none';const r=e.getBoundingClientRect();e.style.cssText=t;return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
   const chips0 = await pg.evaluate(CHIPS);
-  await press('[data-act=menu]'); await pg.waitForTimeout(120);      // the tapped chip is kept by the redraw (morph.js): it springs back from :active in 60 ms (button.chip, style.css)
+  await press('[data-act=menu]'); await pg.waitForTimeout(60);
   const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const d=q.closest('.mdrop'),st=document.getElementById('stage').getBoundingClientRect(),r=q.getBoundingClientRect(),m=document.querySelector('#stage [data-act=menu]');
 const before=${JSON.stringify(chips0)},hit=before.filter((c)=>Math.min(r.right,c[4])-Math.max(r.left,c[2])>0.5&&Math.min(r.bottom,c[5])-Math.max(r.top,c[3])>0.5).map((c)=>c[0]);
 return {text:q.textContent,say:d?d.textContent.replace(q.textContent,''):null,inStage:r.left>=st.left-0.5&&r.right<=st.right+0.5&&r.top>=st.top-0.5&&r.bottom<=st.bottom+0.5,hit,area:r.width*r.height,menu:m.textContent,red:getComputedStyle(m).backgroundColor,chips:${CHIPS}}})()`);
