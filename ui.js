@@ -522,8 +522,9 @@ document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); r
 // A press that a redraw cuts in two. Every move of the computers redraws the whole stage (render), so a button pressed while they play (速度, 换玩法, 立直, 理牌 ...)
 // can be thrown away between pointerdown and pointerup. The browser then sends the click to the stage, not to a button, and the press did nothing. So on pointerup,
 // if the button that was pressed is gone, the button now under the pointer is clicked instead, if it is the same control (same data-act / data-plan / data-mode /
-// data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click that the browser may still
-// send to that new button right after is dropped (rescue), so that one press never counts twice.
+// data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
+// browser may still send right after (a tap: Chromium hit-tests the tap after the touchend, by when the click above has redrawn the stage again, so it lands on yet
+// another copy of the button) is dropped (rescue, until the next pointerdown), so that one press never counts twice.
 let press = null, rescue = null;
 const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
 document.addEventListener('pointerdown', (e) => {
@@ -534,13 +535,13 @@ document.addEventListener('pointerup', (e) => {
   const p = press; press = null;
   if (!p || p.id !== e.pointerId || p.el.isConnected) return;
   const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
-  if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { el: b, at: Date.now() }; b.click(); }
+  if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { key: p.key, at: Date.now() }; b.click(); }
 }, true);
 document.addEventListener('pointercancel', () => { press = null; }, true);
 document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
-  if (rescue && e.isTrusted && rescue.el === b && Date.now() - rescue.at < 600) { rescue = null; return; }
+  if (rescue && e.isTrusted && rescue.key === pressKey(b) && Date.now() - rescue.at < 600) { rescue = null; return; }
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }
