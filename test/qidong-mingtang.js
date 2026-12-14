@@ -1,5 +1,5 @@
 // 祁东六胡抢 名堂 and 囤 × 番. Every expected value is written out here by hand from the rule table:
-//   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 全大 3 (every card of the hand big), 全小 3 (every card small), 自摸 2; the 番 add up; no 名堂 = 1 番;
+//   天胡 5, 地胡 5, 黑胡 5, 大红 5, 一点红 3, 全大 3 (every card of the hand big), 全小 3 (every card small), 碰碰胡 3 (only triplets and fours besides one pair), 自摸 2; the 番 add up; no 名堂 = 1 番;
 //   囤 = floor((胡息 - 3) / 3); one share = (囤 + cards matching the 醒 card) × 番; the discarder pays three shares, otherwise each other player pays one.
 //   地胡: a seat that is not the dealer wins on the first card that comes out in the round (the dealer's first discard; when the dealer has two 提 and
 //   discards nothing, the first card flipped from the deck), and only on that card; 天胡 and 地胡 do not stack 自摸.
@@ -53,6 +53,16 @@ const REDBIG = [11, 11, 11, 16, 16, 16, 19, 19, 19, 11, 16, 19, 10, 12, 13];
 eq('全大 and 大红 add up (12 big red cards): 9 胡 = 2 × (5 + 3)', [names(qs(REDBIG, 9)), qs(REDBIG, 9).unit], [['大红5', '全大3'], 16]);
 eq('天胡, 全小, no 自摸 on top: 9 胡 = 2 × (5 + 3)', [names(qs(SMALL15, 9, { src: 'self', tian: true })), qs(SMALL15, 9, { src: 'self', tian: true }).unit], [['天胡5', '全小3'], 16]);
 eq('地胡 and 全大: 6 胡 = 1 × (5 + 3)', [names(qs(BIG15, 6, { src: 'discard', di: true })), qs(BIG15, 6, { src: 'discard', di: true }).unit], [['地胡5', '全大3'], 8]);
+// 碰碰胡: nothing but 坎 / 碰 / 偎 / 提 / 跑, and at most one pair
+const G = (kind, t, n) => ({ kind, cards: Array(n).fill(t), hu: 0 });
+const pp = (groups, hu) => E.qidongScore({ groups, hu, card: groups[groups.length - 1].cards[0] }, { src: 'flip' });
+const isPP = (q) => names(q).filter((n) => n === '碰碰胡3');   // these hands may be 黑胡 too: only 碰碰胡 is looked at
+const TRIP = [G('pao', 5, 4), G('pao', 16, 4), G('peng', 19, 3), G('pair', 8, 2), G('peng', 10, 3)];
+eq('碰碰胡: 跑, 跑, 碰, 将, 碰: 18 胡 = 5 囤 × 3', [names(pp(TRIP, 18)), pp(TRIP, 18).unit], [['碰碰胡3'], 15]);
+eq('碰碰胡: 坎, 偎, 提, 碰, 坎', isPP(pp([G('kan', 2, 3), G('wei', 3, 3), G('ti', 14, 4), G('peng', 17, 3), G('pair', 0, 2)], 18)), ['碰碰胡3']);
+eq('碰碰胡: five triplets, no pair', isPP(pp([G('kan', 2, 3), G('kan', 3, 3), G('peng', 14, 3), G('peng', 17, 3), G('wei', 0, 3)], 12)), ['碰碰胡3']);
+for (const kind of ['seq', 'jiao', 'chi', 'loose']) eq('one ' + kind + ' group: no 碰碰胡', isPP(pp([G('kan', 2, 3), { kind, cards: [2, 3, 4], hu: 0 }, G('peng', 14, 3), G('peng', 17, 3), G('wei', 15, 3)], 12)), []);
+eq('two pairs: no 碰碰胡', isPP(pp([G('ti', 2, 4), G('ti', 3, 4), G('ti', 14, 4), G('pair', 17, 2), G('pair', 15, 2)], 30)), []);
 eq('一点红 one share: 6 胡 = 1 × 3', sc(1, 6).unit, 3);
 eq('大红 one share: 9 胡 = 2 × 5', sc(10, 9).unit, 10);
 // the worked examples of the spec, as one share
@@ -208,7 +218,7 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
   eq('the dealer declines an opening win, seat 2 holds 3 提: one question each, seat 2 wins as 天胡 (and 全小)', [x.log, x.r.winner, names(x.r.qd)], [[['hu', 0, 4, '', false], ['hu', 2, null, '3ti', true]], 2, ['天胡5', '全小3']]);
   // 5 坎 can only be the dealer's 15 cards, and those are a formed hand anyway: the old opening-hand path takes it, as 天胡
   x = await play({ hands: [[0, 0, 0, 2, 2, 2, 3, 3, 3, 4, 4, 4, 7, 7], null, null, null], shown: 7, next: [18] });
-  eq('played out: 5 坎 dealt to the dealer (all small cards): 天胡 5 + 黑胡 5 + 全小 3 on 15 胡 = 4 囤 × 13', [x.r.type, x.r.winner, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 15, ['天胡5', '黑胡5', '全小3'], 52, [156, -52, -52, -52]]);
+  eq('played out: 5 坎 dealt to the dealer (all small cards): 天胡 5 + 黑胡 5 + 全小 3 + 碰碰胡 3 on 15 胡 = 4 囤 × 16', [x.r.type, x.r.winner, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 15, ['天胡5', '黑胡5', '全小3', '碰碰胡3'], 64, [192, -64, -64, -64]]);
   eq('openingHu: 5 坎 in a hand', (E.openingHu({ hand: [3, 0, 3, 3, 3, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }) || {}).opening, '5kan');
   eq('openingHu: 4 坎 and a 提 is neither', E.openingHu({ hand: [3, 0, 3, 3, 3, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), null);
   eq('openingHu: 2 提 and 2 坎 is neither', E.openingHu({ hand: [4, 0, 4, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] }), null);

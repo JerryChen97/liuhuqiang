@@ -509,7 +509,7 @@ async function zimo(browser, w, h, isPhone) {
 // who pays how much), and its numbers are worked out here again from the hand (囤 from the 胡息, the 醒 from the cards, the 番 from the 名堂 table written out below), not read
 // from the result. 2. A page with everything on it at once (seven 门子, two 名堂, a 醒 that counts, a discard): the three lines word for word, the numbers from the page's own
 // engine. 3. An opening 3 提 played through the real question: the player is asked, presses 胡, and the result page has no winning card to name. Returns the pages looked at.
-const QD_FAN = { 天胡: 5, 地胡: 5, 黑胡: 5, 大红: 5, 一点红: 3, 全大: 3, 全小: 3, 两立直: 2, 自摸: 2 };
+const QD_FAN = { 天胡: 5, 地胡: 5, 黑胡: 5, 大红: 5, 一点红: 3, 全大: 3, 全小: 3, 碰碰胡: 3, 两立直: 2, 自摸: 2 };
 const QD_READ = () => { const d = document.querySelector('.ov .qd'), ov = document.querySelector('.ov'); if (!d) return null; const rows = [...ov.querySelectorAll('tbody tr')].map((tr) => +tr.children[1].textContent);
   return { data: [+d.dataset.hu, +d.dataset.tun, +d.dataset.xing, +d.dataset.fan, +d.dataset.unit], chips: [...d.querySelectorAll('.mtn')].map((e) => e.textContent), lines: [...d.children].map((e) => e.textContent), rows, line: ov.querySelector('h2 + .mut').textContent, all: ov.textContent, names: NAMES.slice() }; };
 async function qidongScorePages(pg, tag, got) {
@@ -521,7 +521,7 @@ async function qidongScorePages(pg, tag, got) {
     const tun = Math.floor((r.h.hu - 3) / 3), xing = cards.filter((t) => t === r.xing.card).length;
     const fan = v.chips.reduce((a, c) => { const m = /^(\S+) (\d+) 番$/.exec(c); if (!m || QD_FAN[m[1]] !== +m[2]) fail(tag, what + ': 名堂 chip "' + c + '" is not a 名堂 of the table with its 番'); return a + (m ? +m[2] : 0); }, 0) || 1;
     const unit = (tun + xing) * fan;
-    const wantChips = [].concat(reds === 0 ? ['黑胡 5 番'] : [], reds >= 10 ? ['大红 5 番'] : [], reds === 1 ? ['一点红 3 番'] : [], cards.every((t) => t >= 10) ? ['全大 3 番'] : [], cards.every((t) => t < 10) ? ['全小 3 番'] : [], r.src === 'self' && !v.chips.some((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0) ? ['自摸 2 番'] : []), di = v.chips.filter((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0 || c.indexOf('两立直') === 0);      // these three depend on the round, not on the hand
+    const wantChips = [].concat(reds === 0 ? ['黑胡 5 番'] : [], reds >= 10 ? ['大红 5 番'] : [], reds === 1 ? ['一点红 3 番'] : [], cards.every((t) => t >= 10) ? ['全大 3 番'] : [], cards.every((t) => t < 10) ? ['全小 3 番'] : [], r.h.groups.filter((g) => !(g.cards.length >= 3 && g.cards.every((t) => t === g.cards[0]))).every((g, i) => i === 0 && g.cards.length === 2 && g.cards[0] === g.cards[1]) ? ['碰碰胡 3 番'] : [], r.src === 'self' && !v.chips.some((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0) ? ['自摸 2 番'] : []), di = v.chips.filter((c) => c.indexOf('天胡') === 0 || c.indexOf('地胡') === 0 || c.indexOf('两立直') === 0);      // these three depend on the round, not on the hand
     if (JSON.stringify(v.chips.filter((c) => di.indexOf(c) < 0)) !== JSON.stringify(wantChips)) fail(tag, what + ': the page lists ' + JSON.stringify(v.chips) + ', the hand (' + reds + ' red cards, ' + r.src + ') has ' + JSON.stringify(wantChips) + ' besides 天胡 / 地胡 / 两立直');
     if (JSON.stringify(v.data) !== JSON.stringify([r.h.hu, tun, xing, fan, unit])) fail(tag, what + ': the page works with [胡息, 囤, 醒, 番, 一份] ' + JSON.stringify(v.data) + ', worked out here ' + JSON.stringify([r.h.hu, tun, xing, fan, unit]));
     if (r.unit !== unit) fail(tag, what + ': the engine says one share is ' + r.unit + ', worked out here ' + unit);
@@ -757,7 +757,7 @@ function swCheck(tag, where, mode, st, got) {
   } else if (got.notes.length || got.text.indexOf('当地的一种打法') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
   if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
   // the last sentence, on how a round is scored: 祁东 囤 × 番 with its 番; 冷江 放炮罚 to 100, the fine for a win let go (not at the last card; with 放炮必胡 only the last card may be let go), the dealer's 黄牌 fine
-  const l5 = '算分：' + (mode === 'qidong' ? '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，两立直、自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。' : '放炮罚，胡息累计满 100 胡结算。' + (st.fang ? (st.must ? '底牌可不胡；' : '能胡不胡罚 30 胡（底牌免罚）；') : '') + '黄牌庄家罚 10 胡。');
+  const l5 = '算分：' + (mode === 'qidong' ? '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小、碰碰胡 3 番，两立直、自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。' : '放炮罚，胡息累计满 100 胡结算。' + (st.fang ? (st.must ? '底牌可不胡；' : '能胡不胡罚 30 胡（底牌免罚）；') : '') + '黄牌庄家罚 10 胡。');
   if (got.lis[5] !== l5) fail(tag, where + ': the sentence on scoring reads "' + got.lis[5] + '", want "' + l5 + '"');
   if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
   if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi]));

@@ -191,8 +191,9 @@ async function positions() {
 // hashes of 全大 / 全小 came out.
 // And again for 两立直 (祁东 2 番: waiting since the first discard, no 吃 / 碰, the same wait until the win): with Game.lz2 always saying no, the hashes of
 // 未听罚符 came out.
+// And again for 碰碰胡 (祁东 3 番): with that line taken out of qidongScore the hashes of 两立直 still came out.
 const MAIN = {
-  qidong: '460517246c3d18f482cb5bc193aab28349b1ca7061437fee9c07700236720158', 'qidong-must-pao': 'b7ab5c29c2210704bdbcecab7f3cabf2e1b0e69665211bdb20da560d027d07dd', 'qidong-single-nofang': 'c94782a8025b5044def5f652d96705485e21dd9d1398be7ab0519ffbdb62d8bc',
+  qidong: '5ecc67e43b41f2dd53a791ae8bb9524cd5ee035f71947adf88b5c0a5782d6596', 'qidong-must-pao': '1db66ea9ba7f3924c6c7378d975e92feb19c74d65f57e36a55271d9830cf273e', 'qidong-single-nofang': 'ea5da8d02087dc72505d380d8723d7394274d7e09b953a329e24dd09f544e2f8',
   'lengjiang-as-main': 'd8ebff622c67142a1a21c890c4da69c1a760a3c79a115be8197f7450dea04959', 'lengjiang-strict-as-main': '2e09a15f011c53134f9df8147eeed99aa0ff8073b81fea5ca1b351534feb61d5'
 };
 const SEEDED = {
