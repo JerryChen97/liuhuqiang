@@ -92,6 +92,10 @@ python3 -m http.server
   - 读不了的存档（数据坏了、别的版本存的、牌数对不上）在列表里标“读不了”，只能删除；整份数据不认识就当作没有存档，页面照常打开。浏览器不让存（隐私模式）或存满了：牌照常打，桌上说一次“存不了”。新手教程不存档，速度和自动理牌开关仍用它们自己的设置。
   - 没做：导出导入、回放、战绩统计、换设备同步。
   - 检查：`node test/saves.js`（带种子的对打：在随机的保存点存下、过一遍 JSON、读进新的 `Game` 接着打，和不中断的那一局逐行相同，祁东、冷江各 2000 局以上，开关逐局随机；坏数据必须被拒绝，桌上的牌、门子、分数、别家张数、结束时多出的牌这几类还核对是被哪一条检查拒绝的，看错误信息）和 `ONLY=saves node test/ui.js`（320×568、375×620 和电脑：刷新后继续、结果页刷新、开新局留下上一局、继续失败的提示、存档列表的删除 / 改名 / 10 份上限、坏数据、localStorage 不可用）。
+- 局部重画：状态一变，`ui.js` 仍把整张牌桌拼成一段 HTML（`stageHtml`），但不再用 `innerHTML` 整个换掉，而是交给 `morph.js` 的 `restage` 就地更新：还在的节点留着，只改变了的属性和文字，多的删、少的加，结果和直接 `innerHTML` 一字不差。
+  - 配对：按钮按 `data-act`（以及 `data-plan`、`data-mode`）配，手牌按第几摞第几张（`data-g`、`data-k`）配，按钮只和同名的配；别的元素按标签和第一个 class，装着按钮的元素只和装着同样按钮的配。所以电脑出牌时“速度”“立直”和吃碰过胡那一排按钮一直是同一个节点，按住的那一下不会被重画打断，键盘焦点也留在原处。
+  - 和原来一样的地方：重画前先停掉还在飞的牌（原来是节点被扔掉），飞到一半重画仍是终态；重画那一下不起 CSS 过渡（`#stage.mrp`），留下来的手牌直接出现在新位置，不滑过去。开局页的教程入口在新节点上加好（`TUT.decorate`）再更新，不再每次插一个新的。
+  - 检查：`ONLY=speed node test/ui.js` 里的“redraw in place”（电脑祁东、手机冷江各打两局：每次重画都和直接 `innerHTML` 的结果一样，前后都在的按钮是同一个节点）。
 
 ## 结构
 
@@ -101,6 +105,7 @@ python3 -m http.server
 - `arrange.js`：自动理牌开关和手动理牌（`ARR_KEY`、`setAuto`、`layNow`、`fanStep`、`arr…` 函数、挪牌的方向键处理）。经典脚本，排在 `ui.js` 前面：`ui.js` 加载时就用 `ARR_KEY` 读开关的选择。它在 `U` 上的状态（`U.auto`、`U.lay`、`U.mv`、`U.gone`、`U.arrNote`）仍在 `ui.js` 里设。
 - `ting.js`：听牌框（`ting…` 函数；`tingCells` 调 `view.js` 的 `VIEW.tingCells`，再拼成 HTML）。经典脚本，排在 `ui.js` 前面：只有函数，加载时什么也不做，开局之后 `ui.js`、`lizhi.js` 才调它；放在前面，和原来一样在 `ui.js` 第一次 `render()` 之前就定义好。
 - `fly.js`：飞牌动画（`FLY_…`、`DEAL_SPREAD`、`fly…` 函数）。经典脚本，排在 `ui.js` 前面，和原来在 `ui.js` 里的时机一样：加载时读地址里的 `?anim=off`、给页面加 `anim-off`，都在 `ui.js` 画第一页之前。
+- `morph.js`：局部重画（`restage`、`m…` 函数）。经典脚本，排在 `fly.js` 后面、`ui.js` 前面：只有函数，`ui.js` 的 `draw()` 每次重画都调 `restage`。
 - `lizhi.js`：立直（`lz…` 函数、`tingSig`）。经典脚本，排在 `ui.js` 后面、`facade.js` 前面：页面加载时不调用它，开局之后 `ui.js` 才用到。
 - `faces.js`：牌面（`FACE`、`setFace`、`face`、`dname`）。`zh`（汉字，默认）或 `intl`（数字：小字 1–10、大字罗马数字 I–X，VI VII VIII 写成 V 叠在 I、II、III 上；笔画取自美术定稿的国际版圆角字形 v0.2）。只换牌面上画的东西和文字里的牌名，牌、规则和每个 `aria-label` 都还是中文名（`cname`）。开始页的“牌面”一行选，记在 `localStorage` 的 `hnzp.faces.v1`；地址里 `?faces=zh` / `?faces=intl` 只管这一次打开、不写存档。经典脚本，排在 `engine.js` 后面；Node 里 `require('../faces.js')`（`test/faces.js` 查字形和取值）。浏览器检查是 `ONLY=faces node test/ui.js`。
 - `view.js`：由牌局状态算出显示内容的纯函数，挂在 `VIEW` 下（经典脚本，`index.html` 里排在 `ui.js` 前面；Node 里 `require('../view.js')`）。只放“输入数据 → 输出数据”的计算：不读 DOM，不读 `G`、`U`，要用的值都作为参数传进来，不改传进来的东西。`ui.js` 读牌局和页面、调它、再拼成 HTML。现在有：`VIEW.tingCells`（听牌框里显示哪几格、顺序、小字、亮还是灰还是圈出、放不下时“+N”）、`VIEW.huWhy`（吃 / 碰 / 跑问话下面那行“为什么胡不了”的字）、`VIEW.svClean`（存档里的结果只许是数、真假、null、短的普通字符串、列表和普通对象，深度、长度、键数和键名有上限）。检查是 `test/view.js`（`test:engine-2` 里），预期全部手写，覆盖每个分支和边界（空、正好放下 / 多一个、死手、过胡、放炮关着、冷江起胡 15 等）；往 `view.js` 加函数时同时在那里加手写的用例。

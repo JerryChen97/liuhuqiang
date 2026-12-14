@@ -1628,22 +1628,25 @@ async function speedChecks(browser, name) {
   await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
   await pressAcrossRedraw(browser, name);
+  await redrawInPlace(browser, name, 1280, 800, false, 'qidong');
+  await redrawInPlace(browser, name, 390, 700, true, 'lengjiang');
 }
-// A press that a redraw cuts in two (ui.js, the pointerdown / pointerup listeners above the click handler). Every computer move redraws the stage, so the button under a
-// finger or the mouse can be replaced while it is held; the press must still count, once, as long as it is let go on the same control. Here the redraw is a render() between
-// the down and the up, on the 速度 chip of the table (?speed=fast: 快, so one step is 最快):
+// A press that a redraw falls into. Every computer move redraws the stage; the redraw keeps the button's node (局部重画, morph.js), and if a button is ever replaced
+// while it is held, ui.js (the pointerdown / pointerup listeners above the click handler) clicks the new one. Either way the press must count, once, as long as it is let go
+// on the same control. Here the redraw is a render() between the down and the up, on the 速度 chip of the table (?speed=fast: 快, so one step is 最快); the chip must be the
+// same node after it:
 //  - mouse: down, redraw, up on the same place: one step (not none, not two); down, redraw, up somewhere else: nothing; a plain click: one step;
 //  - touch (Chromium only, through CDP as the other touch checks): touchstart, redraw, touchend: one step.
 async function pressAcrossRedraw(browser, name) {
   const read = "({ label: speedLabel(), at: (() => { const r = document.querySelector('#stage [data-act=fast]').getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })() })";
-  const redraw = "(() => { const old = document.querySelector('#stage [data-act=fast]'); render(); return !old.isConnected; })()";
+  const redraw = "(() => { const old = document.querySelector('#stage [data-act=fast]'); render(); return old.isConnected && document.querySelector('#stage [data-act=fast]') === old; })()";
   const steps = { '快': '最快', '最快': '慢', '慢': '中', '中': '快' };
   const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } }), pg = await desk.newPage(), tag = name + ' desktop press across a redraw';
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300); await swPress(pg, false, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(300);
   let r = await pg.evaluate(read);
   await pg.mouse.move(r.at.x, r.at.y); await pg.mouse.down();
-  if (!(await pg.evaluate(redraw))) fail(tag, 'render() kept the chip: the check tests nothing');
+  if (!(await pg.evaluate(redraw))) fail(tag, 'render() replaced the 速度 chip: a redraw must keep its node');
   await pg.mouse.up(); await pg.waitForTimeout(80);
   let now = (await pg.evaluate(read)).label;
   if (now !== steps[r.label]) fail(tag, 'held across a redraw and let go on the chip: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
@@ -1663,11 +1666,62 @@ async function pressAcrossRedraw(browser, name) {
   const cdp = await ph.newCDPSession(pp);
   r = await pp.evaluate(read);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.at.x, y: r.at.y }] });
-  if (!(await pp.evaluate(redraw))) fail(tg, 'render() kept the chip: the check tests nothing');
+  if (!(await pp.evaluate(redraw))) fail(tg, 'render() replaced the 速度 chip: a redraw must keep its node');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pp.waitForTimeout(120);
   now = (await pp.evaluate(read)).label;
   if (now !== steps[r.label]) fail(tg, 'a tap held across a redraw: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
   await ph.close();
+}
+// 局部重画 (morph.js): every redraw brings the stage up to date in place. On the desktop (祁东) and a phone (冷江), from the start page through two rounds, with ?anim=off and 最快
+// (U.fast), the player's questions answered by pressing the page's own buttons at random (a third of the time also 速度, 立直, 自动胡 or 理牌, which redraw too), after every render():
+//  - the stage is exactly what innerHTML would make of the same HTML (stageHtml, with the start page's tutorial button: TUT.decorate): the same markup, attribute for attribute;
+//  - a button that is on the page before and after (the same data-act, in the fan or not, on an overlay or not) is the same node: the 速度 chip and the 吃 碰 过 胡 / 立直 bar are
+//    never replaced while the computers play, so a press that a redraw falls into is not lost;
+//  - at least 60 redraws, at least 40 of them with nothing asked of the player (the computers playing).
+async function redrawInPlace(browser, name, w, h, isPhone, mode) {
+  const tag = name + ' redraw in place ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + ' ' + mode;
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true } : { viewport: { width: w, height: h } }), pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL_PLAIN + '?speed=fast&anim=off'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => {
+    const R = window.__rip = { n: 0, idle: 0, kept: 0, bad: [], prev: null };
+    const real = render;
+    render = function () {
+      real();
+      const st = document.getElementById('stage'), t = document.createElement('template'); R.n++; if (!U.pending) R.idle++;
+      t.innerHTML = stageHtml(); if (!U.started && window.TUT) TUT.decorate(t.content);
+      // the 换玩法 chip turns back by the clock (3 s): a fresh build read right at that moment can differ by that alone
+      const arm = Date.now() - U.menuArm;
+      if (!(arm > 2900 && arm < 3200) && st.innerHTML !== t.innerHTML && R.bad.length < 5) { const a = st.innerHTML, b = t.innerHTML; let i = 0; while (a[i] === b[i]) i++; R.bad.push('redraw ' + R.n + ' differs from innerHTML at ' + i + ': ' + JSON.stringify(a.slice(Math.max(0, i - 60), i + 60)) + ' / ' + JSON.stringify(b.slice(Math.max(0, i - 60), i + 60))); }
+      const now = {}; for (const e of st.querySelectorAll('button[data-act]')) now[e.dataset.act + (e.closest('.fan') ? ' fan' : '') + (e.closest('.ov') ? ' ov' : '')] = e;
+      if (R.prev) for (const k in now) if (R.prev[k]) { if (R.prev[k] === now[k]) R.kept++; else if (R.bad.length < 5) R.bad.push('redraw ' + R.n + ': the button ' + k + ' is a new node'); }
+      R.prev = now;
+    };
+  });
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await press('[data-act=start]');
+  await pg.evaluate(() => { U.fast = true; });
+  // the player: answers what is asked by clicking the page's buttons, now and then one of the buttons that only redraw
+  await pg.evaluate(() => new Promise((done) => {
+    let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const st = document.getElementById('stage'), click = (sel) => { const b = st.querySelector(sel); if (b && !b.disabled) b.click(); };
+    const id = setInterval(() => {
+      if (G.round > 2 || window.__rip.n > 800) { clearInterval(id); done(); return; }
+      const p = U.pending, r = rnd();
+      if (r < 0.1) click('[data-act=fast]'); else if (r < 0.2) click('[data-act=lizhi]'); else if (r < 0.25) click('[data-act=lzauto]'); else if (r < 0.3) click('[data-act=autoarr]');
+      if (!U.fast && rnd() < 0.5) U.fast = true;      // 速度 goes round: back to 最快, so the run stays short
+      if (U.result) click('[data-act=next]');
+      else if (p && p.type === 'discard') { const b = [...st.querySelectorAll('.fan button[data-t]')].find((e) => p.opts.indexOf(+e.dataset.t) >= 0); if (b) { U.sel = { g: +b.dataset.g, k: +b.dataset.k, t: +b.dataset.t }; U.gone = { g: U.sel.g, k: U.sel.k }; p.resolve(U.sel.t); } }
+      else if (p && U.chooser) click('[data-plan="0"]');
+      else if (p) { const bs = ['hu', 'peng', 'chi', 'pao', 'pass'].map((a) => st.querySelector('[data-act=' + a + ']')).filter((b) => b && !b.disabled); if (bs.length) bs[Math.floor(rnd() * bs.length)].click(); }
+    }, 30);
+  }));
+  const r = await pg.evaluate(() => window.__rip);
+  for (const b of r.bad) fail(tag, b);
+  if (r.n < 60 || r.idle < 40) fail(tag, 'only ' + r.n + ' redraws (' + r.idle + ' while the computers played): the check tests too little');
+  console.log('  ' + tag + ': ' + r.n + ' redraws, ' + r.idle + ' while the computers played, ' + r.kept + ' buttons kept');
+  await ctx.close();
 }
 // ---- 牌面 数字 (faces.js): the international faces ----
 // A new player's page shows 汉字 faces; 数字 on the start page draws every card face as its glyph (1..10, I..X) in the hand, on the table and on the phone, keeps the

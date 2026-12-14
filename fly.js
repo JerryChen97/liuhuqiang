@@ -12,7 +12,7 @@
 //    was 0 and is now the flight and FLY_LAND = 30 ms more, two frames, so that the page never comes a frame before the card lands; a win with no card on the table, 起手 3 提 / 5 坎 or 天胡, has no flight and waits 0 as before).
 // Done with element.animate on the tiles of the page as it is after the redraw (FLIP): the markup of the page is what it was without the flight, and only transform and
 // opacity are animated. While it flies a tile has the class .fly (above the table, and it takes no taps); the class goes when the flight ends. A redraw in the middle of a
-// flight throws the tiles away with their animations, so the page is at its end state at once. The win's copy is the one node added to the stage (.fw, aria-hidden),
+// flight cancels the flights (restage in morph.js), so the page is at its end state at once. The win's copy is the one node added to the stage (.fw, aria-hidden),
 // and the redraw that brings the result page removes it.
 // How long: 慢 420 ms, 中 300, 快 200, 最快 100, and never longer than the wait of the event (flyGo is given that wait); the waits themselves are not changed, but for the win.
 // None under prefers-reduced-motion, and none with ?anim=off in the address (for tests that read places right after an event; nothing on the page sets it).
@@ -21,6 +21,9 @@ const flyMs = () => (U.fast ? FLY_FASTEST : FLY_MS[U.speed]);
 const FLY_OFF = (() => { try { return new URLSearchParams(location.search).get('anim') === 'off'; } catch (e) { return false; } })();
 if (FLY_OFF) document.documentElement.classList.add('anim-off');
 const flyCalm = () => FLY_OFF || !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
+// .fly comes off once the tile has landed, unless a newer flight of the same tile is on (a redraw keeps a tile's node, morph.js, and cancels its flight: the redraw's own
+// flight may start on that node before the cancelled one has said so)
+const flyLand = (el, a) => { if (!el.getAnimations().some((x) => x !== a && !('animationName' in x) && x.playState === 'running')) el.classList.remove('fly'); };
 const flyAt = (e) => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
 // before the redraw: where the card on the table is, and (the player's own meld) where each hand card is
 function flySnap(type, d) {
@@ -55,7 +58,7 @@ function flyGo(type, d, snap, wait) {
     if (!el || !from) return;
     const to = flyAt(el), s = from.w ? from.w / to.w : 0.5;
     const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) scale(' + s.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 }, { transform: 'none', opacity: 1 }], { duration: ms, easing: FLY_EASE });
-    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++;      // the promise too: WebKit can be late with the finish event
+    el.classList.add('fly'); a.onfinish = a.oncancel = () => flyLand(el, a); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++;      // the promise too: WebKit can be late with the finish event
   };
   if (type === 'meld') {
     const pl = G.players[d.p], len = pl.melds.length, add = Math.max(0, Math.min(3, len, len - (snap.had == null ? len - 1 : snap.had)));
@@ -106,7 +109,7 @@ function flyGo2(type, d, snap, wait) {
     const fan = !!el.closest('.fan'), to = flyAt(el), sc = fan ? 1 : from.w ? Math.min(1.6, Math.max(0.4, from.w / to.w)) : 0.5, base = el.style.transform || '';
     const a = el.animate([{ transform: 'translate(' + ((from.x - to.x) / k).toFixed(1) + 'px,' + ((from.y - to.y) / k).toFixed(1) + 'px) ' + base + ' scale(' + sc.toFixed(2) + ')', opacity: from.w ? 1 : 0.4 },
       { transform: 'translate(0px,0px) ' + base + ' scale(1)', opacity: 1 }], { duration: ms, delay: delay || 0, easing: FLY_EASE, fill: delay ? 'backwards' : 'none' });
-    el.classList.add('fly'); a.onfinish = a.oncancel = () => el.classList.remove('fly'); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++; end = Math.max(end, (delay || 0) + ms);
+    el.classList.add('fly'); a.onfinish = a.oncancel = () => flyLand(el, a); if (a.finished) a.finished.then(a.onfinish, a.onfinish); n++; end = Math.max(end, (delay || 0) + ms);
   };
   if (type === 'discard' || type === 'flip') {
     const el = st.querySelector('.s.cur'); if (!el) return 0;

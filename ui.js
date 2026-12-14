@@ -388,7 +388,7 @@ function seatRight(i) {
   return '<div class="of" style="left:1154px;top:330px;transform:rotate(-90deg)">' + backs(handSize(pl)) + '</div>' + pill(i, 'right:20px;top:196px') +
     '<div class="row" style="right:' + x + 'px;top:250px;flex-direction:row-reverse">' + pl.melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;right:' + x + 'px;top:424px">' + discHtml(i, true) + '</div>';
 }
-// Rebuilds the stage, then puts keyboard focus back on the same control. If that control is gone or
+// Redraws the stage (draw: only what changed), then puts keyboard focus back on the same control. If that control is gone or
 // disabled, focus goes to the main available action; if nothing is available yet (the computers are
 // playing), it is given back as soon as the next prompt appears.
 function render() {
@@ -415,9 +415,13 @@ function huWhy(p) {
   const say = VIEW.huWhy(checkHu(me, p.c, cur.p === 0 ? 'self' : cur.src), { minHu: G.minHu, huDiscard: G.huDiscard, passedHu: me.passedHu, dead: me.dead, src: cur.src, shown: shownHu(me) });
   return say ? '<br><span class="mut why" style="font-size:12px">' + say + '</span>' : '';
 }
+// Brings the stage up to the state of the game: the whole stage is built as one string (stageHtml) and laid over the stage in place (restage, morph.js), so a node that is
+// still on the page keeps its place in the DOM; the start page gets its tutorial button and hint (TUT.decorate) on the new nodes before they are laid over.
 function draw() {
-  const st = document.getElementById('stage');
-  if (!U.started) { st.innerHTML = U.sv ? savesHtml() : startHtml(); if (window.TUT) TUT.decorate(st); return; }
+  restage(document.getElementById('stage'), stageHtml(), !U.started && window.TUT ? (f) => TUT.decorate(f) : null);
+}
+function stageHtml() {
+  if (!U.started) return U.sv ? savesHtml() : startHtml();
   const P = G.players, N = G.n, me = P[0], p = U.pending, t = p ? p.type : '';
   const hu = shownHu(me), pct = Math.min(100, hu / (2 * G.minHu) * 100); // the marker at 50% is the 起胡 line
   let cur = ''; const side = curSide();
@@ -432,8 +436,8 @@ function draw() {
   if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
   if (t === 'chi' && p.plans.length === 1) hint += chiPlanHtml(p);
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + dname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
-  if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
-  st.innerHTML =
+  if (U.phone) return phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml();
+  return (
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
     '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + SCORE_VIEW[G.scoring].chip() + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(54, 20, 32) +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
@@ -449,7 +453,7 @@ function draw() {
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
     (t === 'pao' ? PAO_SEALS : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
-    chooserHtml() + resultHtml();
+    chooserHtml() + resultHtml());
 }
 // 放炮不胡罚 (冷江): what saying no to the card on the table costs, said under the 胡 question before the answer (.pfn, data-fine for test/ui.js): 30 胡 for a card
 // somebody discarded, nothing while one card is left in the deck (底牌). Nothing is said about a flipped card or in 祁东 (the engine answers 0 and false there).
@@ -519,8 +523,9 @@ function ringIn(el) {
   if (r.top - g < s.top) sb.scrollTop -= (s.top - (r.top - g)) / U.k; else if (r.bottom + g > s.bottom) sb.scrollTop += (r.bottom + g - s.bottom) / U.k;
 }
 document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); requestAnimationFrame(() => { if (document.activeElement === el) ringIn(el); }); });
-// A press that a redraw cuts in two. Every move of the computers redraws the whole stage (render), so a button pressed while they play (速度, 换玩法, 立直, 理牌 ...)
-// can be thrown away between pointerdown and pointerup. The browser then sends the click to the stage, not to a button, and the press did nothing. So on pointerup,
+// A press that a redraw cuts in two. Every move of the computers redraws the stage (render). The redraw keeps a button's node (draw, morph.js), but if a button pressed
+// while they play (速度, 换玩法, 立直, 理牌 ...) is ever thrown away between pointerdown and pointerup, the browser sends the click to the stage, not to a button, and the
+// press did nothing. So on pointerup,
 // if the button that was pressed is gone, the button now under the pointer is clicked instead, if it is the same control (same data-act / data-plan / data-mode /
 // data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
 // browser may still send right after (a tap: Chromium hit-tests the tap after the touchend, by when the click above has redrawn the stage again, so it lands on yet

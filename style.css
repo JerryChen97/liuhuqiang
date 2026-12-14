@@ -76,6 +76,8 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 .tgn{font-size:11px;color:#C9D3CB;margin-top:4px;white-space:nowrap}
 .fan .s.tg::before{content:'';position:absolute;left:0;right:0;top:0;height:6px;border-radius:8px 8px 0 0;background:#E8B84A}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* while a redraw brings the stage up to date in place (restage, morph.js) nothing on it may start a transition: a node that is kept is drawn at its new place at once, as a new node was */
+#stage.mrp,#stage.mrp *{transition:none!important}
 /* the 吃 question: the one way to 吃 as columns of small tiles under the question, the card from the table ringed; the hand cards it takes are ringed in the fan */
 .cp{display:flex;gap:8px;margin-top:4px}.cpg{display:flex;align-items:center}.cpg .lab2{margin:0 3px 0 0}
 .cp .t{width:24px;height:22px;font-size:17px;line-height:22px}.cp .t.in{box-shadow:0 0 0 2px #E8B84A;position:relative}
