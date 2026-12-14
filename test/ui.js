@@ -1422,12 +1422,129 @@ async function deckWords(browser, w, h, isPhone, mode) {
   }
   await ctx.close();
 }
+// ---- a press that a question cuts in two (ui.js: "A question that comes under the finger"; lzPress in lizhi.js) -------------------------------------------------
+// On 最快 a computer's discard puts the question 吃 碰 过 胡 up a third of a second after the 立直 button showed, often while a finger is on its way down or already down.
+// The position of the 立直 checks above (the hand waits for 叁); seat 1 discards 捌, which the player can 碰. The finger (Chromium: touch, through CDP as the other touch
+// checks) or the mouse comes down, the question comes while it is held (the bar turns into 吃 碰 过 胡 under it), then it is let go where it came down:
+//  - down on 立直: 立直 is on (it remembers 叁) and the 碰 question is answered as 立直 answers it, 过 (no 碰 taken); the table says so;
+//  - down on the grey 过 or the grey 胡: nothing is answered, the question stays up, 立直 stays off;
+//  - a press that begins after the question came answers it as always: 碰 on 碰 takes the 碰.
+// Not checked here: a touch that the phone took before the question was drawn but handed to the page after (it then comes down on 碰 itself, inside the place 立直 had: U.lzWas).
+async function lizhiCut(browser) {
+  const name = browser.browserType().name();
+  for (const phone of name === 'chromium' ? [false, true] : [false]) {
+    const tag = name + ' 立直 cut by a question ' + (phone ? 'phone 390x844 (touch)' : 'desktop (mouse)');
+    const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } });
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {}); U.fast = true");
+    if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
+    await pg.waitForTimeout(200);
+    const cdp = phone ? await ctx.newCDPSession(pg) : null;
+    const down = async (p) => { if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); else { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); } };
+    const up = async () => { if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await pg.mouse.up(); await pg.waitForTimeout(150); };
+    const at = (sel) => pg.evaluate((s) => { const e = document.querySelector('#stage ' + s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }, sel);
+    const set = () => pg.evaluate(lzSetup, { hand: LZ_HAND.qidong, names: CARD_NAMES });
+    const ask = async (what) => {
+      await pg.evaluate("window.__r = G.react(1, 17, 'discard'); 0");
+      try { await pg.waitForFunction("U.pending && U.pending.type === 'peng'", null, { timeout: 3000 }); } catch (e) { fail(tag, what + ': the 碰 question was not asked'); return false; }
+      const bar = await pg.evaluate("({ lz: !!document.querySelector('#stage [data-act=lizhi]'), peng: !!document.querySelector('#stage [data-act=peng]') })");
+      if (bar.lz || !bar.peng) { fail(tag, what + ': with the question up the bar still has 立直 or has no 碰 (' + JSON.stringify(bar) + '): the check tests nothing'); return false; }
+      return true;
+    };
+    const state = () => pg.evaluate("({ lizhi: U.lizhi ? U.lizhi.sig : null, pending: U.pending ? U.pending.type : null, msg: U.msg.replace(/<[^>]*>/g, '') })");
+    const after = () => pg.evaluate("(async () => { const r = await Promise.race([window.__r, new Promise((res) => setTimeout(() => res('hung'), 4000))]); return { r: r === 'hung' ? r : 'done', melds: G.players[0].melds.map((m) => m.kind) }; })()");
+    for (const what of ['lizhi', 'pass', 'hu']) {
+      const say = { lizhi: '立直', pass: '过 (grey)', hu: '胡 (grey)' }[what] + ' pressed before the 碰 question and let go after it';
+      await set();
+      const p = await at('[data-act=' + what + ']');
+      if (!p) { fail(tag, say + ': there is no such button before the question'); continue; }
+      await down(p);
+      const ok = await ask(say);
+      await up();
+      if (!ok) continue;
+      const s = await state();
+      if (what === 'lizhi') {
+        if (s.lizhi !== '12' || s.pending || s.msg.indexOf('立直中，不碰') < 0) fail(tag, say + ': 立直 is ' + JSON.stringify(s.lizhi) + ', the question ' + s.pending + ', the table says ' + JSON.stringify(s.msg) + '; want 立直 on (12), the question answered 过, 立直中，不碰 捌，自动过');
+        const a = await after();
+        if (a.r !== 'done' || a.melds.join() !== 'peng') fail(tag, say + ': the player\'s melds are ' + a.melds.join() + ' (' + a.r + '), want only the 碰 of 拾 they had');
+      } else if (s.pending !== 'peng' || s.lizhi) fail(tag, say + ': the question is ' + s.pending + ' and 立直 ' + JSON.stringify(s.lizhi) + ', want the 碰 question still up, unanswered, and 立直 off');
+    }
+    // a press that begins after the question answers it
+    await set();
+    if (await ask('碰 pressed after the question came')) {
+      const p = await at('[data-act=peng]'); await down(p); await up();
+      let taken = true; try { await pg.waitForFunction("G.players[0].melds.length === 2", null, { timeout: 3000 }); } catch (e) { taken = false; }          // the 碰 is taken and a discard is owed (not made here)
+      const m = await pg.evaluate("G.players[0].melds.map((m) => m.kind).join()");
+      if (!taken || m !== 'peng,peng') fail(tag, '碰 pressed after the question came: the player\'s melds are ' + m + ', want the 碰 of 捌 taken');
+    }
+    await ctx.close();
+  }
+}
+// ---- every button at 最快, pressed as a finger presses it -------------------------------------------------------------------------------------------------
+// Real rounds at 最快 (the computers play, nothing is frozen), with presses at random moments on whatever the table offers: the hand's cards and every button on the stage
+// but 换玩法 (it leaves the table), 保存并退出 and the 速度 chip (it would leave 最快; its press across a redraw is the speed part's). Each press is held 20 to 140 ms, as a tap is.
+// Wrong: a page error; a question (吃 碰 过 胡 跑) answered by a press that came down before it was asked, unless that press began on 立直 (which answers 吃 and 碰 with 过);
+// a press that came down on 立直 and was let go there, counted as anything but exactly one press of 立直 (lzPress), whatever came between.
+const TAP_SPY = `(() => {
+  window.__bad = []; window.__lz = 0; window.__asked = 0; window.__last = null;
+  const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };
+  const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
+  window.addEventListener('pointerdown', (e) => { const at = evAt(e), b = e.target.closest ? e.target.closest('#stage button') : null;
+    window.__last = { at, lz: (!!b && b.dataset.act === 'lizhi') || (at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY)), on: b ? b.dataset.act || b.dataset.plan || '' : '' }; }, true);
+  const p0 = lzPress; lzPress = function (cut) { window.__lz++; return p0(cut); };
+  const a0 = ask; ask = function (pending) {
+    const pr = a0(pending);
+    if (pending.type !== 'discard') { window.__asked++; const q = { type: pending.type, at: U.askAt }, r0 = pending.resolve;
+      pending.resolve = (v) => { const d = window.__last; if (d && d.at < q.at && !d.lz) window.__bad.push(q.type + ' answered ' + JSON.stringify(v) + ' by a press on ' + d.on + ' that came down ' + (q.at - d.at).toFixed(0) + ' ms before it was asked'); r0(v); }; }
+    return pr;
+  };
+})()`;
+const TAP_PICK = `(() => { const st = document.getElementById('stage');
+  const all = [...st.querySelectorAll('button, .fan .s')].filter((e) => { const a = e.dataset.act; if (a === 'menu' || a === 'svquit' || a === 'fast' || e.dataset.speed || e.dataset.mode || e.dataset.face) return false;
+    const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const h = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!h && (h === e || e.contains(h)); });
+  const lz = all.filter((e) => e.dataset.act === 'lizhi'), q = all.filter((e) => ['chi', 'peng', 'pass', 'hu', 'pao', 'play'].indexOf(e.dataset.act) >= 0 || e.dataset.plan != null);
+  const from = lz.length && Math.random() < 0.5 ? lz : q.length && Math.random() < 0.5 ? q : all; if (!from.length) return null;
+  const e = from[Math.floor(Math.random() * from.length)], r = e.getBoundingClientRect();
+  return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, lz: e.dataset.act === 'lizhi', what: e.dataset.act || e.dataset.plan || 'card' }; })()`;
+async function fastTaps(browser) {
+  const name = browser.browserType().name();
+  for (const phone of name === 'chromium' ? [true, false] : [false]) {
+    const tag = name + ' every button at 最快 ' + (phone ? 'phone 390x844 (touch)' : 'desktop (mouse)');
+    const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } });
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
+    await pg.evaluate('U.fast = true; ' + TAP_SPY);
+    const cdp = phone ? await ctx.newCDPSession(pg) : null;
+    const seen = {}; let lzTaps = 0, rounds = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 45000) {
+      if (await pg.evaluate("!!document.querySelector('#stage [data-act=start]')")) { rounds++; await pg.evaluate("document.querySelector('#stage [data-act=start]').click()"); await pg.evaluate('U.fast = true'); continue; }
+      const p = await pg.evaluate(TAP_PICK);
+      if (!p) { await pg.waitForTimeout(50); continue; }
+      seen[p.what] = (seen[p.what] || 0) + 1;
+      const lz0 = await pg.evaluate('window.__lz');
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); else { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); }
+      await pg.waitForTimeout(20 + Math.floor(Math.random() * 120));
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await pg.mouse.up();
+      await pg.waitForTimeout(80 + Math.floor(Math.random() * 300));
+      if (p.lz) { lzTaps++; const n = (await pg.evaluate('window.__lz')) - lz0; if (n !== 1) fail(tag, 'a press that came down on 立直 and was let go there counted as ' + n + ' presses of 立直, want 1'); }
+    }
+    const r = await pg.evaluate('({ bad: window.__bad.slice(0, 5), n: window.__bad.length, asked: window.__asked })');
+    if (r.n) fail(tag, r.n + ' question(s) answered by a press that came down before they were asked: ' + r.bad.join('; '));
+    console.log(tag, JSON.stringify({ questions: r.asked, lzTaps, rounds, presses: seen }));
+    await ctx.close();
+  }
+}
 async function lizhiChecks(browser) {
   for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of [[320, 568], [390, 844]]) await deckWords(browser, w, h, true, mode); await deckWords(browser, 1280, 800, false, mode); }
   for (const [w, h] of LZ_PHONES) await lizhiStep(browser, w, h, true, 'qidong');
   await lizhiStep(browser, 1280, 800, false, 'qidong');
   for (const [w, h] of LZ_PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
   await lizhiStep(browser, 1280, 800, false, 'lengjiang');
+  await lizhiCut(browser);
+  await fastTaps(browser);
 }
 
 // ---- 电脑出牌速度: 慢 / 中 / 快 (ONLY=speed) ------------------------------------------------------------------------------
