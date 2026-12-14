@@ -403,16 +403,16 @@ async function huangSentence(browser, name) {
     const r = await say(mode, penalty, dealer);
     if (r.text !== want(r.dealer)) fail(tag, what + ': the page says ' + JSON.stringify(r.text) + ', want ' + JSON.stringify(want(r.dealer)));
   }
-  // 未听罚福 (祁东): seat 1 was waiting, the other three were not. The sentence names the rule, the table marks who was waiting and has everybody's change.
+  // 未听罚符 (祁东): seat 1 was waiting, the other three were not. The sentence names the rule, the table marks who was waiting and has everybody's change.
   const t = await pg.evaluate(() => {
     setSeats(4); U.started = true; G = new Game(io, { mode: 'qidong', xingBonus: 1 }); U.pending = null; U.chooser = false; U.match = null; G.dealer = 0;
     U.result = { type: 'huang', pays: [-1, 3, -1, -1], ting: [false, true, false, false] }; render();
     const p = [...document.querySelectorAll('.panel p')].map((e) => e.textContent).find((x) => x.indexOf('牌墩摸完') === 0);
     return { text: p || null, rows: [...document.querySelectorAll('.panel tbody tr')].map((tr) => [...tr.children].map((td) => td.textContent)), names: NAMES.slice(0, 4) };
   });
-  const tText = plain + '未听罚福：没听牌的给每家听牌的各 1 分。', tRows = t.names.map((n, i) => [n + (i === 1 ? ' 听牌' : ''), i === 1 ? '+3' : '-1', '0']);
-  if (t.text !== tText) fail(tag, '祁东 未听罚福: the page says ' + JSON.stringify(t.text) + ', want ' + JSON.stringify(tText));
-  if (JSON.stringify(t.rows) !== JSON.stringify(tRows)) fail(tag, '祁东 未听罚福: the table is ' + JSON.stringify(t.rows) + ', want ' + JSON.stringify(tRows));
+  const tText = plain + '未听罚符：没听牌的给每家听牌的各 1 分。', tRows = t.names.map((n, i) => [n + (i === 1 ? ' 听牌' : ''), i === 1 ? '+3' : '-1', '0']);
+  if (t.text !== tText) fail(tag, '祁东 未听罚符: the page says ' + JSON.stringify(t.text) + ', want ' + JSON.stringify(tText));
+  if (JSON.stringify(t.rows) !== JSON.stringify(tRows)) fail(tag, '祁东 未听罚符: the table is ' + JSON.stringify(t.rows) + ', want ' + JSON.stringify(tRows));
   console.log(tag, 'checked ' + (cases.length + 1) + ' cases');
   await ctx.close();
 }
@@ -602,9 +602,9 @@ async function resultPages(browser, name, w, h, isPhone) {
     if (Object.keys(got).length !== 6) fail(tag, mode + ': only found ' + JSON.stringify(Object.keys(got)) + ' in 4000 all-computer rounds');
     for (const k of Object.keys(got)) { await pg.evaluate((r) => { U.result = r; U.match = null; U.chooser = false; render(); }, got[k]); await checkPanel(pg, tag, mode + ' ' + k); pages++; }
     if (mode === 'qidong') pages += await qidongScorePages(pg, tag, got);
-    for (const penalty of mode === 'lengjiang' ? [0, 10] : [0, 'ting']) {      // 'ting': 祁东's 未听罚福, two seats waiting, with its table
+    for (const penalty of mode === 'lengjiang' ? [0, 10] : [0, 'ting']) {      // 'ting': 祁东's 未听罚符, two seats waiting, with its table
       await pg.evaluate(({ mode, penalty }) => { G = new Game(io, { mode, xingBonus: 1, huangPenalty: penalty === 'ting' ? 0 : penalty }); G.dealer = 2; const pays = Array(G.n).fill(0); if (penalty && penalty !== 'ting') pays[G.dealer] = -penalty; U.pending = null; U.chooser = false; U.match = null; U.result = penalty === 'ting' ? { type: 'huang', pays: [-2, 2, -2, 2], ting: [false, true, false, true] } : { type: 'huang', pays }; render(); }, { mode, penalty });
-      await checkPanel(pg, tag, mode + ' drawn hand' + (penalty === 'ting' ? ' with 未听罚福' : penalty ? ' with a 扣' : '')); pages++;
+      await checkPanel(pg, tag, mode + ' drawn hand' + (penalty === 'ting' ? ' with 未听罚符' : penalty ? ' with a 扣' : '')); pages++;
     }
     if (mode === 'lengjiang') { await pg.evaluate(RESULT_STRESS); await checkPanel(pg, tag, 'match settlement page'); pages++; }
   }
@@ -757,7 +757,7 @@ function swCheck(tag, where, mode, st, got) {
   } else if (got.notes.length || got.text.indexOf('当地的一种打法') >= 0) fail(tag, where + ': the 冷江 note is on the ' + mode + ' page');
   if (got.lis[3] !== l3) fail(tag, where + ': the 打明跑 sentence reads "' + got.lis[3] + '", want "' + l3 + '"');
   // the last sentence, on how a round is scored: 祁东 囤 × 番 with its 番; 冷江 放炮罚 to 100, the fine for a win let go (not at the last card; with 放炮必胡 only the last card may be let go), the dealer's 黄牌 fine
-  const l5 = '算分：' + (mode === 'qidong' ? '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，两立直、自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。' : '放炮罚，胡息累计满 100 胡结算（暂定）。' + (st.fang ? (st.must ? '底牌可不胡；' : '能胡不胡罚 30 胡（底牌免罚）；') : '') + '黄牌庄家罚 10 胡。');
+  const l5 = '算分：' + (mode === 'qidong' ? '囤 × 番。天胡、地胡、黑胡、大红 5 番，一点红、全大、全小 3 番，两立直、自摸 2 番。黄牌时没听牌的给每家听牌的各 1 分。' : '放炮罚，胡息累计满 100 胡结算。' + (st.fang ? (st.must ? '底牌可不胡；' : '能胡不胡罚 30 胡（底牌免罚）；') : '') + '黄牌庄家罚 10 胡。');
   if (got.lis[5] !== l5) fail(tag, where + ': the sentence on scoring reads "' + got.lis[5] + '", want "' + l5 + '"');
   if (got.mode !== mode) fail(tag, where + ': the chosen rule set is ' + got.mode + ', want ' + mode);
   if (JSON.stringify(got.u) !== JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi])) fail(tag, where + ': U holds ' + JSON.stringify(got.u) + ', the page shows ' + JSON.stringify([st.fang, st.must, st.ming, st.pao, st.multi]));
