@@ -519,9 +519,28 @@ function ringIn(el) {
   if (r.top - g < s.top) sb.scrollTop -= (s.top - (r.top - g)) / U.k; else if (r.bottom + g > s.bottom) sb.scrollTop += (r.bottom + g - s.bottom) / U.k;
 }
 document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); requestAnimationFrame(() => { if (document.activeElement === el) ringIn(el); }); });
+// A press that a redraw cuts in two. Every move of the computers redraws the whole stage (render), so a button pressed while they play (速度, 换玩法, 立直, 理牌 ...)
+// can be thrown away between pointerdown and pointerup. The browser then sends the click to the stage, not to a button, and the press did nothing. So on pointerup,
+// if the button that was pressed is gone, the button now under the pointer is clicked instead, if it is the same control (same data-act / data-plan / data-mode /
+// data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click that the browser may still
+// send to that new button right after is dropped (rescue), so that one press never counts twice.
+let press = null, rescue = null;
+const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest ? e.target.closest('#stage button') : null; rescue = null;
+  press = b && !b.disabled && !b.closest('.fan') && pressKey(b) ? { el: b, key: pressKey(b), id: e.pointerId } : null;
+}, true);
+document.addEventListener('pointerup', (e) => {
+  const p = press; press = null;
+  if (!p || p.id !== e.pointerId || p.el.isConnected) return;
+  const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
+  if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { el: b, at: Date.now() }; b.click(); }
+}, true);
+document.addEventListener('pointercancel', () => { press = null; }, true);
 document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
+  if (rescue && e.isTrusted && rescue.el === b && Date.now() - rescue.at < 600) { rescue = null; return; }
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }
