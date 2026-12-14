@@ -210,8 +210,8 @@ const SCORE_VIEW = {
     score: (pl) => (pl.score > 0 ? '+' : '') + pl.score + ' 分',
     unit: ' 分',
     part: (x, r) => qdPart(x, r), table: (r) => qdTable(r), banner: () => '',
-    // 未听罚福 (engine.js SCORERS.share.huang): r.ting is there only when somebody paid, then the table shows who paid whom
-    huang: (r) => '牌墩摸完没有人胡，庄家不变。' + (r.ting ? '未听罚福：没听牌的给每家听牌的各 1 分。' : ''), huangMore: (r) => (r.ting ? qdTable(r) : ''),
+    // 未听罚符 (engine.js SCORERS.share.huang): r.ting is there only when somebody paid, then the table shows who paid whom
+    huang: (r) => '牌墩摸完没有人胡，庄家不变。' + (r.ting ? '未听罚符：没听牌的给每家听牌的各 1 分。' : ''), huangMore: (r) => (r.ting ? qdTable(r) : ''),
     win(r, win) {
       const w = r.winner, cn = ['', '', '两', '三'][G.n - 1], op = r.h.opening;
       const how = r.src === 'discard' ? NAMES[r.from] + ' 放炮，一人付' + cn + '份' : (op ? '' : r.from === w ? '自摸，' : NAMES[r.from] + ' 翻出，') + cn + '家各付一份';
@@ -234,7 +234,7 @@ const SCORE_VIEW = {
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + fpPart(r, r) + fpTable(r) + '</div>' + fpBanner();
     },
     chip: () => '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>',
-    rules: (m) => '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算（暂定）。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '')
+    rules: (m) => '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '')
   }
 };
 // ---- 本地存档: saves.js (loaded before this file). Its state on U is set up here, where U is ----
@@ -475,7 +475,7 @@ const io = {
     else if (type === 'buzhang') U.msg = n + '补张';
     else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + dname(d.c) + '</b>，落到' + n + '的弃牌'; }
     else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : dname(d.h.card));
-    else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.ting ? '，未听罚福' : G.scoring === 'fangpao' && d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
+    else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.ting ? '，未听罚符' : G.scoring === 'fangpao' && d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
     else if (type === 'penalty') U.msg = n + '不胡 <b>' + dname(d.c) + '</b>，<b class="gold">罚 ' + d.amount + ' 胡</b>';      // the score beside the name has dropped already
     else if (type === 'dead') U.msg = n + '无牌可打，<b class="gold">死手</b>，本局不能胡';
     // a flip its own flipper must 偎 / 提 (flipForced) is not laid on the table: no redraw and no wait, the 偎 / 提 follows at once and its tile flies out of the 牌墩
