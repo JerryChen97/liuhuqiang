@@ -1465,7 +1465,8 @@ async function lizhiCut(browser) {
       if (!ok) continue;
       const s = await state();
       if (what === 'lizhi') {
-        if (s.lizhi !== '12' || s.pending || s.msg.indexOf('立直中，不碰') < 0) fail(tag, say + ': 立直 is ' + JSON.stringify(s.lizhi) + ', the question ' + s.pending + ', the table says ' + JSON.stringify(s.msg) + '; want 立直 on (12), the question answered 过, 立直中，不碰 捌，自动过');
+        const said = await pg.evaluate("window.__seen.map((x) => x[0].replace(/<[^>]*>/g, '')).filter((m) => m.indexOf('立直中，不碰') >= 0)");          // every redraw since the position was set (lzSetup): the game goes on at once, so the line may be gone already
+        if (s.lizhi !== '12' || s.pending === 'peng' || said.join() !== '立直中，不碰 捌，自动过') fail(tag, say + ': 立直 is ' + JSON.stringify(s.lizhi) + ', the question ' + s.pending + ', the table said ' + JSON.stringify(said) + '; want 立直 on (12), the 碰 question answered 过, 立直中，不碰 捌，自动过 said');
         const a = await after();
         if (a.r !== 'done' || a.melds.join() !== 'peng') fail(tag, say + ': the player\'s melds are ' + a.melds.join() + ' (' + a.r + '), want only the 碰 of 拾 they had');
       } else if (s.pending !== 'peng' || s.lizhi) fail(tag, say + ': the question is ' + s.pending + ' and 立直 ' + JSON.stringify(s.lizhi) + ', want the 碰 question still up, unanswered, and 立直 off');
