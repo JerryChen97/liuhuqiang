@@ -2802,7 +2802,7 @@ const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
 const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
 tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
-return {flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
@@ -2831,7 +2831,7 @@ function arrCheck(tag, what, r, want) {
     if (r.tools.map((t) => t.act).join() !== 'tidy,arr-l,arr-r') say('the buttons are ' + r.tools.map((t) => t.act).join() + ', want 整理一下 ◀ ▶');
     for (const t of r.tools) {
       if (t.dis !== (t.act !== 'tidy' && !r.mv)) say('button ' + t.text + ' is ' + (t.dis ? 'off' : 'on') + ' with ' + (r.mv ? 'a' : 'no') + ' card held');
-      if (!arrIn(t.box, r.stage)) say('button ' + t.text + ' is outside the stage');
+      if (!arrIn(t.box, r.stage)) say('button ' + t.text + ' is outside the stage: ' + JSON.stringify({ box: t.box, stage: r.stage, scroll: r.scroll }));
       if (t.hit.n < t.hit.all) say('button ' + t.text + ': only ' + t.hit.n + ' of ' + t.hit.all + ' points of it can be hit');
       if (t.hit.card) say('button ' + t.text + ' lies over a hand card (' + t.hit.card + ' of ' + t.hit.all + ' points)');
       if ((t.box.r - t.box.l) < 30 || (t.box.b - t.box.t) < (r.phone ? 30 : 24)) say('button ' + t.text + ' is only ' + Math.round(t.box.r - t.box.l) + ' x ' + Math.round(t.box.b - t.box.t) + ' px');
@@ -2852,7 +2852,7 @@ function arrCheck(tag, what, r, want) {
       const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
       if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
       if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
-      if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage');
+      if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage: ' + JSON.stringify({ box: got.box, stage: r.stage, scroll: r.scroll }));
       for (const o of r.tiles) if (arrOv(got.box, o) > 1) say('the note ' + got.text + ' lies over a tile of the table (' + o.what + ')');
       const nx = by[gi + 1]; if (nx && (got.w + nx.w) / 2 > 2 * 322 * Math.sin(step * Math.PI / 360)) say('the notes ' + got.text + ' and ' + nx.text + ' touch (' + got.w + ' and ' + nx.w + ' px wide, the stacks ' + (2 * 322 * Math.sin(step * Math.PI / 360)).toFixed(1) + ' apart)');
       if (Math.abs(parseFloat(got.tf.slice(7)) - (gi - (n - 1) / 2) * step) > 0.051 || got.tf.indexOf('rotate(') !== 0) say('the note ' + got.text + ' is not turned with its stack: ' + got.tf);
@@ -3353,7 +3353,7 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   // 再点一次「换玩法」就换 and offers 保存并退出, inside the stage and clear of every chip that was there before
   const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const r=e.getBoundingClientRect();return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
   const chips0 = await pg.evaluate(CHIPS);
-  await press('[data-act=menu]'); await pg.waitForTimeout(60);
+  await press('[data-act=menu]'); await pg.waitForTimeout(120);      // the tapped chip is kept by the redraw (morph.js): it springs back from :active in 60 ms (button.chip, style.css)
   const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const d=q.closest('.mdrop'),st=document.getElementById('stage').getBoundingClientRect(),r=q.getBoundingClientRect(),m=document.querySelector('#stage [data-act=menu]');
 const before=${JSON.stringify(chips0)},hit=before.filter((c)=>Math.min(r.right,c[4])-Math.max(r.left,c[2])>0.5&&Math.min(r.bottom,c[5])-Math.max(r.top,c[3])>0.5).map((c)=>c[0]);
 return {text:q.textContent,say:d?d.textContent.replace(q.textContent,''):null,inStage:r.left>=st.left-0.5&&r.right<=st.right+0.5&&r.top>=st.top-0.5&&r.bottom<=st.bottom+0.5,hit,area:r.width*r.height,menu:m.textContent,red:getComputedStyle(m).backgroundColor,chips:${CHIPS}}})()`);

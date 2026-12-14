@@ -77,7 +77,7 @@ function mKids(o, n, memo) {
 }
 // Lays html over the element st. dress(fragment), if given, may change the new nodes before they are laid over the stage (the start page's tutorial button, tutorial.js).
 function restage(st, html, dress) {
-  if (document.getAnimations) for (const a of document.getAnimations()) if (!('animationName' in a) && !('transitionProperty' in a) && a.effect && a.effect.target && st.contains(a.effect.target)) a.cancel();      // the flights only: not the CSS animations
+  if (document.getAnimations) for (const a of document.getAnimations()) if (!('animationName' in a) && !('transitionProperty' in a) && a.playState !== 'finished' && a.effect && a.effect.target && st.contains(a.effect.target)) a.cancel();      // the flights still on: not the CSS animations, not a flight that has landed
   const tpl = document.createElement('template'); tpl.innerHTML = html;
   if (dress) dress(tpl.content);
   st.classList.add('mrp');

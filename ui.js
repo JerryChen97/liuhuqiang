@@ -407,6 +407,7 @@ function render() {
   if (e && (e.disabled || (U.pending && (e.dataset.act === 'lizhi' || (e.dataset.act === 'lzauto' && a.getAttribute('aria-checked') === e.getAttribute('aria-checked')))))) e = null;      // a question has come: the focus leaves the 立直 button (or the 自动胡 switch, unless it was just pressed) for the question's main button
   for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled):not(.lz)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
+  else { const f = document.activeElement; if (f && f.disabled && st.contains(f)) f.blur(); }      // the redraw kept the focused button and it is off now: WebKit leaves the focus on it, which a thrown-away button lost (Chromium drops it too)
 }
 // Why 胡 is grey while 吃 / 碰 / 跑 is asked: the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
 // the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win (VIEW.huWhy, view.js).
