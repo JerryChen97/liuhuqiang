@@ -1627,6 +1627,47 @@ async function speedChecks(browser, name) {
   for (const [w, h] of PHONES) if (!(w === 390 && h === 700)) await speedPage(browser, name, w, h, true, false);
   await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
+  await pressAcrossRedraw(browser, name);
+}
+// A press that a redraw cuts in two (ui.js, the pointerdown / pointerup listeners above the click handler). Every computer move redraws the stage, so the button under a
+// finger or the mouse can be replaced while it is held; the press must still count, once, as long as it is let go on the same control. Here the redraw is a render() between
+// the down and the up, on the 速度 chip of the table (?speed=fast: 快, so one step is 最快):
+//  - mouse: down, redraw, up on the same place: one step (not none, not two); down, redraw, up somewhere else: nothing; a plain click: one step;
+//  - touch (Chromium only, through CDP as the other touch checks): touchstart, redraw, touchend: one step.
+async function pressAcrossRedraw(browser, name) {
+  const read = "({ label: speedLabel(), at: (() => { const r = document.querySelector('#stage [data-act=fast]').getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })() })";
+  const redraw = "(() => { const old = document.querySelector('#stage [data-act=fast]'); render(); return !old.isConnected; })()";
+  const steps = { '快': '最快', '最快': '慢', '慢': '中', '中': '快' };
+  const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } }), pg = await desk.newPage(), tag = name + ' desktop press across a redraw';
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL); await pg.waitForTimeout(300); await swPress(pg, false, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(300);
+  let r = await pg.evaluate(read);
+  await pg.mouse.move(r.at.x, r.at.y); await pg.mouse.down();
+  if (!(await pg.evaluate(redraw))) fail(tag, 'render() kept the chip: the check tests nothing');
+  await pg.mouse.up(); await pg.waitForTimeout(80);
+  let now = (await pg.evaluate(read)).label;
+  if (now !== steps[r.label]) fail(tag, 'held across a redraw and let go on the chip: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
+  r = await pg.evaluate(read);
+  await pg.mouse.move(r.at.x, r.at.y); await pg.mouse.down(); await pg.evaluate(redraw);
+  await pg.mouse.move(r.at.x - 400, r.at.y + 300); await pg.mouse.up(); await pg.waitForTimeout(80);
+  now = (await pg.evaluate(read)).label;
+  if (now !== r.label) fail(tag, 'held across a redraw and let go off the chip: 速度 went from ' + r.label + ' to ' + now + ', want no change');
+  r = await pg.evaluate(read); await pg.mouse.click(r.at.x, r.at.y); await pg.waitForTimeout(80);
+  now = (await pg.evaluate(read)).label;
+  if (now !== steps[r.label]) fail(tag, 'a plain click: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
+  await desk.close();
+  if (name !== 'chromium') return;
+  const ph = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true }), pp = await ph.newPage(), tg = name + ' 390x700 press across a redraw';
+  pp.on('pageerror', (e) => fail(tg, 'page error: ' + e.message));
+  await pp.goto(URL); await pp.waitForTimeout(300); await swPress(pp, true, tg, 'start', '[data-act=start]'); await pp.waitForTimeout(300);
+  const cdp = await ph.newCDPSession(pp);
+  r = await pp.evaluate(read);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.at.x, y: r.at.y }] });
+  if (!(await pp.evaluate(redraw))) fail(tg, 'render() kept the chip: the check tests nothing');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pp.waitForTimeout(120);
+  now = (await pp.evaluate(read)).label;
+  if (now !== steps[r.label]) fail(tg, 'a tap held across a redraw: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
+  await ph.close();
 }
 // ---- 牌面 数字 (faces.js): the international faces ----
 // A new player's page shows 汉字 faces; 数字 on the start page draws every card face as its glyph (1..10, I..X) in the hand, on the table and on the phone, keeps the
