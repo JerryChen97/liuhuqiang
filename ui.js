@@ -459,7 +459,14 @@ function stageHtml() {
 // 放炮不胡罚 (冷江): what saying no to the card on the table costs, said under the 胡 question before the answer (.pfn, data-fine for test/ui.js): 30 胡 for a card
 // somebody discarded, nothing while one card is left in the deck (底牌). Nothing is said about a flipped card or in 祁东 (the engine answers 0 and false there).
 const pfNote = () => (G.passFine() ? '<br><span class="cpn pfn" data-fine="' + G.passFine() + '">不胡罚 ' + G.passFine() + ' 胡</span>' : G.lastCard() && G.cur && G.cur.src === 'discard' ? '<br><span class="cpn pfn" data-fine="0">底牌，不胡不罚</span>' : '');
-function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
+// U.askAt: when the last question (not a discard) was put on the table; U.lzWas: where the 立直 button was just before it, if it was there (a press that began on it: see the pointer listeners below)
+function ask(pending) {
+  return new Promise((res) => {
+    U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } });
+    if (pending.type !== 'discard') { const z = document.querySelector('#stage [data-act=lizhi]'); U.lzWas = z ? z.getBoundingClientRect() : null; U.askAt = performance.now(); }
+    render();
+  });
+}
 const io = {
   askHu: (p, h, c, also) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h, also) : ask({ type: 'hu', h, c, also }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers. also: 一炮多响, the seats that already said 胡 to this card
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
@@ -531,23 +538,39 @@ document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); r
 // data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
 // browser may still send right after (a tap: Chromium hit-tests the tap after the touchend, by when the click above has redrawn the stage again, so it lands on yet
 // another copy of the button) is dropped (rescue, until the next pointerdown), so that one press never counts twice.
-let press = null, rescue = null;
+// A question that comes under the finger. A question (吃 碰 过 胡 跑, ask) redraws the buttons at the bottom right: 吃 and 碰 take the place of the 立直 button, and 过 and 胡 turn on
+// where they were grey. On 最快 the computers' moves come so fast that a finger often comes down just before a question and lifts after it: the press was aimed at 立直 or at a
+// grey button, but the browser sends the click to the question's button, so 立直 was lost and the question was answered without the player having seen it (a 吃 or 碰 taken).
+// So the moment the finger came down is kept (tap.at, the event's own time) and compared with the moment the question came (U.askAt):
+//  - a press that began on 立直 (on the button, or where it was if the question was drawn before the browser handed the touch to the page: U.lzWas) and that is let go there
+//    still counts as 立直 (lzPress in lizhi.js), and 立直 answers the 吃 or 碰 question as it always does, 过;
+//  - a click from a finger or mouse that came down before the question never answers it: it is dropped (only a press on 立直 counts, as above). Keyboard clicks (detail 0) are left alone.
+let press = null, rescue = null, tap = null;
 const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
+const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };      // when the event happened (some browsers give no usable time: then now)
+const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
+const askBtn = (b) => !b.closest('.fan') && (b.dataset.plan != null || ['chi', 'peng', 'pass', 'hu', 'pao'].indexOf(b.dataset.act) >= 0);
 document.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest ? e.target.closest('#stage button') : null; rescue = null;
+  const b = e.target.closest ? e.target.closest('#stage button') : null, at = evAt(e); rescue = null;
   press = b && !b.disabled && !b.closest('.fan') && pressKey(b) ? { el: b, key: pressKey(b), id: e.pointerId } : null;
+  const onLz = !!b && b.dataset.act === 'lizhi', wasLz = at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY);
+  tap = { at, id: e.pointerId, lz: onLz || wasLz, el: onLz ? b : null, box: onLz ? b.getBoundingClientRect() : wasLz ? U.lzWas : null, done: false };
 }, true);
 document.addEventListener('pointerup', (e) => {
-  const p = press; press = null;
-  if (!p || p.id !== e.pointerId || p.el.isConnected) return;
-  const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
-  if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { key: p.key, at: Date.now() }; b.click(); }
+  const p = press, t = tap; press = null;
+  if (p && p.id === e.pointerId && !p.el.isConnected) {
+    const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
+    if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { key: p.key, at: Date.now() }; b.click(); return; }
+  }
+  // the 立直 the finger came down on has gone (a question took its place): the press counts as 立直, and the click the browser may still send is dropped
+  if (t && t.lz && !t.done && t.id === e.pointerId && !(t.el && t.el.isConnected) && inBox(t.box, e.clientX, e.clientY)) { t.done = true; rescue = { any: true, at: Date.now() }; lzPress(true); }
 }, true);
-document.addEventListener('pointercancel', () => { press = null; }, true);
+document.addEventListener('pointercancel', () => { press = null; tap = null; }, true);
 document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
-  if (rescue && e.isTrusted && rescue.key === pressKey(b) && Date.now() - rescue.at < 600) { rescue = null; return; }
+  if (rescue && e.isTrusted && (rescue.any || rescue.key === pressKey(b)) && Date.now() - rescue.at < 600) { rescue = null; return; }
+  if (e.isTrusted && e.detail > 0 && tap && tap.at < (U.askAt || 0) && U.pending && askBtn(b)) { const t = tap; tap = null; if (t.lz && !t.done) lzPress(true); return; }      // a press that began before the question
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }
@@ -567,7 +590,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
-  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true, early: lzEarly() }; U.lzNote = 0; render(); return; }
+  if (act === 'lizhi') { lzPress(false); return; }
   if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'autoarr') { setAuto(!U.auto); render(); return; }

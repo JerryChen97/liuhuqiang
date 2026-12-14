@@ -1,6 +1,6 @@
 // 立直: moved here from ui.js as it was. A classic script that shares the page's global scope; index.html loads it after ui.js (nothing here runs while the page loads:
 // ui.js calls these only once a game is on).
-/* exported lzCheck, lzHu, lzAuto, lzPass, lzNote, lzTag, lzSeals, lzEarly */      // used by ui.js
+/* exported lzCheck, lzHu, lzAuto, lzPass, lzNote, lzTag, lzSeals, lzEarly, lzPress */      // used by ui.js
 // ---- 立直: a convenience of the player, not a rule. Nothing in engine.js knows about it, the computers never do it, and it is saved with the game, its 自动胡 too (saves.js) ----
 // While the hand waits (the hint box says 听牌) and nothing is asked, the 吃 and 碰 buttons, which are grey then, give their place to one 立直 button of the same height.
 // 立直中 (U.lizhi): a 碰 or 吃 question is answered 过 for the player (io.askPeng / io.askChi: the engine gets the same answer as from the 过 button, after a line on the table
@@ -15,9 +15,19 @@ const tingSig = (ws) => (ws || []).filter((w) => w.ok.length || w.passed).map((w
 // 两立直 (祁东): 立直 said early enough counts toward it. Early: the player has discarded at most once and the engine still has the wait the hand had at the first
 // discard (Game.lzWait; a hand dealt waiting counts before any discard). U.lizhi.early keeps that; whether the round ends in 两立直 is the engine's (Game.lz2 asks io.lz2).
 const lzEarly = () => !!G.players[0] && G.players[0].played <= 1 && G.players[0].lzWait > 0;
-function lzCan() {
-  if (!U.started || U.result || U.over || U.pending || !G.ting) return false;      // U.over: the round has ended (胡 or 黄牌) and its result page is not up yet
+// asked: a question is up and the press on 立直 began before it came (lzPress)
+function lzCan(asked) {
+  if (!U.started || U.result || U.over || (U.pending && !asked) || !G.ting) return false;      // U.over: the round has ended (胡 or 黄牌) and its result page is not up yet
   const ws = G.ting(0); return !!ws && tingOn(ws);
+}
+// A press on the 立直 button: 立直 on (if it can be said now) or off. cut: the press began on the button and a question took its place before the finger was lifted
+// (the pointer listeners in ui.js): 立直 is said all the same, and a 吃 or 碰 question is then answered as 立直 answers it (lzPass), 过; a 胡 or 跑 question stays for the player.
+function lzPress(cut) {
+  const p = U.pending;
+  if (U.lizhi) U.lizhi = null; else if (lzCan(cut)) U.lizhi = { sig: tingSig(G.ting(0)), auto: true, early: lzEarly() };
+  U.lzNote = 0;
+  if (cut && U.lizhi && p && (p.type === 'peng' || p.type === 'chi')) { U.msg = lzName() + '中，不' + (p.type === 'peng' ? '碰' : '吃') + ' <b>' + dname(p.c) + '</b>，自动过'; p.resolve(p.type === 'chi' ? null : false); }
+  render();
 }
 function lzCheck() {
   if (!U.lizhi) return;
