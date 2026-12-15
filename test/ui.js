@@ -1422,12 +1422,130 @@ async function deckWords(browser, w, h, isPhone, mode) {
   }
   await ctx.close();
 }
+// ---- a press that a question cuts in two (ui.js: "A question that comes under the finger"; lzPress in lizhi.js) -------------------------------------------------
+// On 最快 a computer's discard puts the question 吃 碰 过 胡 up a third of a second after the 立直 button showed, often while a finger is on its way down or already down.
+// The position of the 立直 checks above (the hand waits for 叁); seat 1 discards 捌, which the player can 碰. The finger (Chromium: touch, through CDP as the other touch
+// checks) or the mouse comes down, the question comes while it is held (the bar turns into 吃 碰 过 胡 under it), then it is let go where it came down:
+//  - down on 立直: 立直 is on (it remembers 叁) and the 碰 question is answered as 立直 answers it, 过 (no 碰 taken); the table says so;
+//  - down on the grey 过 or the grey 胡: nothing is answered, the question stays up, 立直 stays off;
+//  - a press that begins after the question came answers it as always: 碰 on 碰 takes the 碰.
+// Not checked here: a touch that the phone took before the question was drawn but handed to the page after (it then comes down on 碰 itself, inside the place 立直 had: U.lzWas).
+async function lizhiCut(browser) {
+  const name = browser.browserType().name();
+  for (const phone of name === 'chromium' ? [false, true] : [false]) {
+    const tag = name + ' 立直 cut by a question ' + (phone ? 'phone 390x844 (touch)' : 'desktop (mouse)');
+    const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } });
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    await pg.evaluate("window.__ev = io.event; io.event = () => new Promise(() => {}); U.fast = true");
+    if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
+    await pg.waitForTimeout(200);
+    const cdp = phone ? await ctx.newCDPSession(pg) : null;
+    const down = async (p) => { if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); else { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); } };
+    const up = async () => { if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await pg.mouse.up(); await pg.waitForTimeout(150); };
+    const at = (sel) => pg.evaluate((s) => { const e = document.querySelector('#stage ' + s); if (!e) return null; const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; }, sel);
+    const set = () => pg.evaluate(lzSetup, { hand: LZ_HAND.qidong, names: CARD_NAMES });
+    const ask = async (what) => {
+      await pg.evaluate("window.__r = G.react(1, 17, 'discard'); 0");
+      try { await pg.waitForFunction("U.pending && U.pending.type === 'peng'", null, { timeout: 3000 }); } catch (e) { fail(tag, what + ': the 碰 question was not asked'); return false; }
+      const bar = await pg.evaluate("({ lz: !!document.querySelector('#stage [data-act=lizhi]'), peng: !!document.querySelector('#stage [data-act=peng]') })");
+      if (bar.lz || !bar.peng) { fail(tag, what + ': with the question up the bar still has 立直 or has no 碰 (' + JSON.stringify(bar) + '): the check tests nothing'); return false; }
+      return true;
+    };
+    const state = () => pg.evaluate("({ lizhi: U.lizhi ? U.lizhi.sig : null, pending: U.pending ? U.pending.type : null, msg: U.msg.replace(/<[^>]*>/g, '') })");
+    const after = () => pg.evaluate("(async () => { const r = await Promise.race([window.__r, new Promise((res) => setTimeout(() => res('hung'), 4000))]); return { r: r === 'hung' ? r : 'done', melds: G.players[0].melds.map((m) => m.kind) }; })()");
+    for (const what of ['lizhi', 'pass', 'hu']) {
+      const say = { lizhi: '立直', pass: '过 (grey)', hu: '胡 (grey)' }[what] + ' pressed before the 碰 question and let go after it';
+      await set();
+      const p = await at('[data-act=' + what + ']');
+      if (!p) { fail(tag, say + ': there is no such button before the question'); continue; }
+      await down(p);
+      const ok = await ask(say);
+      await up();
+      if (!ok) continue;
+      const s = await state();
+      if (what === 'lizhi') {
+        const said = await pg.evaluate("window.__seen.map((x) => x[0].replace(/<[^>]*>/g, '')).filter((m) => m.indexOf('立直中，不碰') >= 0)");          // every redraw since the position was set (lzSetup): the game goes on at once, so the line may be gone already
+        if (s.lizhi !== '12' || s.pending === 'peng' || said.join() !== '立直中，不碰 捌，自动过') fail(tag, say + ': 立直 is ' + JSON.stringify(s.lizhi) + ', the question ' + s.pending + ', the table said ' + JSON.stringify(said) + '; want 立直 on (12), the 碰 question answered 过, 立直中，不碰 捌，自动过 said');
+        const a = await after();
+        if (a.r !== 'done' || a.melds.join() !== 'peng') fail(tag, say + ': the player\'s melds are ' + a.melds.join() + ' (' + a.r + '), want only the 碰 of 拾 they had');
+      } else if (s.pending !== 'peng' || s.lizhi) fail(tag, say + ': the question is ' + s.pending + ' and 立直 ' + JSON.stringify(s.lizhi) + ', want the 碰 question still up, unanswered, and 立直 off');
+    }
+    // a press that begins after the question answers it
+    await set();
+    if (await ask('碰 pressed after the question came')) {
+      const p = await at('[data-act=peng]'); await down(p); await up();
+      let taken = true; try { await pg.waitForFunction("G.players[0].melds.length === 2", null, { timeout: 3000 }); } catch (e) { taken = false; }          // the 碰 is taken and a discard is owed (not made here)
+      const m = await pg.evaluate("G.players[0].melds.map((m) => m.kind).join()");
+      if (!taken || m !== 'peng,peng') fail(tag, '碰 pressed after the question came: the player\'s melds are ' + m + ', want the 碰 of 捌 taken');
+    }
+    await ctx.close();
+  }
+}
+// ---- every button at 最快, pressed as a finger presses it -------------------------------------------------------------------------------------------------
+// Real rounds at 最快 (the computers play, nothing is frozen), with presses at random moments on whatever the table offers: the hand's cards and every button on the stage
+// but 换玩法 (it leaves the table), 保存并退出 and the 速度 chip (it would leave 最快; its press across a redraw is the speed part's). Each press is held 20 to 140 ms, as a tap is.
+// Wrong: a page error; a question (吃 碰 过 胡 跑) answered by a press that came down before it was asked, unless that press began on 立直 (which answers 吃 and 碰 with 过);
+// a press that came down on 立直 and was let go there, counted as anything but exactly one press of 立直 (lzPress), whatever came between.
+const TAP_SPY = `(() => {
+  window.__bad = []; window.__lz = 0; window.__asked = 0; window.__last = null;
+  const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };
+  const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
+  window.addEventListener('pointerdown', (e) => { const at = evAt(e), b = e.target.closest ? e.target.closest('#stage button') : null;
+    window.__last = { at, lz: (!!b && b.dataset.act === 'lizhi') || (at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY)), on: b ? b.dataset.act || b.dataset.plan || '' : '' }; }, true);
+  const p0 = lzPress; lzPress = function (cut) { window.__lz++; return p0(cut); };
+  const a0 = ask; ask = function (pending) {
+    const pr = a0(pending);
+    if (pending.type !== 'discard') { window.__asked++; const q = { type: pending.type, at: U.askAt }, r0 = pending.resolve;
+      pending.resolve = (v) => { const d = window.__last; if (d && d.at < q.at && !d.lz) window.__bad.push(q.type + ' answered ' + JSON.stringify(v) + ' by a press on ' + d.on + ' that came down ' + (q.at - d.at).toFixed(0) + ' ms before it was asked'); r0(v); }; }
+    return pr;
+  };
+})()`;
+const TAP_PICK = `(() => { const st = document.getElementById('stage');
+  const all = [...st.querySelectorAll('button, .fan .s')].filter((e) => { const a = e.dataset.act; if (a === 'menu' || a === 'svquit' || a === 'fast' || e.dataset.speed || e.dataset.mode || e.dataset.face) return false;
+    const r = e.getBoundingClientRect(); if (r.width < 4 || r.height < 4) return false; const h = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !!h && (h === e || e.contains(h)); });
+  const lz = all.filter((e) => e.dataset.act === 'lizhi'), q = all.filter((e) => ['chi', 'peng', 'pass', 'hu', 'pao', 'play'].indexOf(e.dataset.act) >= 0 || e.dataset.plan != null);
+  const from = lz.length && Math.random() < 0.5 ? lz : q.length && Math.random() < 0.5 ? q : all; if (!from.length) return null;
+  const e = from[Math.floor(Math.random() * from.length)], r = e.getBoundingClientRect();
+  return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, lz: e.dataset.act === 'lizhi', what: e.dataset.act || e.dataset.plan || 'card' }; })()`;
+async function fastTaps(browser) {
+  const name = browser.browserType().name();
+  for (const phone of name === 'chromium' ? [true, false] : [false]) {
+    const tag = name + ' every button at 最快 ' + (phone ? 'phone 390x844 (touch)' : 'desktop (mouse)');
+    const ctx = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: 1280, height: 800 } });
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+    await pg.goto(URL); await pg.waitForTimeout(300);
+    if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
+    await pg.evaluate('U.fast = true; ' + TAP_SPY);
+    const cdp = phone ? await ctx.newCDPSession(pg) : null;
+    const seen = {}; let lzTaps = 0, rounds = 0;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 45000) {
+      if (await pg.evaluate("!!document.querySelector('#stage [data-act=start]')")) { rounds++; await pg.evaluate("document.querySelector('#stage [data-act=start]').click()"); await pg.evaluate('U.fast = true'); continue; }
+      const p = await pg.evaluate(TAP_PICK);
+      if (!p) { await pg.waitForTimeout(50); continue; }
+      seen[p.what] = (seen[p.what] || 0) + 1;
+      const lz0 = await pg.evaluate('window.__lz');
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); else { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); }
+      await pg.waitForTimeout(20 + Math.floor(Math.random() * 120));
+      if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await pg.mouse.up();
+      await pg.waitForTimeout(80 + Math.floor(Math.random() * 300));
+      if (p.lz) { lzTaps++; const n = (await pg.evaluate('window.__lz')) - lz0; if (n !== 1) fail(tag, 'a press that came down on 立直 and was let go there counted as ' + n + ' presses of 立直, want 1'); }
+    }
+    const r = await pg.evaluate('({ bad: window.__bad.slice(0, 5), n: window.__bad.length, asked: window.__asked })');
+    if (r.n) fail(tag, r.n + ' question(s) answered by a press that came down before they were asked: ' + r.bad.join('; '));
+    console.log(tag, JSON.stringify({ questions: r.asked, lzTaps, rounds, presses: seen }));
+    await ctx.close();
+  }
+}
 async function lizhiChecks(browser) {
   for (const mode of ['qidong', 'lengjiang']) { for (const [w, h] of [[320, 568], [390, 844]]) await deckWords(browser, w, h, true, mode); await deckWords(browser, 1280, 800, false, mode); }
   for (const [w, h] of LZ_PHONES) await lizhiStep(browser, w, h, true, 'qidong');
   await lizhiStep(browser, 1280, 800, false, 'qidong');
   for (const [w, h] of LZ_PHONES_3P) await lizhiStep(browser, w, h, true, 'lengjiang');
   await lizhiStep(browser, 1280, 800, false, 'lengjiang');
+  await lizhiCut(browser);
+  await fastTaps(browser);
 }
 
 // ---- 电脑出牌速度: 慢 / 中 / 快 (ONLY=speed) ------------------------------------------------------------------------------
@@ -1628,22 +1746,25 @@ async function speedChecks(browser, name) {
   await speedPage(browser, name, 320, 568, true, false);          // the smallest phone still in use (not in PHONES): the row of three and the chip must fit there too
   await speedPage(browser, name, 1280, 800, false, true);
   await pressAcrossRedraw(browser, name);
+  await redrawInPlace(browser, name, 1280, 800, false, 'qidong');
+  await redrawInPlace(browser, name, 390, 700, true, 'lengjiang');
 }
-// A press that a redraw cuts in two (ui.js, the pointerdown / pointerup listeners above the click handler). Every computer move redraws the stage, so the button under a
-// finger or the mouse can be replaced while it is held; the press must still count, once, as long as it is let go on the same control. Here the redraw is a render() between
-// the down and the up, on the 速度 chip of the table (?speed=fast: 快, so one step is 最快):
+// A press that a redraw falls into. Every computer move redraws the stage; the redraw keeps the button's node (局部重画, morph.js), and if a button is ever replaced
+// while it is held, ui.js (the pointerdown / pointerup listeners above the click handler) clicks the new one. Either way the press must count, once, as long as it is let go
+// on the same control. Here the redraw is a render() between the down and the up, on the 速度 chip of the table (?speed=fast: 快, so one step is 最快); the chip must be the
+// same node after it:
 //  - mouse: down, redraw, up on the same place: one step (not none, not two); down, redraw, up somewhere else: nothing; a plain click: one step;
 //  - touch (Chromium only, through CDP as the other touch checks): touchstart, redraw, touchend: one step.
 async function pressAcrossRedraw(browser, name) {
   const read = "({ label: speedLabel(), at: (() => { const r = document.querySelector('#stage [data-act=fast]').getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; })() })";
-  const redraw = "(() => { const old = document.querySelector('#stage [data-act=fast]'); render(); return !old.isConnected; })()";
+  const redraw = "(() => { const old = document.querySelector('#stage [data-act=fast]'); render(); return old.isConnected && document.querySelector('#stage [data-act=fast]') === old; })()";
   const steps = { '快': '最快', '最快': '慢', '慢': '中', '中': '快' };
   const desk = await browser.newContext({ viewport: { width: 1280, height: 800 } }), pg = await desk.newPage(), tag = name + ' desktop press across a redraw';
   pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
   await pg.goto(URL); await pg.waitForTimeout(300); await swPress(pg, false, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(300);
   let r = await pg.evaluate(read);
   await pg.mouse.move(r.at.x, r.at.y); await pg.mouse.down();
-  if (!(await pg.evaluate(redraw))) fail(tag, 'render() kept the chip: the check tests nothing');
+  if (!(await pg.evaluate(redraw))) fail(tag, 'render() replaced the 速度 chip: a redraw must keep its node');
   await pg.mouse.up(); await pg.waitForTimeout(80);
   let now = (await pg.evaluate(read)).label;
   if (now !== steps[r.label]) fail(tag, 'held across a redraw and let go on the chip: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
@@ -1663,11 +1784,62 @@ async function pressAcrossRedraw(browser, name) {
   const cdp = await ph.newCDPSession(pp);
   r = await pp.evaluate(read);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: r.at.x, y: r.at.y }] });
-  if (!(await pp.evaluate(redraw))) fail(tg, 'render() kept the chip: the check tests nothing');
+  if (!(await pp.evaluate(redraw))) fail(tg, 'render() replaced the 速度 chip: a redraw must keep its node');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await pp.waitForTimeout(120);
   now = (await pp.evaluate(read)).label;
   if (now !== steps[r.label]) fail(tg, 'a tap held across a redraw: 速度 went from ' + r.label + ' to ' + now + ', want ' + steps[r.label]);
   await ph.close();
+}
+// 局部重画 (morph.js): every redraw brings the stage up to date in place. On the desktop (祁东) and a phone (冷江), from the start page through two rounds, with ?anim=off and 最快
+// (U.fast), the player's questions answered by pressing the page's own buttons at random (a third of the time also 速度, 立直, 自动胡 or 理牌, which redraw too), after every render():
+//  - the stage is exactly what innerHTML would make of the same HTML (stageHtml, with the start page's tutorial button: TUT.decorate): the same markup, attribute for attribute;
+//  - a button that is on the page before and after (the same data-act, in the fan or not, on an overlay or not) is the same node: the 速度 chip and the 吃 碰 过 胡 / 立直 bar are
+//    never replaced while the computers play, so a press that a redraw falls into is not lost;
+//  - at least 60 redraws, at least 40 of them with nothing asked of the player (the computers playing).
+async function redrawInPlace(browser, name, w, h, isPhone, mode) {
+  const tag = name + ' redraw in place ' + (isPhone ? 'phone ' + w + 'x' + h : 'desktop') + ' ' + mode;
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true } : { viewport: { width: w, height: h } }), pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL_PLAIN + '?speed=fast&anim=off'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => {
+    const R = window.__rip = { n: 0, idle: 0, kept: 0, bad: [], prev: null };
+    const real = render;
+    render = function () {
+      real();
+      const st = document.getElementById('stage'), t = document.createElement('template'); R.n++; if (!U.pending) R.idle++;
+      t.innerHTML = stageHtml(); if (!U.started && window.TUT) TUT.decorate(t.content);
+      // the 换玩法 chip turns back by the clock (3 s): a fresh build read right at that moment can differ by that alone
+      const arm = Date.now() - U.menuArm;
+      if (!(arm > 2900 && arm < 3200) && st.innerHTML !== t.innerHTML && R.bad.length < 5) { const a = st.innerHTML, b = t.innerHTML; let i = 0; while (a[i] === b[i]) i++; R.bad.push('redraw ' + R.n + ' differs from innerHTML at ' + i + ': ' + JSON.stringify(a.slice(Math.max(0, i - 60), i + 60)) + ' / ' + JSON.stringify(b.slice(Math.max(0, i - 60), i + 60))); }
+      const now = {}; for (const e of st.querySelectorAll('button[data-act]')) now[e.dataset.act + (e.closest('.fan') ? ' fan' : '') + (e.closest('.ov') ? ' ov' : '')] = e;
+      if (R.prev) for (const k in now) if (R.prev[k]) { if (R.prev[k] === now[k]) R.kept++; else if (R.bad.length < 5) R.bad.push('redraw ' + R.n + ': the button ' + k + ' is a new node'); }
+      R.prev = now;
+    };
+  });
+  const press = (sel) => (isPhone ? pg.tap(sel) : pg.click(sel));
+  if (mode !== 'qidong') await press('[data-mode=' + mode + ']');
+  await press('[data-act=start]');
+  await pg.evaluate(() => { U.fast = true; });
+  // the player: answers what is asked by clicking the page's buttons, now and then one of the buttons that only redraw
+  await pg.evaluate(() => new Promise((done) => {
+    let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+    const st = document.getElementById('stage'), click = (sel) => { const b = st.querySelector(sel); if (b && !b.disabled) b.click(); };
+    const id = setInterval(() => {
+      if (G.round > 2 || window.__rip.n > 800) { clearInterval(id); done(); return; }
+      const p = U.pending, r = rnd();
+      if (r < 0.1) click('[data-act=fast]'); else if (r < 0.2) click('[data-act=lizhi]'); else if (r < 0.25) click('[data-act=lzauto]'); else if (r < 0.3) click('[data-act=autoarr]');
+      if (!U.fast && rnd() < 0.5) U.fast = true;      // 速度 goes round: back to 最快, so the run stays short
+      if (U.result) click('[data-act=next]');
+      else if (p && p.type === 'discard') { const b = [...st.querySelectorAll('.fan button[data-t]')].find((e) => p.opts.indexOf(+e.dataset.t) >= 0); if (b) { U.sel = { g: +b.dataset.g, k: +b.dataset.k, t: +b.dataset.t }; U.gone = { g: U.sel.g, k: U.sel.k }; p.resolve(U.sel.t); } }
+      else if (p && U.chooser) click('[data-plan="0"]');
+      else if (p) { const bs = ['hu', 'peng', 'chi', 'pao', 'pass'].map((a) => st.querySelector('[data-act=' + a + ']')).filter((b) => b && !b.disabled); if (bs.length) bs[Math.floor(rnd() * bs.length)].click(); }
+    }, 30);
+  }));
+  const r = await pg.evaluate(() => window.__rip);
+  for (const b of r.bad) fail(tag, b);
+  if (r.n < 60 || r.idle < 40) fail(tag, 'only ' + r.n + ' redraws (' + r.idle + ' while the computers played): the check tests too little');
+  console.log('  ' + tag + ': ' + r.n + ' redraws, ' + r.idle + ' while the computers played, ' + r.kept + ' buttons kept');
+  await ctx.close();
 }
 // ---- 牌面 数字 (faces.js): the international faces ----
 // A new player's page shows 汉字 faces; 数字 on the start page draws every card face as its glyph (1..10, I..X) in the hand, on the table and on the phone, keeps the
@@ -2748,7 +2920,7 @@ const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
 const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
 tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
-return {flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
@@ -2777,7 +2949,7 @@ function arrCheck(tag, what, r, want) {
     if (r.tools.map((t) => t.act).join() !== 'tidy,arr-l,arr-r') say('the buttons are ' + r.tools.map((t) => t.act).join() + ', want 整理一下 ◀ ▶');
     for (const t of r.tools) {
       if (t.dis !== (t.act !== 'tidy' && !r.mv)) say('button ' + t.text + ' is ' + (t.dis ? 'off' : 'on') + ' with ' + (r.mv ? 'a' : 'no') + ' card held');
-      if (!arrIn(t.box, r.stage)) say('button ' + t.text + ' is outside the stage');
+      if (!arrIn(t.box, r.stage)) say('button ' + t.text + ' is outside the stage: ' + JSON.stringify({ box: t.box, stage: r.stage, scroll: r.scroll }));
       if (t.hit.n < t.hit.all) say('button ' + t.text + ': only ' + t.hit.n + ' of ' + t.hit.all + ' points of it can be hit');
       if (t.hit.card) say('button ' + t.text + ' lies over a hand card (' + t.hit.card + ' of ' + t.hit.all + ' points)');
       if ((t.box.r - t.box.l) < 30 || (t.box.b - t.box.t) < (r.phone ? 30 : 24)) say('button ' + t.text + ' is only ' + Math.round(t.box.r - t.box.l) + ' x ' + Math.round(t.box.b - t.box.t) + ' px');
@@ -2798,7 +2970,7 @@ function arrCheck(tag, what, r, want) {
       const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
       if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
       if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
-      if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage');
+      if (!arrIn(got.box, r.stage)) say('the note ' + got.text + ' is outside the stage: ' + JSON.stringify({ box: got.box, stage: r.stage, scroll: r.scroll }));
       for (const o of r.tiles) if (arrOv(got.box, o) > 1) say('the note ' + got.text + ' lies over a tile of the table (' + o.what + ')');
       const nx = by[gi + 1]; if (nx && (got.w + nx.w) / 2 > 2 * 322 * Math.sin(step * Math.PI / 360)) say('the notes ' + got.text + ' and ' + nx.text + ' touch (' + got.w + ' and ' + nx.w + ' px wide, the stacks ' + (2 * 322 * Math.sin(step * Math.PI / 360)).toFixed(1) + ' apart)');
       if (Math.abs(parseFloat(got.tf.slice(7)) - (gi - (n - 1) / 2) * step) > 0.051 || got.tf.indexOf('rotate(') !== 0) say('the note ' + got.text + ' is not turned with its stack: ' + got.tf);
@@ -3297,7 +3469,9 @@ async function savesStep(browser, w, h, isPhone, mode, manual) {
   // ---- 保存并退出: the armed bar, a copy is made, the start page is back
   // the first tap on 换玩法: every chip of the top bar stays where it was (a second tap meant for one of them lands on it), the chip turns red, and the line under the bar says
   // 再点一次「换玩法」就换 and offers 保存并退出, inside the stage and clear of every chip that was there before
-  const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const r=e.getBoundingClientRect();return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
+  // where each chip is laid out: the 1 px press offset of a chip still :active (button.chip:active, style.css) left out; the redraw keeps the tapped chip (morph.js), and Chromium's
+  // touch emulation leaves it :active after the tap
+  const CHIPS = `[...document.querySelectorAll('#stage button.chip')].filter((e)=>['autoarr','fast','menu'].indexOf(e.dataset.act)>=0).map((e)=>{const t=e.style.cssText;e.style.transition='none';e.style.transform='none';const r=e.getBoundingClientRect();e.style.cssText=t;return [e.dataset.act,e.textContent,Math.round(r.left*2)/2,Math.round(r.top*2)/2,Math.round(r.right*2)/2,Math.round(r.bottom*2)/2]})`;
   const chips0 = await pg.evaluate(CHIPS);
   await press('[data-act=menu]'); await pg.waitForTimeout(60);
   const bar = await pg.evaluate(`(()=>{const q=document.querySelector('#stage [data-act=svquit]');if(!q)return null;const d=q.closest('.mdrop'),st=document.getElementById('stage').getBoundingClientRect(),r=q.getBoundingClientRect(),m=document.querySelector('#stage [data-act=menu]');

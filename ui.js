@@ -388,7 +388,7 @@ function seatRight(i) {
   return '<div class="of" style="left:1154px;top:330px;transform:rotate(-90deg)">' + backs(handSize(pl)) + '</div>' + pill(i, 'right:20px;top:196px') +
     '<div class="row" style="right:' + x + 'px;top:250px;flex-direction:row-reverse">' + pl.melds.map((m) => meldHtml(m)).join('') + '</div><div style="position:absolute;right:' + x + 'px;top:424px">' + discHtml(i, true) + '</div>';
 }
-// Rebuilds the stage, then puts keyboard focus back on the same control. If that control is gone or
+// Redraws the stage (draw: only what changed), then puts keyboard focus back on the same control. If that control is gone or
 // disabled, focus goes to the main available action; if nothing is available yet (the computers are
 // playing), it is given back as soon as the next prompt appears.
 function render() {
@@ -407,6 +407,7 @@ function render() {
   if (e && (e.disabled || (U.pending && (e.dataset.act === 'lizhi' || (e.dataset.act === 'lzauto' && a.getAttribute('aria-checked') === e.getAttribute('aria-checked')))))) e = null;      // a question has come: the focus leaves the 立直 button (or the 自动胡 switch, unless it was just pressed) for the question's main button
   for (const q of ['.ov .big', '.ov [data-plan]', '.seal.hu:not(:disabled)', '.seal:not(:disabled):not(.lz)', '.fan button:not(:disabled)']) if (!e) e = st.querySelector(q);
   if (e) e.focus({ preventScroll: true });
+  else { const f = document.activeElement; if (f && f.disabled && st.contains(f)) f.blur(); }      // the redraw kept the focused button and it is off now: WebKit leaves the focus on it, which a thrown-away button lost (Chromium drops it too)
 }
 // Why 胡 is grey while 吃 / 碰 / 跑 is asked: the 胡息 bar counts only the melds on the table and the 坎 in hand (shownHu), so a full bar does not mean
 // the card on the table wins. checkHu is asked, read-only, with the same conditions as Game.tryHu; nothing is said when the card could win (VIEW.huWhy, view.js).
@@ -415,9 +416,13 @@ function huWhy(p) {
   const say = VIEW.huWhy(checkHu(me, p.c, cur.p === 0 ? 'self' : cur.src), { minHu: G.minHu, huDiscard: G.huDiscard, passedHu: me.passedHu, dead: me.dead, src: cur.src, shown: shownHu(me) });
   return say ? '<br><span class="mut why" style="font-size:12px">' + say + '</span>' : '';
 }
+// Brings the stage up to the state of the game: the whole stage is built as one string (stageHtml) and laid over the stage in place (restage, morph.js), so a node that is
+// still on the page keeps its place in the DOM; the start page gets its tutorial button and hint (TUT.decorate) on the new nodes before they are laid over.
 function draw() {
-  const st = document.getElementById('stage');
-  if (!U.started) { st.innerHTML = U.sv ? savesHtml() : startHtml(); if (window.TUT) TUT.decorate(st); return; }
+  restage(document.getElementById('stage'), stageHtml(), !U.started && window.TUT ? (f) => TUT.decorate(f) : null);
+}
+function stageHtml() {
+  if (!U.started) return U.sv ? savesHtml() : startHtml();
   const P = G.players, N = G.n, me = P[0], p = U.pending, t = p ? p.type : '';
   const hu = shownHu(me), pct = Math.min(100, hu / (2 * G.minHu) * 100); // the marker at 50% is the 起胡 line
   let cur = ''; const side = curSide();
@@ -432,8 +437,8 @@ function draw() {
   if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
   if (t === 'chi' && p.plans.length === 1) hint += chiPlanHtml(p);
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + dname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
-  if (U.phone) { st.innerHTML = phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml(); return; }
-  st.innerHTML =
+  if (U.phone) return phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml();
+  return (
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
     '<div style="position:absolute;left:0;top:0;width:1280px;height:48px;box-sizing:border-box;display:flex;align-items:center;gap:10px;padding:0 20px"><h1 style="margin:0;font:900 18px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:2px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span>' + SCORE_VIEW[G.scoring].chip() + '<span class="chip">' + G.minHu + ' 胡起胡</span><span class="chip">' + (G.huDiscard ? (G.mustHuDiscard ? '放炮必胡' : '可放炮') : '不放炮') + '</span>' + (G.xing ? '<span class="chip">翻醒</span>' : '') + '<div style="flex-grow:1"></div>' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(54, 20, 32) +
     (N === 3 ? '' : seatTop(2)) + seatLeft(N === 3 ? 2 : 3) + seatRight(1) +
@@ -449,12 +454,19 @@ function draw() {
     tingBox('left:836px;top:504px;width:142px', 3, '') +
     '<div style="position:absolute;right:40px;bottom:36px;display:flex;align-items:center;gap:14px">' +
     (t === 'pao' ? PAO_SEALS : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>') + '</div>' +
-    chooserHtml() + resultHtml();
+    chooserHtml() + resultHtml());
 }
 // 放炮不胡罚 (冷江): what saying no to the card on the table costs, said under the 胡 question before the answer (.pfn, data-fine for test/ui.js): 30 胡 for a card
 // somebody discarded, nothing while one card is left in the deck (底牌). Nothing is said about a flipped card or in 祁东 (the engine answers 0 and false there).
 const pfNote = () => (G.passFine() ? '<br><span class="cpn pfn" data-fine="' + G.passFine() + '">不胡罚 ' + G.passFine() + ' 胡</span>' : G.lastCard() && G.cur && G.cur.src === 'discard' ? '<br><span class="cpn pfn" data-fine="0">底牌，不胡不罚</span>' : '');
-function ask(pending) { return new Promise((res) => { U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } }); render(); }); }
+// U.askAt: when the last question (not a discard) was put on the table; U.lzWas: where the 立直 button was just before it, if it was there (a press that began on it: see the pointer listeners below)
+function ask(pending) {
+  return new Promise((res) => {
+    U.pending = Object.assign(pending, { resolve: (v) => { U.pending = null; U.sel = null; U.chooser = false; res(v); } });
+    if (pending.type !== 'discard') { const z = document.querySelector('#stage [data-act=lizhi]'); U.lzWas = z ? z.getBoundingClientRect() : null; U.askAt = performance.now(); }
+    render();
+  });
+}
 const io = {
   askHu: (p, h, c, also) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h, also) : ask({ type: 'hu', h, c, also }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers. also: 一炮多响, the seats that already said 胡 to this card
   askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
@@ -519,29 +531,46 @@ function ringIn(el) {
   if (r.top - g < s.top) sb.scrollTop -= (s.top - (r.top - g)) / U.k; else if (r.bottom + g > s.bottom) sb.scrollTop += (r.bottom + g - s.bottom) / U.k;
 }
 document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); requestAnimationFrame(() => { if (document.activeElement === el) ringIn(el); }); });
-// A press that a redraw cuts in two. Every move of the computers redraws the whole stage (render), so a button pressed while they play (速度, 换玩法, 立直, 理牌 ...)
-// can be thrown away between pointerdown and pointerup. The browser then sends the click to the stage, not to a button, and the press did nothing. So on pointerup,
+// A press that a redraw cuts in two. Every move of the computers redraws the stage (render). The redraw keeps a button's node (draw, morph.js), but if a button pressed
+// while they play (速度, 换玩法, 立直, 理牌 ...) is ever thrown away between pointerdown and pointerup, the browser sends the click to the stage, not to a button, and the
+// press did nothing. So on pointerup,
 // if the button that was pressed is gone, the button now under the pointer is clicked instead, if it is the same control (same data-act / data-plan / data-mode /
 // data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
 // browser may still send right after (a tap: Chromium hit-tests the tap after the touchend, by when the click above has redrawn the stage again, so it lands on yet
 // another copy of the button) is dropped (rescue, until the next pointerdown), so that one press never counts twice.
-let press = null, rescue = null;
+// A question that comes under the finger. A question (吃 碰 过 胡 跑, ask) redraws the buttons at the bottom right: 吃 and 碰 take the place of the 立直 button, and 过 and 胡 turn on
+// where they were grey. On 最快 the computers' moves come so fast that a finger often comes down just before a question and lifts after it: the press was aimed at 立直 or at a
+// grey button, but the browser sends the click to the question's button, so 立直 was lost and the question was answered without the player having seen it (a 吃 or 碰 taken).
+// So the moment the finger came down is kept (tap.at, the event's own time) and compared with the moment the question came (U.askAt):
+//  - a press that began on 立直 (on the button, or where it was if the question was drawn before the browser handed the touch to the page: U.lzWas) and that is let go there
+//    still counts as 立直 (lzPress in lizhi.js), and 立直 answers the 吃 or 碰 question as it always does, 过;
+//  - a click from a finger or mouse that came down before the question never answers it: it is dropped (only a press on 立直 counts, as above). Keyboard clicks (detail 0) are left alone.
+let press = null, rescue = null, tap = null;
 const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
+const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };      // when the event happened (some browsers give no usable time: then now)
+const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
+const askBtn = (b) => !b.closest('.fan') && (b.dataset.plan != null || ['chi', 'peng', 'pass', 'hu', 'pao'].indexOf(b.dataset.act) >= 0);
 document.addEventListener('pointerdown', (e) => {
-  const b = e.target.closest ? e.target.closest('#stage button') : null; rescue = null;
+  const b = e.target.closest ? e.target.closest('#stage button') : null, at = evAt(e); rescue = null;
   press = b && !b.disabled && !b.closest('.fan') && pressKey(b) ? { el: b, key: pressKey(b), id: e.pointerId } : null;
+  const onLz = !!b && b.dataset.act === 'lizhi', wasLz = at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY);
+  tap = { at, id: e.pointerId, lz: onLz || wasLz, el: onLz ? b : null, box: onLz ? b.getBoundingClientRect() : wasLz ? U.lzWas : null, done: false };
 }, true);
 document.addEventListener('pointerup', (e) => {
-  const p = press; press = null;
-  if (!p || p.id !== e.pointerId || p.el.isConnected) return;
-  const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
-  if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { key: p.key, at: Date.now() }; b.click(); }
+  const p = press, t = tap; press = null;
+  if (p && p.id === e.pointerId && !p.el.isConnected) {
+    const h = document.elementFromPoint(e.clientX, e.clientY), b = h && h.closest ? h.closest('#stage button') : null;
+    if (b && !b.disabled && !b.closest('.fan') && pressKey(b) === p.key) { rescue = { key: p.key, at: Date.now() }; b.click(); return; }
+  }
+  // the 立直 the finger came down on has gone (a question took its place): the press counts as 立直, and the click the browser may still send is dropped
+  if (t && t.lz && !t.done && t.id === e.pointerId && !(t.el && t.el.isConnected) && inBox(t.box, e.clientX, e.clientY)) { t.done = true; rescue = { any: true, at: Date.now() }; lzPress(true); }
 }, true);
-document.addEventListener('pointercancel', () => { press = null; }, true);
+document.addEventListener('pointercancel', () => { press = null; tap = null; }, true);
 document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
-  if (rescue && e.isTrusted && rescue.key === pressKey(b) && Date.now() - rescue.at < 600) { rescue = null; return; }
+  if (rescue && e.isTrusted && (rescue.any || rescue.key === pressKey(b)) && Date.now() - rescue.at < 600) { rescue = null; return; }
+  if (e.isTrusted && e.detail > 0 && tap && tap.at < (U.askAt || 0) && U.pending && askBtn(b)) { const t = tap; tap = null; if (t.lz && !t.done) lzPress(true); return; }      // a press that began before the question
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }
@@ -561,7 +590,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
-  if (act === 'lizhi') { if (U.lizhi) U.lizhi = null; else if (lzCan()) U.lizhi = { sig: tingSig(G.ting(0)), auto: true, early: lzEarly() }; U.lzNote = 0; render(); return; }
+  if (act === 'lizhi') { lzPress(false); return; }
   if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
   if (act === 'autoarr') { setAuto(!U.auto); render(); return; }
