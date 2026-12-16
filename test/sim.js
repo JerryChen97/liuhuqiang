@@ -13,7 +13,10 @@
 // a win 3 times in 10. In every run every round is checked: each seat's score changes by the round's payments less the fines this file counted by the rule, and by nothing else
 // (under 放炮罚 the scores are no longer a sum that only the winner raises: they may fall below zero, and the settlement of a match must still cancel out).
 // Usage: node test/sim.js [rounds=3000] [run name, or the start of it, default all]. Exits 1 on any violation.
+// Every random number of a run comes from one stream with a seed of its own, worked out from the seed of the whole check (test/kit.js runSeed: SEED from the
+// environment, or a new one each time) and the run's name. The first line says the seed; the output ends with the command that plays each run with a violation again.
 const E = require('../engine.js');
+const kit = require('./kit.js'), SEED = kit.runSeed();
 const { specHu } = require('./hucheck.js');
 const ROUNDS0 = +process.argv[2] || 3000, ONLY = process.argv[3];
 // huang: what the dealer loses on a drawn round under 放炮罚, written out here and not read from the engine
@@ -167,10 +170,12 @@ async function run(variant) {
 }
 let FINES = 0, FREE = 0;
 (async () => {
-  let bad = 0;
+  let bad = 0; const again = [];
+  console.log('sim.js seed', SEED);
   for (const variant of RUNS) {
     if (ONLY && !variant.name.startsWith(ONLY)) continue;
-    const r = await run(variant); console.log(r); bad += r.bad + (r.scoreSum !== 0 ? 1 : 0);
+    const r = await kit.withRandom(kit.seeded(kit.partSeed(SEED, variant.name)), () => run(variant)); console.log(r); bad += r.bad + (r.scoreSum !== 0 ? 1 : 0);
+    if (r.bad || r.scoreSum !== 0) again.push('SEED=' + SEED + ' node test/sim.js ' + ROUNDS0 + ' ' + variant.name);
     if (!r.multiHu && r.multi) { console.log('FAIL ' + variant.name + ': ' + r.multi + ' rounds with several winners although 一炮多响 is off'); bad++; }
     if (!variant.fine && r.fines) { console.log('FAIL ' + variant.name + ': ' + r.fines + ' fines in a run without the rule'); bad++; }
     if (variant.fine && variant.pass) { FINES += r.fines; FREE += r.lastCardFree + r.askedForced; }
@@ -181,5 +186,7 @@ let FINES = 0, FREE = 0;
   if (!ONLY) console.log('放炮不胡罚 over the -decline runs: fines', FINES, '| declined or asked at the 底牌 without a fine', FREE);
   // every rule set of the engine is in RUNS (a new one must be added there)
   for (const id of Object.keys(E.MODES)) if (!RUNS.some((v) => v.opts.mode === id)) { console.log('FAIL rule set ' + id + ' is not simulated: add it to RUNS'); bad++; }
+  // last, so that test/quick.js (which shows the end of a failed check's output) shows them: the runs with a violation, each as the command that plays it again
+  for (const cmd of again) console.log('to play this run again: ' + cmd);
   if (bad) process.exit(1);
 })();

@@ -132,6 +132,7 @@ python3 -m http.server
 - `test/kit.js`：node 检查共用的小工具（CommonJS，无依赖；`ENGINE=<路径>` 时 `kit.E` 和电脑出牌用那份 `engine.js`）。`test/kit-check.js` 是它自己的检查（预期手写，`npm test` 第一个跑）。现在用它的有 `defaults.js`、`qidong-mingtang.js`、`mingtang.js`、`pao.js`、`multihu.js`、`lj-penalty.js`、`replay.js`。
   - `const { eq, ok, fail, done } = kit.check({ limit, width })`：`eq(名字, 得到, 应为)` 按 JSON 比较，算一项检查；`ok(名字, 条件, ...说明)` 条件为假算失败；`fail(...)` 只记一次失败、不算检查。失败打印 `FAIL 名字: got …, want …`，只打印前 `limit` 条（全部照数），`width` 截短 JSON。`done()` 打印 `N checks, M failures`，`done({ name })` 打印 `名字: all N checks passed` 或 `M failure(s) in N checks`，`done((检查数, 失败数) => 一行)` 自定；返回退出码 0 / 1，有失败时也设 `process.exitCode`，所以脚本可以写 `process.exit(done({ name: 'xxx' }))`。
   - `kit.hand('一二三 壹壹')` 得到手牌的 20 格计数数组，`kit.cards('一二三')` 得到牌号数组（小写一到十是 0–9，大写壹到拾是 10–19，和 `engine.js` 的 `cname` 一致；空格忽略，写错字直接报错）。
+  - `kit.runSeed()` 是随机检查这次的种子（环境变量 `SEED`，没有就新取一个，不是整数就报错）；`kit.partSeed(种子, 名字)` 给检查的每一部分（玩法、变体）一个自己的种子，单跑这一部分也打同样的局。
   - `kit.seeded(种子)` 是 `mulberry32` 随机源；`kit.withRandom(rng, fn)` 在 `fn` 运行期间（`fn` 返回 Promise 时直到它结束）把 `Math.random` 换成 `rng`，结束或出错都换回原来的；`kit.noRandom(说明)` 是一调用就报错的 `Math.random`，整局都该从自己的随机源取数时用。
   - `kit.scriptedIo(脚本, { rng, keepEvents })`：`askHu`、`askPeng`、`askPao`、`askChi`、`askDiscard` 各给一个函数（参数和引擎问的一样）、一个数组（按顺序回答，用完交给电脑）或一个固定值；没给的由电脑答（和 `ui.js` 里的电脑一样：胡、碰、跑都要，吃用 `AI.chi`，出牌用 `AI.discard`，几张一样好时从 `rng` 取数）。电脑要看牌局，建好后写 `io.game = g`。事件记在 `io.events`（`keepEvents: false` 不记），脚本里的 `event` 也会被调用。
   - `kit.stackedDeck(牌序)`：给 `g.rng` 用，引导 `playRound` 的洗牌，让发牌按给的牌序出（每家轮流一张，再是庄家亮的那张，再是翻的牌），剩下的按牌号顺序；某种牌超过四张、或者要的数超过 79 个都会报错。用法见 `test/mingtang.js` 的天胡和 `test/qidong-mingtang.js`。
@@ -141,6 +142,8 @@ node test/sim.js [局数=3000] [玩法]
 node test/hucheck.js [次数=30000] [每人张数 14 或 20，默认都测]
 node test/flow.js [过牌概率=0.4] [局数=2000] [变体名]
 ```
+
+`sim.js`、`hucheck.js`、`flow.js` 的随机数都来自种子：环境变量 `SEED`（0 到 4294967295 的整数），不给就每次新取一个；输出第一行写着这次的种子。每个玩法、变体或手牌张数各有一条由种子和名字算出的随机流，所以单跑其中一个和整个脚本一起跑，打的是同样的局。有违例、失败的那一部分最后打印一行原样重跑的命令，例如 `SEED=3001 node test/flow.js 0.4 2000 lengjiang-share-mingpao-xing`。
 
 四个脚本都应报告 0 处异常，发现问题时以非零状态退出（`npm test` 一次跑完；它是 `npm run test:engine-1` 和 `test:engine-2` 两半，CI 里各占一个任务）。
 

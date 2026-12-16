@@ -1,5 +1,7 @@
 // Independent brute-force 胡 checker, compared against engine.checkHu on random states.
 // Usage: node test/hucheck.js [iterations per hand size=30000] [deal=both 14 and 20]. Exits 1 on any mismatch.
+// The random states come from a seed (test/kit.js runSeed: SEED from the environment, or a new one each run), one stream per hand size; the first line says the seed,
+// and a run with a mismatch ends with the command that checks the same states again.
 const E = require('../engine.js');
 const big = t => t >= 10 ? 1 : 0, num = t => t % 10;
 const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
@@ -55,10 +57,12 @@ function specHu(pl, c, src, strictWei) {
 }
 module.exports = { specHu, COMBOS };
 if (require.main === module) {
+  const kit = require('./kit.js'), SEED = kit.runSeed();
   const rnd = n => Math.floor(Math.random() * n);
   let N = 0, mism = 0, wins = 0, strictDiff = 0, exA = [], exB = [];
-  const ITER = +process.argv[2] || 30000, DEALS = process.argv[3] ? [+process.argv[3]] : [14, 20];
-  for (const DEAL of DEALS) for (let it = 0; it < ITER; it++) {
+  const ITER = +process.argv[2] || 30000, DEALS = process.argv[3] ? [+process.argv[3]] : [14, 20], bad = [];
+  console.log('hucheck.js seed', SEED);
+  for (const DEAL of DEALS) kit.withRandom(kit.seeded(kit.partSeed(SEED, 'deal ' + DEAL)), () => { const mism0 = mism; for (let it = 0; it < ITER; it++) {
     // random state: draw from a shuffled deck
     const avail = Array(20).fill(4);
     const pl = { hand: Array(20).fill(0), melds: [] };
@@ -100,7 +104,11 @@ if (require.main === module) {
         if (n !== tot || hsum !== a.hu) { mism++; if (exA.length < 5) exA.push({ struct: true, n, tot, hsum, hu: a.hu }); }
       }
     }
-  }
+  } if (mism > mism0) bad.push(DEAL); });
   console.log({ deals: DEALS, cases: N, winnable: wins, mismatches: mism, winsOnlyBySplittingForcedWei: strictDiff });
-  if (mism) { console.log(JSON.stringify(exA, null, 1)); process.exit(1); }
+  if (mism) {
+    console.log(JSON.stringify(exA, null, 1));
+    for (const DEAL of bad) console.log('to check the same states again: SEED=' + SEED + ' node test/hucheck.js ' + ITER + ' ' + DEAL);
+    process.exit(1);
+  }
 }

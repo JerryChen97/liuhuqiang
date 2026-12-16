@@ -52,6 +52,17 @@ ok('cards: an unknown character throws (also the 小写 一 written as 1, and �
   ok('withRandom: put back when fn throws', throws(() => kit.withRandom(kit.noRandom('x'), () => Math.random())) && Math.random === real);
 }
 
+// ---- runSeed, partSeed: the seeds of the random checks ----
+{
+  const env = process.env.SEED, at = (v, fn) => { if (v == null) delete process.env.SEED; else process.env.SEED = v; try { return fn(); } finally { if (env == null) delete process.env.SEED; else process.env.SEED = env; } };
+  eq('runSeed: SEED from the environment', [at('0', kit.runSeed), at('3001', kit.runSeed), at('4294967295', kit.runSeed)], [0, 3001, 4294967295]);
+  ok('runSeed: SEED that is not a whole number from 0 to 4294967295 throws', ['abc', '-1', '1.5', '4294967296', '0x10'].every((v) => throws(() => at(v, kit.runSeed))));
+  const r = at(null, kit.runSeed);
+  ok('runSeed: without SEED a new whole number from 0 to 4294967295', Number.isInteger(r) && r >= 0 && r <= 4294967295, r);
+  eq('partSeed: FNV-1a of the name, started from the seed (seed 0, name "a": the FNV-1a of "a", written out)', kit.partSeed(0, 'a'), 0xe40c292c);
+  ok('partSeed: another name or another seed, another number', kit.partSeed(7, 'qidong') !== kit.partSeed(7, 'qidong-single') && kit.partSeed(7, 'qidong') !== kit.partSeed(8, 'qidong'));
+}
+
 // ---- stackedDeck: playRound deals the cards asked for ----
 // 冷江, dealer 0: 20 cards to each seat one at a time in turn (seat 0, 1, 2), then the dealer's shown card; the rest come in card order
 async function stacked() {
