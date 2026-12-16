@@ -1,25 +1,32 @@
 name: CI
-# Scratch branch only: a diagnostic of where a cut mouse press goes in WebKit and Chromium. Not for main.
+# Scratch branch only: the 立直-cut checks (ONLY=lizhi) before and after the fix on ui/press-same-ms. Not for main.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   diag:
+    name: lizhi (${{ matrix.ref }}, ${{ matrix.browser }})
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --user 1001
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [498b0461815b71deae2103d1051e1de723820bde, 6d91e7e682df7b2c470c16ded7c3e226d9eec528]
+        browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: node test/diag-cut.js
+      - run: node test/ui.js
         env:
-          TRIALS: '120'
-          VERBOSE: '1'
-          BROWSERS: webkit
+          ONLY: lizhi
+          BROWSERS: ${{ matrix.browser }}
