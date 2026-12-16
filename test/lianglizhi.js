@@ -80,6 +80,21 @@ const names = (r) => (r && r.qd ? r.qd.names.map((n) => n.name) : null);
     eq('qidongScore with lz2 on 地胡: only 地胡 (it already pays for being ready that early)', di.names.map((n) => n.id), ['di']);
     eq('a 冷江 game: the win names no 两立直 (scored by 放炮罚)', g.scorer === E.SCORERS.fangpao, true); }
 
+  // ---- the dealer dealt two 提 owes no first card: like a seat that has not discarded yet, its wait is the one it has now ----
+  // A whole round (playRound on a stacked deck). The dealer, seat 0, is dealt 一 x4 二 x4 壹贰叁 四五 十 and shows 六: 15 cards, two 提, so its waiting size is 15 and
+  // it plays no first card; it waits on 十 alone (the pair). Seat 1 flips 十 first and the dealer wins on it (the only yes to 胡).
+  // 胡息: 提一 9, 提二 9, 壹贰叁 6, 四五六 0, 十十 pair: 24, 7 囤. Reds 二 x4 贰 十 x2: 7, no red 名堂; not 天胡 (a card was flipped), not 地胡 (the dealer),
+  // not 自摸 (seat 1's flip). 两立直 2 番: 14 a share, every other seat pays one.
+  { const deal = ['一一一一二二二二壹贰叁四五十', '三四七八壹肆伍柒玖叁陆捌拾九', '三五七八贰肆伍柒玖叁陆捌拾九', '三六七九贰肆伍柒陆捌拾玖壹四'].map(tl);
+    const order = []; for (let k = 0; k < 14; k++) for (const h of deal) order.push(h[k]);
+    order.push(...tl('六十'));
+    const io = { askHu: async (p) => p === 0, askPeng: async () => false, askPao: async () => true, askChi: async () => null, askDiscard: async (p, o) => o[0], event: async () => {} };
+    const g = new E.Game(io, { mode: 'qidong', seed: 1, xingBonus: 0 });
+    g.dealer = 0; g.rng = kit.stackedDeck(order);
+    const r = await g.playRound();
+    eq('the dealer dealt two 提 and waiting, no card played, wins on a flip: 两立直, 7 囤 x 2, every seat pays a share',
+      [r.type, r.winner, r.src, r.h && r.h.hu, names(r), r.unit, r.pays], ['win', 0, 'flip', 24, ['两立直'], 14, [42, -14, -14, -14]]); }
+
   // ---- 碰 ends it: seat 1, 两立直 still in reach, holds 五五; seat 2 discards 五, seat 1 碰s it (askPeng yes) and then owes a card ----
   { const hand = '壹贰叁一二三四六七八九十拾五五';      // made up: one card over the size, only to put a pair of 五 beside the wait (it cannot win on 五)
     const { g } = table({}, [{ hand: '' }, { hand, lzWait: 1 << 4, lzOpen: true }, { hand: '五' + '一三七九壹叁伍柒玖二' }, {}], '', { peng: true, discard: { 2: WU } });
