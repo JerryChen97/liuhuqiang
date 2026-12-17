@@ -545,6 +545,8 @@ document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); r
 //  - a press that began on 立直 (on the button, or where it was if the question was drawn before the browser handed the touch to the page: U.lzWas) and that is let go there
 //    still counts as 立直 (lzPress in lizhi.js), and 立直 answers the 吃 or 碰 question as it always does, 过;
 //  - a click from a finger or mouse that came down before the question never answers it: it is dropped (only a press on 立直 counts, as above). Keyboard clicks (detail 0) are left alone.
+//    "Before" includes the same moment: WebKit (Safari) gives the page its times to the millisecond only, so a press and a question a millisecond or less apart read as one
+//    time, and nobody answers a question in the millisecond it appears.
 let press = null, rescue = null, tap = null;
 const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
 const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };      // when the event happened (some browsers give no usable time: then now)
@@ -570,7 +572,7 @@ document.addEventListener('click', (e) => {
   if (Date.now() < swallowUntil && e.target.closest('.fan')) return;
   const b = e.target.closest('button'); if (!b) return;
   if (rescue && e.isTrusted && (rescue.any || rescue.key === pressKey(b)) && Date.now() - rescue.at < 600) { rescue = null; return; }
-  if (e.isTrusted && e.detail > 0 && tap && tap.at < (U.askAt || 0) && U.pending && askBtn(b)) { const t = tap; tap = null; if (t.lz && !t.done) lzPress(true); return; }      // a press that began before the question
+  if (e.isTrusted && e.detail > 0 && tap && tap.at <= (U.askAt || 0) && U.pending && askBtn(b)) { const t = tap; tap = null; if (t.lz && !t.done) lzPress(true); return; }      // a press that began before the question
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }

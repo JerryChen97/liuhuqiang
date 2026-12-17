@@ -1428,6 +1428,8 @@ async function deckWords(browser, w, h, isPhone, mode) {
 // checks) or the mouse comes down, the question comes while it is held (the bar turns into 吃 碰 过 胡 under it), then it is let go where it came down:
 //  - down on 立直: 立直 is on (it remembers 叁) and the 碰 question is answered as 立直 answers it, 过 (no 碰 taken); the table says so;
 //  - down on the grey 过 or the grey 胡: nothing is answered, the question stays up, 立直 stays off;
+//    also when the press and the question fall in the same millisecond: WebKit (Safari) gives the page its times to the millisecond only, and a question a few ms after the press
+//    (as here) then often reads as asked at the very moment the press came down (the clock is held still here, so that this happens on every run and in every browser);
 //  - a press that begins after the question came answers it as always: 碰 on 碰 takes the 碰.
 // Not checked here: a touch that the phone took before the question was drawn but handed to the page after (it then comes down on 碰 itself, inside the place 立直 had: U.lzWas).
 async function lizhiCut(browser) {
@@ -1454,13 +1456,15 @@ async function lizhiCut(browser) {
     };
     const state = () => pg.evaluate("({ lizhi: U.lizhi ? U.lizhi.sig : null, pending: U.pending ? U.pending.type : null, msg: U.msg.replace(/<[^>]*>/g, '') })");
     const after = () => pg.evaluate("(async () => { const r = await Promise.race([window.__r, new Promise((res) => setTimeout(() => res('hung'), 4000))]); return { r: r === 'hung' ? r : 'done', melds: G.players[0].melds.map((m) => m.kind) }; })()");
-    for (const what of ['lizhi', 'pass', 'hu']) {
-      const say = { lizhi: '立直', pass: '过 (grey)', hu: '胡 (grey)' }[what] + ' pressed before the 碰 question and let go after it';
+    for (const what of ['lizhi', 'pass', 'hu', 'pass0']) {
+      const say = { lizhi: '立直', pass: '过 (grey)', hu: '胡 (grey)', pass0: '过 (grey), in the same millisecond as the question,' }[what] + ' pressed before the 碰 question and let go after it';
       await set();
-      const p = await at('[data-act=' + what + ']');
+      const p = await at('[data-act=' + what.replace('0', '') + ']');
       if (!p) { fail(tag, say + ': there is no such button before the question'); continue; }
+      if (what === 'pass0') await pg.evaluate('window.__now = performance.now; const t = performance.now(); performance.now = () => t; 0');          // the page's clock held still from the press to the question
       await down(p);
       const ok = await ask(say);
+      if (what === 'pass0') await pg.evaluate('performance.now = window.__now; 0');
       await up();
       if (!ok) continue;
       const s = await state();
