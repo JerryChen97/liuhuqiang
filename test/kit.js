@@ -4,6 +4,7 @@
 //   seeded(seed)      a mulberry32 stream, the same numbers as engine.js's mulberry32
 //   withRandom(r, fn) Math.random is r while fn runs (also while the promise fn returns is pending), and is put back afterwards whatever happens
 //   noRandom(msg)     a Math.random that throws: for games that must take every number from their own streams
+//   runSeed(), partSeed(seed, name)  the seed of a random check (SEED from the environment, or a new one) and a seed of its own for each named part of it
 //   scriptedIo(s, o)  an io whose questions are answered by a script, and by the computers where the script says nothing
 //   stackedDeck(order) a g.rng for playRound's shuffle that deals `order` first
 // ENGINE=<path> (as in test/multihu.js and test/lj-penalty.js) makes kit.E, and the computers of scriptedIo, that engine.js.
@@ -66,6 +67,24 @@ function withRandom(rng, fn) {
   return r;
 }
 
+// ---- seeds of the random checks (test/sim.js, test/hucheck.js, test/flow.js) ----
+// runSeed(): SEED from the environment (a whole number from 0 to 4294967295, as a check prints it), or a new random one; a SEED that is not such a number throws.
+// partSeed(seed, name): a seed of its own for one part of a check (a rule set, a hand size), worked out from the run's seed and the part's name, so that a run
+// of that part alone, with the same SEED, plays exactly what it played in the whole run. A check runs each part inside withRandom(seeded(partSeed(...)), ...):
+// every number of that part (the shuffles, the computers' ties, the check's own answers) then comes from that stream.
+function runSeed() {
+  const env = process.env.SEED;
+  if (env == null || env === '') return require('crypto').randomInt(0, 4294967296);
+  const n = Number(env);
+  if (!/^\d+$/.test(env.trim()) || !(n <= 4294967295)) throw new Error('SEED must be a whole number from 0 to 4294967295, as a check prints it; got ' + JSON.stringify(env));
+  return n;
+}
+function partSeed(seed, name) {
+  let h = (2166136261 ^ seed) >>> 0;      // FNV-1a over the name, started from the seed
+  for (const ch of String(name)) { h ^= ch.codePointAt(0) || 0; h = Math.imul(h, 16777619) >>> 0; }
+  return h;
+}
+
 // ---- an io from a script ----
 // script: for each of askHu, askPeng, askPao, askChi, askDiscard either
 //   a function (called with the question's own arguments, its answer is the answer),
@@ -113,4 +132,4 @@ function stackedDeck(order) {
   return () => { if (!rs.length) throw new Error('kit.stackedDeck: the stacked deck has no more numbers'); return rs.shift(); };
 }
 
-module.exports = { E, check, cards, hand, seeded, noRandom, withRandom, scriptedIo, stackedDeck };
+module.exports = { E, check, cards, hand, seeded, noRandom, withRandom, runSeed, partSeed, scriptedIo, stackedDeck };

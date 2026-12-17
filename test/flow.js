@@ -16,9 +16,14 @@
 // exactly one card is left in the deck (底牌); at that moment 放炮必胡 does not force the win either, the seat is asked. A drawn round costs the dealer 10. The scores of a round
 // change by the win's payments (or the dealer's 10) less the fines this file counted from its own answers, so they may fall; the settlement must still cancel out.
 // Usage: node test/flow.js [passProbability=0.4] [rounds per variant=2000] [variant name]. Exits 1 on any violation.
+// Every random number of a variant (the shuffles, the computers' ties, this file's passes and answers) comes from one stream with a seed of its own, worked out from
+// the run's seed (test/kit.js runSeed: SEED from the environment, or a new one each run) and the variant's name. The first line says the seed; a variant with a
+// violation is named at the end with the command that plays its games again (SEED=... node test/flow.js 0.4 2000 <variant>).
 // (A variant with `rounds` set plays at most that many: the 冷江 hands are twice as long, so their runs are the slow ones.)
 const E = require('../engine.js');
+const kit = require('./kit.js');
 const { specHu } = require('./hucheck.js');
+const SEED = kit.runSeed();
 const VARIANTS = [
   { name: 'qidong', opts: { mode: 'qidong' } },
   { name: 'qidong-no-fangpao', opts: { mode: 'qidong', huDiscard: false } },
@@ -427,11 +432,19 @@ async function run(variant, R) {
 let FINE = 0, LAST = 0, LASTMUST = 0;      // 放炮不胡罚 over all runs: fines, declined discards at the 底牌 (free), questions at the 底牌 under 放炮必胡
 let MULTI = 0;      // rounds with several winners, over all runs
 (async () => {
-  const R = +process.argv[3] || 2000, only = process.argv[4]; let bad = 0;
-  for (const v of VARIANTS) if (!only || only === v.name) bad += await run(v, R);
+  const R = +process.argv[3] || 2000, only = process.argv[4], again = []; let bad = 0;
+  console.log('flow.js seed', SEED);
+  for (const v of VARIANTS) {
+    if (only && only !== v.name) continue;
+    const n = await kit.withRandom(kit.seeded(kit.partSeed(SEED, v.name)), () => run(v, R));
+    if (n) again.push('SEED=' + SEED + ' node test/flow.js ' + PASS + ' ' + R + ' ' + v.name);
+    bad += n;
+  }
   if (!only && R >= 2000 && !MULTI) { console.log('VIOL noCoverage:multiWin: no round with several winners in any run'); bad++; }
   // over all runs together (the 底牌 moment is rare in one run; built positions pin it in test/lj-penalty.js)
   if (!only) console.log('放炮不胡罚 over all runs: fines', FINE, '| free at the 底牌', LAST, '| asked at the 底牌 under 放炮必胡', LASTMUST);
   if (!only && R >= 2000 && !(FINE && LAST && LASTMUST)) { console.log('VIOL noCoverage:fine', JSON.stringify({ FINE, LAST, LASTMUST })); bad++; }
+  // last, so that test/quick.js (which shows the end of a failed check's output) shows them: the variants with a violation, each as the command that plays it again
+  for (const cmd of again) console.log('to play these games again: ' + cmd);
   if (bad) process.exit(1);
 })();
