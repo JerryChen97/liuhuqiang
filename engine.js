@@ -618,7 +618,9 @@ class Game {
       if (this.scorer.openingHu) for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
         if (oh && oh.hu >= this.minHu && await this.ask('askHu', p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
-    for (let k = 1; k < N; k++) this.lzTrack((D + k) % N);      // 两立直: a seat dealt a waiting hand is waiting before its first discard
+    // 两立直: a seat dealt a waiting hand is waiting before its first discard. The dealer too, when two 提 leave it at its waiting size with no first card to play
+    // (a dealer that owes a card is not at that size: lzTrack takes nothing, and its first discard takes the wait)
+    for (let k = 0; k < N; k++) this.lzTrack((D + k) % N);
     const dp = this.players[D];
     if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
     let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };

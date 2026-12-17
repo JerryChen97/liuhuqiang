@@ -196,8 +196,9 @@ const JUNK = [4, 7, 8, 10, 12, 14, 17, 18, 13, 5, 15, 19, 16, 11];
     [x.r.type, x.r.winner, x.r.src, names(x.r.qd), x.r.unit, x.delta, x.g.players[1].discards, x.g.nFlips], ['win', 2, 'self', ['两立直2', '自摸2'], 4, [-4, -4, 12, -4], [0], 2]);
   // the dealer wins the first card: 九九九九 捌捌捌捌 (9 + 12) 一二三 (3) 四四 六七 waiting for 五, 24 胡, red cards 二 七
   x = await play({ hands: [[8, 8, 8, 8, 17, 17, 17, 17, 0, 1, 2, 3, 3, 5], null, null, null], shown: 6, next: [4, 18], script: { hu: (p) => p === 0 } });
-  eq('played out: the dealer has two 提 and wins on the round\'s first card, which seat 1 flips: no 地胡 for the dealer, 24 胡 = 7 囤 × 1, each pays 7',
-    [x.r.type, x.r.winner, x.r.src, x.r.from, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 'flip', 1, 24, [], 7, [21, -7, -7, -7]]);
+  // the dealer plays no first card (two 提 leave it at its waiting size) and waits on 五 since the deal: 两立直 2, like any seat that has not discarded yet
+  eq('played out: the dealer has two 提 and wins on the round\'s first card, which seat 1 flips: no 地胡 for the dealer; waiting since the deal, 两立直 2: 24 胡 = 7 囤 × 2, each pays 14',
+    [x.r.type, x.r.winner, x.r.src, x.r.from, x.r.h.hu, names(x.r.qd), x.r.unit, x.delta], ['win', 0, 'flip', 1, 24, ['两立直2'], 14, [42, -14, -14, -14]]);
   // no 地胡 on a later card either: seat 1 碰 the dealer's 九, discards 捌, and wins on the 五 seat 2 flips. 7 胡 (碰 1 + 壹壹壹 6), red cards 二 and 七.
   const NODI = [8, 8, 17, 10, 10, 10, 1, 2, 3, 5, 6, 7, 3, 5];
   x = await play({ hands: [[4, 7, 8, 12, 14, 18, 13, 15, 19, 16, 11, 0, 0, 9], NODI, null, null], shown: 9, next: [4, 18], script: { discard: (p) => (p === 0 ? 8 : 17), peng: (p, c) => p === 1 && c === 8, hu: (p) => p === 1 } });
