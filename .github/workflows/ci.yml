@@ -1,21 +1,22 @@
 name: CI
-# Scratch branch only: the 立直-cut checks (ONLY=lizhi) before and after the fix on ui/press-same-ms. Not for main.
+# Scratch branch only (not for main): the 理牌 note check of Dec 19. Before/after the fix on ui/arrange-note-cur-flying, and many whole 冷江 games in WebKit,
+# main with a patch that logs where the player's own card was when a note check fails, beside the fixed branch.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  diag:
-    name: lizhi (${{ matrix.ref }}, ${{ matrix.browser }})
+  beforeafter:
+    name: arrange (${{ matrix.ref }}, ${{ matrix.browser }})
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
       options: --user 1001
-    timeout-minutes: 25
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        ref: [498b0461815b71deae2103d1051e1de723820bde, 6d91e7e682df7b2c470c16ded7c3e226d9eec528]
+        ref: [ba82da9dc5475322da33e6b3be0240f1b686354b, 9ed0e39fa3397ec604cb13246348cd51232b6b12]
         browser: [chromium, webkit]
     steps:
       - uses: actions/checkout@v7
@@ -28,5 +29,41 @@ jobs:
       - run: npm ci
       - run: node test/ui.js
         env:
-          ONLY: lizhi
+          ONLY: arrange
           BROWSERS: ${{ matrix.browser }}
+  soak:
+    name: games (${{ matrix.variant }}, ${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --user 1001
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [main-logged, fixed]
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: diagsrc
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.variant == 'fixed' && '9ed0e39fa3397ec604cb13246348cd51232b6b12' || 'd19ff2f' }}
+          path: app
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: cd app && npm ci
+      - if: matrix.variant == 'main-logged'
+        run: cd app && git apply ../diagsrc/diag/soak.patch
+      - name: 10 whole games, WebKit, 冷江 desktop
+        run: |
+          cd app
+          fails=0
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            if ! ARR_GAMES=1 ONLY=arrange ARR_MODE=lengjiang BROWSERS=webkit node test/ui.js > out.txt 2>&1; then fails=$((fails+1)); fi
+            grep -E "FAIL|games desktop" out.txt | head -5
+          done
+          echo "SOAK ${{ matrix.variant }} shard ${{ matrix.shard }}: $fails of 10 runs failed"
+          [ $fails -eq 0 ]

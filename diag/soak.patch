@@ -1,0 +1,22 @@
+diff --git a/test/ui.js b/test/ui.js
+index 8aa38f8..3941fa5 100644
+--- a/test/ui.js
++++ b/test/ui.js
+@@ -2924,7 +2924,7 @@ const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
+ const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
+ const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
+ tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
+-return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
++return {diagCur:{gcur:G&&G.cur,dom:[...document.querySelectorAll('#stage .s.cur')].map((e)=>({cls:e.className,box:R(e),anims:e.getAnimations().map((a)=>a.playState+'@'+Math.round(a.currentTime||0))})),flying:document.querySelectorAll('#stage .fly').length,now:Math.round(performance.now())},scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+ chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
+ topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
+ notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
+@@ -2970,7 +2970,7 @@ function arrCheck(tag, what, r, want) {
+       // desktop: the card the player has just played lies on the foot of the notes of the middle stacks. A note may be left out when, written in full, it would come within 8 px of that card
+       // (the page leaves it out within 3); one that is shown must not touch the card (the tiles below)
+       if (!got) { const a = (gi - (n - 1) / 2) * step * Math.PI / 180, wd = [...w[0]].reduce((x, c) => x + (c === ' ' ? 0.35 : /\d/.test(c) ? 0.62 : 1), 0) * 12 + 6, cx = r.piv.x + 328.5 * Math.sin(a) * r.k, half = (wd / 2 * Math.cos(a) + 6.5 * Math.abs(Math.sin(a)) + 8) * r.k;
+-        if (r.cur && cx - half < r.cur.r && cx + half > r.cur.l) return; return say('stack ' + arrS([g]) + ' has no note, want ' + w[0]); }
++        if (r.cur && cx - half < r.cur.r && cx + half > r.cur.l) return; return say('stack ' + arrS([g]) + ' has no note, want ' + w[0] + ' DIAG ' + JSON.stringify({ cur: r.cur, note: { cx, half }, d: r.diagCur })); }
+       const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
+       if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
+       if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
