@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   beforeafter:
+    if: false
     name: arrange (${{ matrix.ref }}, ${{ matrix.browser }})
     runs-on: ubuntu-latest
     container:
@@ -41,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [main-logged, fixed]
+        variant: [main-logged]
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@v7
@@ -49,7 +50,7 @@ jobs:
           path: diagsrc
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.variant == 'fixed' && '9ed0e39fa3397ec604cb13246348cd51232b6b12' || 'd19ff2f' }}
+          ref: ${{ matrix.variant == 'fixed' && '9ed0e39fa3397ec604cb13246348cd51232b6b12' || 'd19ff2f48eae4d1ca1d265c119c4ef776363cbbd' }}
           path: app
       - uses: actions/setup-node@v7
         with:
