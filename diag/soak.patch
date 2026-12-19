@@ -1,5 +1,5 @@
 diff --git a/test/ui.js b/test/ui.js
-index 8aa38f8..3941fa5 100644
+index 8aa38f8..57c097a 100644
 --- a/test/ui.js
 +++ b/test/ui.js
 @@ -2924,7 +2924,7 @@ const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
@@ -20,3 +20,12 @@ index 8aa38f8..3941fa5 100644
        const crowded = (by[gi - 1] || by[gi + 1]) && n >= 4;
        if (got.text !== w[0] && !(crowded && got.text === w[1])) say('stack ' + arrS([g]) + ' has the note ' + got.text + ', want ' + w[0] + (crowded ? ' (or ' + w[1] + ')' : ''));
        if (got.fs < 10 || got.fs > 12) say('the note ' + got.text + ' is written ' + got.fs + ' px high');
+@@ -3251,7 +3251,7 @@ async function arrangeGames(browser, w, h, isPhone, mode, seed0, ARR_ROUNDS) {
+     else if (st === 'hu' || st === 'peng') { if (rnd() < 0.5) await move(); await press('[data-act=' + st + ']'); }
+     else if (st === 'pao') await press('[data-act=pao]');
+     else if (st === 'chi') { await move(); await press('[data-act=chi]'); if (await pg.evaluate('U.chooser')) await press('[data-plan="0"]'); }
+-    else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.started && !r.auto && !r.ov && !r.flipHid) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
++    else if (idle++ % 4 === 0) { await move(); const r = await read(); if (r.diagCur.gcur && r.diagCur.gcur.p === 0 && r.diagCur.dom.some((d) => d.anims.length)) console.log('MIDFLIGHT', JSON.stringify({ cur: r.cur, d: r.diagCur, checked: !!(r.started && !r.auto && !r.ov && !r.flipHid) })); if (r.started && !r.auto && !r.ov && !r.flipHid) arrCheck(tag, 'while the others play', r); }          // (not under the result page)
+     await pg.waitForTimeout(80);
+   }
+   if (rounds < ARR_ROUNDS) fail(tag, 'only finished ' + rounds + ' round(s); game stuck?');
