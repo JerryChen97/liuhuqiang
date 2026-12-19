@@ -3168,7 +3168,13 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     if (!isPhone) { await set({ hand, lay }); await pg.evaluate('G.cur={p:0,c:5,src:"discard"};render()'); const r2 = await read(); arrCheck(tag, 'the own card on the table', r2, lay);
       const i9 = lay.findIndex((g) => g.join() === '8,8,8'), i5 = lay.findIndex((g) => g.join() === '4,4');
       if (!r2.cur || r2.notes.some((x) => x.sg === i9) || !r2.notes.some((x) => x.sg === i5) || !r2.notes.some((x) => x.sg === 0)) fail(tag, 'the own card on the table: the notes are on stacks ' + r2.notes.map((x) => x.sg) + ', want none on 九九九 (' + i9 + ', under the card) and one on 五五 and 一二三');
-      await pg.evaluate('G.cur=null;render()'); const r3 = await read(); if (!r3.notes.some((x) => x.sg === i9)) fail(tag, 'the own card gone from the table: 九九九 has no note'); }
+      // the same card while it still flies in from the fan (飞牌: 100 ms on 最快, longer when the browser is slow to start it): the page leaves out the same notes, and arrCheck must
+      // weigh them against the place where the card comes to rest, not the place the flight has it at that moment (the daily run of Dec 19 read a whole game in WebKit mid-flight
+      // and wanted a note the page rightly left out). Here the flight is held still at its start, 260 px left and 120 px down, as flyGo2 starts it (a translate before the card's turn)
+      await pg.evaluate('(()=>{const e=document.querySelector("#stage .s.cur"),a=e.animate([{transform:"translate(-260px,120px) "+e.style.transform},{transform:"translate(0px,0px) "+e.style.transform}],{duration:10000});a.pause();e.classList.add("fly")})()');
+      const r4 = await read(); arrCheck(tag, 'the own card on the table, still flying in', r4, lay);
+      if (r4.notes.some((x) => x.sg === i9) || !r4.notes.some((x) => x.sg === i5)) fail(tag, 'the own card on the table, still flying in: the notes are on stacks ' + r4.notes.map((x) => x.sg) + ', want none on 九九九 (' + i9 + ') and one on 五五');
+      await pg.evaluate('document.getAnimations().forEach((a)=>a.cancel());G.cur=null;render()'); const r3 = await read(); if (!r3.notes.some((x) => x.sg === i9)) fail(tag, 'the own card gone from the table: 九九九 has no note'); }
   }
   // a real finger (Chromium): a sideways drag moves the card and plays nothing; an upward swipe plays
   if (isPhone && name === 'chromium') {
