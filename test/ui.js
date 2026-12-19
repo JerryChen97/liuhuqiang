@@ -2916,6 +2916,8 @@ function arrSetup({ hand, pend, lay }) {
   U.pending = pend ? { type: 'discard', opts: discardable(me), resolve(t) { window.__played.push(t); me.hand[t]--; me.discards.push(t); U.sel = null; this.opts = discardable(me); this.ting = null; render(); } } : null;
   render();
 }
+// cur: the player's own card on the table (desktop), where it comes to rest. While it still flies in from the fan (飞牌) or slides in (.cin), its box is somewhere on the way,
+// and the page leaves out the notes under its resting place (snHtml): a copy without the flight, hidden, is measured and taken away again
 const ARR_READ = `(()=>{const st=document.getElementById('stage'),sb=st.getBoundingClientRect(),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}};
 let stored='(threw)';try{stored=localStorage.getItem(${JSON.stringify(ARR_KEY)})}catch(e){}
 const top=(e)=>{const r=e.getBoundingClientRect();let n=0,all=0,card=0;for(let x=r.left+2;x<r.right;x+=5)for(let y=r.top+2;y<r.bottom;y+=5){all++;const hs=document.elementsFromPoint(x,y);if(hs[0]&&(hs[0]===e||e.contains(hs[0])||hs[0].contains(e)))n++;if(hs.some((h)=>h.closest&&h.closest('.fan .s')))card++}return {all,n,card}};
@@ -2923,8 +2925,9 @@ const btn=[...document.querySelectorAll('#stage .fan button')].map((b)=>({g:+b.d
 const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
 const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
+rest=(e)=>{if(!e.getAnimations().length)return R(e);const c=e.cloneNode(true);c.className=c.className.replace(/\\b(fly|cin|q)\\b/g,'');c.style.visibility='hidden';e.parentElement.appendChild(c);const r=R(c);c.remove();return r},
 tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
-return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&rest(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
