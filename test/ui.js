@@ -2916,6 +2916,8 @@ function arrSetup({ hand, pend, lay }) {
   U.pending = pend ? { type: 'discard', opts: discardable(me), resolve(t) { window.__played.push(t); me.hand[t]--; me.discards.push(t); U.sel = null; this.opts = discardable(me); this.ting = null; render(); } } : null;
   render();
 }
+// cur: the player's own card on the table (desktop), where it comes to rest. While it still flies in from the fan (飞牌) or slides in (.cin), its box is somewhere on the way,
+// and the page leaves out the notes under its resting place (snHtml): a copy without the flight, hidden, is measured and taken away again
 const ARR_READ = `(()=>{const st=document.getElementById('stage'),sb=st.getBoundingClientRect(),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}};
 let stored='(threw)';try{stored=localStorage.getItem(${JSON.stringify(ARR_KEY)})}catch(e){}
 const top=(e)=>{const r=e.getBoundingClientRect();let n=0,all=0,card=0;for(let x=r.left+2;x<r.right;x+=5)for(let y=r.top+2;y<r.bottom;y+=5){all++;const hs=document.elementsFromPoint(x,y);if(hs[0]&&(hs[0]===e||e.contains(hs[0])||hs[0].contains(e)))n++;if(hs.some((h)=>h.closest&&h.closest('.fan .s')))card++}return {all,n,card}};
@@ -2923,8 +2925,9 @@ const btn=[...document.querySelectorAll('#stage .fan button')].map((b)=>({g:+b.d
 const lay=[];btn.forEach((b)=>{(lay[b.g]=lay[b.g]||[])[b.k]=b.t});
 const chip=document.querySelector('#stage [data-act=autoarr]'),sw=chip&&chip.closest('.panel')?chip:null,a=document.activeElement,arn=document.querySelector('#stage .arn');
 const bar=st.firstElementChild,ownCur=(!U.phone&&G&&G.cur&&G.cur.p===0&&document.querySelector('#stage .s.cur'))||null,fanR=document.querySelector('#stage .fan')?document.querySelector('#stage .fan').getBoundingClientRect():null,
+rest=(e)=>{if(!e.getAnimations().length)return R(e);const c=e.cloneNode(true);c.className=c.className.replace(/\\b(fly|cin|q)\\b/g,'');c.style.visibility='hidden';e.parentElement.appendChild(c);const r=R(c);c.remove();return r},
 tiles=[...document.querySelectorAll('#stage .t, #stage .md .s, #stage .ds .s, #stage .s.cur')].filter((e)=>!e.classList.contains('fly')).map((e)=>Object.assign(R(e),{what:e.className+' '+e.textContent.slice(0,1)}));
-return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&R(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
+return {scroll:[st.scrollLeft,st.scrollTop],flipHid:U.flipHid,cur:ownCur&&rest(ownCur),piv:fanR&&{x:fanR.left+300*U.k,y:fanR.top+(U.phone?330:364)*U.k},ov:!!document.querySelector('#stage .ov'),auto:U.auto,stored,started:U.started,phone:U.phone,k:U.k,stage:R(st),n:G?G.n:0,hand:G?G.players[0].hand.slice():null,layU:U.lay,lay,btn,mv:U.mv,sel:U.sel,pending:U.pending?U.pending.type:null,played:window.__played||[],
 chip:chip&&{text:chip.textContent,checked:chip.getAttribute('aria-checked'),role:chip.getAttribute('role'),label:chip.getAttribute('aria-label'),start:!!sw,tag:chip.tagName,box:R(chip),hit:top(chip)},
 topbar:U.started?[...bar.children].filter((e)=>e.getBoundingClientRect().width>0&&e.textContent).map((e)=>({text:e.textContent,box:R(e)})):[],
 notes:[...document.querySelectorAll('#stage .sn')].map((e)=>({sg:+e.dataset.sg,text:e.textContent,w:e.offsetWidth,fs:parseFloat(getComputedStyle(e).fontSize),box:R(e),tf:e.style.transform})),
@@ -3168,7 +3171,13 @@ async function arrangeStep(browser, w, h, isPhone, mode) {
     if (!isPhone) { await set({ hand, lay }); await pg.evaluate('G.cur={p:0,c:5,src:"discard"};render()'); const r2 = await read(); arrCheck(tag, 'the own card on the table', r2, lay);
       const i9 = lay.findIndex((g) => g.join() === '8,8,8'), i5 = lay.findIndex((g) => g.join() === '4,4');
       if (!r2.cur || r2.notes.some((x) => x.sg === i9) || !r2.notes.some((x) => x.sg === i5) || !r2.notes.some((x) => x.sg === 0)) fail(tag, 'the own card on the table: the notes are on stacks ' + r2.notes.map((x) => x.sg) + ', want none on 九九九 (' + i9 + ', under the card) and one on 五五 and 一二三');
-      await pg.evaluate('G.cur=null;render()'); const r3 = await read(); if (!r3.notes.some((x) => x.sg === i9)) fail(tag, 'the own card gone from the table: 九九九 has no note'); }
+      // the same card while it still flies in from the fan (飞牌: 100 ms on 最快, longer when the browser is slow to start it): the page leaves out the same notes, and arrCheck must
+      // weigh them against the place where the card comes to rest, not the place the flight has it at that moment (the daily run of Dec 19 read a whole game in WebKit mid-flight
+      // and wanted a note the page rightly left out). Here the flight is held still at its start, 260 px left and 120 px down, as flyGo2 starts it (a translate before the card's turn)
+      await pg.evaluate('(()=>{const e=document.querySelector("#stage .s.cur"),a=e.animate([{transform:"translate(-260px,120px) "+e.style.transform},{transform:"translate(0px,0px) "+e.style.transform}],{duration:10000});a.pause();e.classList.add("fly")})()');
+      const r4 = await read(); arrCheck(tag, 'the own card on the table, still flying in', r4, lay);
+      if (r4.notes.some((x) => x.sg === i9) || !r4.notes.some((x) => x.sg === i5)) fail(tag, 'the own card on the table, still flying in: the notes are on stacks ' + r4.notes.map((x) => x.sg) + ', want none on 九九九 (' + i9 + ') and one on 五五');
+      await pg.evaluate('document.getAnimations().forEach((a)=>a.cancel());G.cur=null;render()'); const r3 = await read(); if (!r3.notes.some((x) => x.sg === i9)) fail(tag, 'the own card gone from the table: 九九九 has no note'); }
   }
   // a real finger (Chromium): a sideways drag moves the card and plays nothing; an upward swipe plays
   if (isPhone && name === 'chromium') {
