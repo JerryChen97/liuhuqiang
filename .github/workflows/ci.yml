@@ -15,11 +15,13 @@ on:
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
   contents: read
-# A newer push to the same pull request cancels the older run. Runs on main, the nightly run and manual runs are never cancelled,
-# and neither is a pull request run by a label other than `full` (that run does nothing, so it gets a group of its own).
+# A newer push to the same pull request cancels the older run, and a newer push to main cancels the older run on main: a full run is 20 jobs, the most
+# a free account runs at the same time, so two merges in a row would otherwise run 40 jobs and hold every pull request behind them. The newer run checks
+# both commits' code (the second is built on the first). The nightly run and manual runs are never cancelled, and neither is a pull request run by a label
+# other than `full` (that run does nothing, so it gets a group of its own).
 concurrency:
-  group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # Decides what the other jobs run (.github/ci-tiers.sh, table in docs/development.md): the full suite (main, nightly, manual, `full` label),
   # or for a pull request what its changed files can affect, quick size, Chromium only. A job that is not needed shows as skipped, not failed.

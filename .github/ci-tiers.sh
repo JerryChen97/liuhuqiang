@@ -4,13 +4,11 @@
 #   parts=[...]       JSON list of engine jobs: ["quick"] (test/quick.js), ["engine-1","engine-2"] (the full `npm test`), or []
 #   browsers=[...]    JSON list of browsers for the ui jobs ([] = none)
 # Argument "full": everything, full size, Chromium and WebKit (main, the nightly run, manual runs, a pull request with the `full` label).
-# Argument "none": nothing (a nightly run when main has not changed).
 # No argument: reads the changed file names (one per line) on stdin, for a pull request: what those files can affect, quick size, Chromium only.
 # A file this script does not know about runs everything: the cost of a wrong guess is a longer run, not a missed check.
 lint=false engine=false ui=false full=false
 case "$1" in
   full) lint=true engine=true ui=true full=true ;;
-  none) ;;
   *)
     while IFS= read -r f; do
       case "$f" in

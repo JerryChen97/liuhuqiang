@@ -176,7 +176,7 @@ GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏�
 | 触发 | 跑什么 |
 |---|---|
 | PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十个任务，见下面“浏览器检查的分片”）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
-| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。不会被取消 |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新的那次跑的代码包含了前一次的提交；一次完整运行 20 个任务，正好占满免费账号能同时跑的数，连着合并两个 PR 不取消的话，期间所有 PR 的运行都要排队） |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
 
