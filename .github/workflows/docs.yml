@@ -1,5 +1,5 @@
 name: docs
-# test/tutorial.js checks the lessons against README.md, and docs/*.md, so a change to them runs it (seconds, no browser). ci.yml does not run on documentation alone.
+# test/tutorial.js checks the lessons against README.md, and docs/*.md, so a change to them runs it (seconds, no browser); test/rule-ids.js checks the rule ids of docs/rules.md. ci.yml does not run on documentation alone.
 on:
   pull_request:
     paths: ['README.md', 'docs/**.md']
@@ -19,3 +19,4 @@ jobs:
         with:
           node-version: 22
       - run: node test/tutorial.js
+      - run: node test/rule-ids.js      # the rule ids in docs/rules.md each have a test case

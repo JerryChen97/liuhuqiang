@@ -131,6 +131,8 @@ python3 -m http.server
 - `test/flow.js`：带随机“过”的整局检查，核对出牌顺序、动作优先级、强制动作（含放炮必胡）、臭牌、过胡、手牌张数、算分（放炮罚的名堂另外独立写了一遍）、换庄和每一盘的结算；覆盖两种玩法以及放炮、放炮必胡、打明跑、翻醒的开关组合。
 - `test/kit.js`：node 检查共用的小工具（CommonJS，无依赖；`ENGINE=<路径>` 时 `kit.E` 和电脑出牌用那份 `engine.js`）。`test/kit-check.js` 是它自己的检查（预期手写，`npm test` 第一个跑）。现在用它的有 `defaults.js`、`qidong-mingtang.js`、`mingtang.js`、`pao.js`、`multihu.js`、`lj-penalty.js`、`replay.js`。
   - `const { eq, ok, fail, done } = kit.check({ limit, width })`：`eq(名字, 得到, 应为)` 按 JSON 比较，算一项检查；`ok(名字, 条件, ...说明)` 条件为假算失败；`fail(...)` 只记一次失败、不算检查。失败打印 `FAIL 名字: got …, want …`，只打印前 `limit` 条（全部照数），`width` 截短 JSON。`done()` 打印 `N checks, M failures`，`done({ name })` 打印 `名字: all N checks passed` 或 `M failure(s) in N checks`，`done((检查数, 失败数) => 一行)` 自定；返回退出码 0 / 1，有失败时也设 `process.exitCode`，所以脚本可以写 `process.exit(done({ name: 'xxx' }))`。
+  - 环境变量 `CASE=<字>`：只有名字里含这段字的 `eq`、`ok` 才算、才打印，其余直接当通过、不计数（脚本照常整个跑）。配合规则编号用：`CASE=QD.hei node test/qidong-mingtang.js` 只看黑胡的用例。
+- 规则编号：`docs/rules.md` 两张名堂表最后一列是编号（`QD.xxx` 祁东、`LJ.xxx` 冷江）。手写预期的用例名字以 `[编号]` 开头（例如 `eq('[QD.hei] 0 red cards: 黑胡 5', …)`）。`test/rule-ids.js`（不开浏览器、不读引擎；`npm test`、`test/quick.js` 和 `docs.yml` 里有）查文档里每个编号至少有一个用例、测试里写的编号文档里都有、编号不重复；`--table` 打印编号和用例所在的文件。加一条新名堂的顺序：表里加一行和编号（这时 `rule-ids.js` 红），写带编号的用例（红），改引擎（绿）。现在只有名堂表编了号，别的规则还没有。
   - `kit.hand('一二三 壹壹')` 得到手牌的 20 格计数数组，`kit.cards('一二三')` 得到牌号数组（小写一到十是 0–9，大写壹到拾是 10–19，和 `engine.js` 的 `cname` 一致；空格忽略，写错字直接报错）。
   - `kit.runSeed()` 是随机检查这次的种子（环境变量 `SEED`，没有就新取一个，不是整数就报错）；`kit.partSeed(种子, 名字)` 给检查的每一部分（玩法、变体）一个自己的种子，单跑这一部分也打同样的局。
   - `kit.seeded(种子)` 是 `mulberry32` 随机源；`kit.withRandom(rng, fn)` 在 `fn` 运行期间（`fn` 返回 Promise 时直到它结束）把 `Math.random` 换成 `rng`，结束或出错都换回原来的；`kit.noRandom(说明)` 是一调用就报错的 `Math.random`，整局都该从自己的随机源取数时用。

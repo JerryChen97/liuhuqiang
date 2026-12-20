@@ -28,11 +28,11 @@ const sc = (reds, hu, ctx) => E.qidongScore(hand(reds, hu), Object.assign({ src:
 for (const [hu, tun] of [[6, 1], [7, 1], [8, 1], [9, 2], [10, 2], [11, 2], [12, 3], [14, 3], [15, 4], [27, 8], [30, 9]]) eq(hu + ' 胡 = ' + tun + ' 囤', sc(2, hu).tun, tun);
 eq('no 名堂: 1 番, one share = the 囤', [sc(2, 9).names, sc(2, 9).fan, sc(2, 9).unit], [[], 1, 2]);
 // red-card boundaries: 0 黑胡, 1 一点红, 2 to 9 nothing, 10 and more 大红
-eq('0 red cards: 黑胡 5', names(sc(0, 6)), ['黑胡5']);
-eq('1 red card: 一点红 3', names(sc(1, 6)), ['一点红3']);
+eq('[QD.hei] 0 red cards: 黑胡 5', names(sc(0, 6)), ['黑胡5']);
+eq('[QD.yidianhong] 1 red card: 一点红 3', names(sc(1, 6)), ['一点红3']);
 eq('2 red cards: nothing', names(sc(2, 6)), []);
 eq('9 red cards: nothing', names(sc(9, 6)), []);
-eq('10 red cards: 大红 5', names(sc(10, 6)), ['大红5']);
+eq('[QD.dahong] 10 red cards: 大红 5', names(sc(10, 6)), ['大红5']);
 eq('13 red cards: still 大红 5, nothing more', names(sc(13, 6)), ['大红5']);
 eq('the red cards are counted: reds', [0, 1, 2, 9, 10].map((n) => sc(n, 6).reds), [0, 1, 2, 9, 10]);
 eq('黑胡 one share: 6 胡 = 1 × 5', sc(0, 6).unit, 5);
@@ -40,8 +40,8 @@ eq('黑胡 one share: 6 胡 = 1 × 5', sc(0, 6).unit, 5);
 const only = (cards, hu) => { const groups = []; for (let i = 0; i < cards.length; i += 3) groups.push({ kind: cards.length - i === 2 ? 'pair' : 'seq', cards: cards.slice(i, i + 3), hu: 0 }); return { groups, hu, card: cards[cards.length - 1] }; };
 const qs = (cards, hu, ctx) => E.qidongScore(only(cards, hu), Object.assign({ src: 'flip' }, ctx || {}));
 const BIG15 = [10, 11, 12, 13, 14, 15, 15, 16, 17, 18, 18, 18, 19, 19, 19], SMALL15 = BIG15.map((t) => t - 10);
-eq('全大: 15 big cards, 5 of them red (贰 柒 拾拾拾): 全大 3 alone', [names(qs(BIG15, 9)), qs(BIG15, 9).unit], [['全大3'], 6]);
-eq('全小: the same 15 cards small: 全小 3 alone', [names(qs(SMALL15, 9)), qs(SMALL15, 9).unit], [['全小3'], 6]);
+eq('[QD.quanda] 全大: 15 big cards, 5 of them red (贰 柒 拾拾拾): 全大 3 alone', [names(qs(BIG15, 9)), qs(BIG15, 9).unit], [['全大3'], 6]);
+eq('[QD.quanxiao] 全小: the same 15 cards small: 全小 3 alone', [names(qs(SMALL15, 9)), qs(SMALL15, 9).unit], [['全小3'], 6]);
 eq('one small card among 14 big (the 将 一一 counts too: here the pair is the small one) is no 全大', names(qs(BIG15.slice(0, 13).concat([0, 0]), 9)), []);
 eq('one big card among 14 small is no 全小', names(qs(SMALL15.slice(0, 14).concat([19]), 9)), []);
 const BLACKBIG = [10, 12, 13, 13, 14, 14, 14, 17, 17, 17, 17, 18, 18, 18, 18], BLACKSMALL = BLACKBIG.map((t) => t - 10);
@@ -58,7 +58,7 @@ const G = (kind, t, n) => ({ kind, cards: Array(n).fill(t), hu: 0 });
 const pp = (groups, hu) => E.qidongScore({ groups, hu, card: groups[groups.length - 1].cards[0] }, { src: 'flip' });
 const isPP = (q) => names(q).filter((n) => n === '碰碰胡3');   // these hands may be 黑胡 too: only 碰碰胡 is looked at
 const TRIP = [G('pao', 5, 4), G('pao', 16, 4), G('peng', 19, 3), G('pair', 8, 2), G('peng', 10, 3)];
-eq('碰碰胡: 跑, 跑, 碰, 将, 碰: 18 胡 = 5 囤 × 3', [names(pp(TRIP, 18)), pp(TRIP, 18).unit], [['碰碰胡3'], 15]);
+eq('[QD.pengpeng] 碰碰胡: 跑, 跑, 碰, 将, 碰: 18 胡 = 5 囤 × 3', [names(pp(TRIP, 18)), pp(TRIP, 18).unit], [['碰碰胡3'], 15]);
 eq('碰碰胡: 坎, 偎, 提, 碰, 坎', isPP(pp([G('kan', 2, 3), G('wei', 3, 3), G('ti', 14, 4), G('peng', 17, 3), G('pair', 0, 2)], 18)), ['碰碰胡3']);
 eq('碰碰胡: five triplets, no pair', isPP(pp([G('kan', 2, 3), G('kan', 3, 3), G('peng', 14, 3), G('peng', 17, 3), G('wei', 0, 3)], 12)), ['碰碰胡3']);
 for (const kind of ['seq', 'jiao', 'chi', 'loose']) eq('one ' + kind + ' group: no 碰碰胡', isPP(pp([G('kan', 2, 3), { kind, cards: [2, 3, 4], hu: 0 }, G('peng', 14, 3), G('peng', 17, 3), G('wei', 15, 3)], 12)), []);
@@ -73,12 +73,12 @@ eq('opening 3 提 with two single cards left: no 碰碰胡', isPP(E.qidongScore(
 eq('一点红 one share: 6 胡 = 1 × 3', sc(1, 6).unit, 3);
 eq('大红 one share: 9 胡 = 2 × 5', sc(10, 9).unit, 10);
 // the worked examples of the spec, as one share
-eq('9 胡, 自摸: 2 × 2 = 4', [names(sc(2, 9, { src: 'self' })), sc(2, 9, { src: 'self' }).unit], [['自摸2'], 4]);
+eq('[QD.zimo] 9 胡, 自摸: 2 × 2 = 4', [names(sc(2, 9, { src: 'self' })), sc(2, 9, { src: 'self' }).unit], [['自摸2'], 4]);
 eq('12 胡, 黑胡, 自摸: 3 × (5 + 2) = 21', [names(sc(0, 12, { src: 'self' })), sc(0, 12, { src: 'self' }).fan, sc(0, 12, { src: 'self' }).unit], [['黑胡5', '自摸2'], 7, 21]);
 eq('9 胡, 一点红, 放炮, 2 醒: (2 + 2) × 3 = 12', [sc(1, 9, { src: 'discard', xing: 2 }).xingTun, sc(1, 9, { src: 'discard', xing: 2 }).unit], [2, 12]);
 eq('15 胡, 大红, 1 醒: (4 + 1) × 5 = 25', sc(10, 15, { xing: 1 }).unit, 25);
-eq('天胡 9 胡 黑胡: 2 × (5 + 5) = 20, 自摸 is not added', [names(sc(0, 9, { src: 'self', tian: true })), sc(0, 9, { src: 'self', tian: true }).unit], [['天胡5', '黑胡5'], 20]);
-eq('地胡 on the own flip, 6 胡: 1 × 5 = 5, 自摸 is not added', [names(sc(2, 6, { src: 'self', di: true })), sc(2, 6, { src: 'self', di: true }).unit], [['地胡5'], 5]);
+eq('[QD.tian] 天胡 9 胡 黑胡: 2 × (5 + 5) = 20, 自摸 is not added', [names(sc(0, 9, { src: 'self', tian: true })), sc(0, 9, { src: 'self', tian: true }).unit], [['天胡5', '黑胡5'], 20]);
+eq('[QD.di] 地胡 on the own flip, 6 胡: 1 × 5 = 5, 自摸 is not added', [names(sc(2, 6, { src: 'self', di: true })), sc(2, 6, { src: 'self', di: true }).unit], [['地胡5'], 5]);
 eq('地胡 on a discard, 6 胡, 一点红: 1 × (5 + 3) = 8', [names(sc(1, 6, { src: 'discard', di: true })), sc(1, 6, { src: 'discard', di: true }).unit], [['地胡5', '一点红3'], 8]);
 eq('天胡 of a player who is not the dealer (opening 3 提) is 天胡 alone, not 地胡 as well', names(sc(2, 27, { src: 'self', tian: true, di: true })), ['天胡5']);
 eq('the 醒 is added before the 番: (1 + 3) × 5, not 1 × 5 + 3', sc(0, 6, { xing: 3 }).unit, 20);
