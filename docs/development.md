@@ -178,7 +178,7 @@ GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏�
 
 | 触发 | 跑什么 |
 |---|---|
-| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十个任务，见下面“浏览器检查的分片”）。不跑 WebKit，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
+| PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十个任务，见下面“浏览器检查的分片”）；改了页面的 PR 另加 WebKit 的一个短任务 `ui (webkit, geometry)`（`GEOM_ONLY=1 node test/ui.js`：开始页每种开关状态和结果页在最紧的两种手机和电脑版上的几何，不打牌；Chromium 会把全角标点挤半个字、WebKit 不挤，一行字在 Chromium 放得下、在 WebKit 会折行，以前只有 `main` 的 WebKit 任务看得到）。WebKit 的完整检查不跑，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
 | 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新的那次跑的代码包含了前一次的提交；一次完整运行 20 个任务，正好占满免费账号能同时跑的数，连着合并两个 PR 不取消的话，期间所有 PR 的运行都要排队） |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
@@ -187,12 +187,15 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 
 | 改了什么 | 跑什么 |
 |---|---|
-| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js`、`ui.js`（`test/tutorial.js` 用正则读 `ui.js` 的源码） | `lint`、`engine (quick)`、Chromium |
-| 页面文件（`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`）、`test/ui*.js`（含分片表 `test/ui-shards.js`）、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
+| `engine.js`、`tutorial.js`、`stacks.js`、`view.js`、`saves.js`、`ui.js`（`test/tutorial.js` 用正则读 `ui.js` 的源码） | `lint`、`engine (quick)`、Chromium、WebKit 几何 |
+| 页面文件（`facade.js`、`lizhi.js`、`arrange.js`、`ting.js`、`fly.js`、`style.css`、`tutorial.css`、`index.html` 等顶层 `.js/.css/.html`） | `lint`、Chromium、WebKit 几何 |
+| `test/ui*.js`（含分片表 `test/ui-shards.js`）、`test/notrim.js`、`test/offline.js`、`test/fonts/` | `lint`、Chromium |
 | `test/` 下其余文件 | `lint`、`engine (quick)` |
 | `eslint.config.js`、`tsconfig.json` | 只跑 `lint` |
 | `package-lock.json`、`.github/workflows/ci.yml`、`.github/ci-tiers.sh` | 全部，和 `main` 一样（含 WebKit、完整量）：新版 Playwright 和 CI 自己的改动，要在合并前就跑一遍 `main` 会跑的东西 |
-| `package.json`、`.github/` 下其余文件、不认识的文件或目录 | `lint`、`engine (quick)`、Chromium（多跑一遍好过漏掉） |
+| `package.json`、`.github/` 下其余文件、不认识的文件或目录 | `lint`、`engine (quick)`、Chromium、WebKit 几何（多跑一遍好过漏掉） |
+
+`test/ci-tiers.js`（不开浏览器，`npm test` 和 `test/quick.js` 里有）拿几组改动的文件名跑 `.github/ci-tiers.sh`，核对上面这张表的几行（预期是手写的）；改分档时先在那里写上新的预期。一个 PR 最多 14 个任务（changes、lint、engine、Chromium 十个、WebKit 几何），低于 20 个的上限。
 
 没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
 
