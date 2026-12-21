@@ -35,24 +35,14 @@ const RUNS = [
   { name: 'lengjiang-strict-decline', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30, pass: 0.3, rounds: 1000 },
   { name: 'qidong-decline', opts: { mode: 'qidong' }, huang: 0, fine: 0, pass: 0.3, rounds: 1000 }
 ];
-// 祁东 囤 × 番, worked out here from the winning hand and from what this file saw happen (not read from the engine's own result):
-// 囤 = floor((胡息 - 3) / 3), + 1 囤 per card of the hand that matches the 醒 card, × the 番 of the 名堂 added up (1 without any).
-// seen: tian (nothing was flipped or discarded before the win), di (地胡: the winner is not the dealer and wins on the first card that came out in the round).
-const isRed = (t) => t % 10 === 1 || t % 10 === 6 || t % 10 === 9;
+// 祁东 囤 × 番, worked out from the winning hand and from what this file saw happen (not read from the engine's own result) by test/score-spec.js, the
+// independent scoring that test/flow.js checks against too. seen: tian (nothing was flipped or discarded before the win), di (地胡: the winner is not the dealer
+// and wins on the first card that came out in the round), lz2 (两立直, checked on its own below).
+const spec = require('./score-spec.js');
 function qidongShare(r, seen) {
-  const cards = [].concat(...r.h.groups.map((x) => x.cards)), reds = cards.filter(isRed).length, ids = [];
-  if (seen.tian) ids.push(['tian', 5]); else if (seen.di) ids.push(['di', 5]);
-  if (reds === 0) ids.push(['hei', 5]);
-  if (reds >= 10) ids.push(['dahong', 5]);
-  if (reds === 1) ids.push(['yidianhong', 3]);
-  if (cards.every((t) => t >= 10)) ids.push(['quanda', 3]);
-  if (cards.every((t) => t < 10)) ids.push(['quanxiao', 3]);
-  const rest = r.h.groups.filter((x) => !(x.cards.length >= 3 && x.cards.every((t) => t === x.cards[0])));
-  if (rest.length === 0 || (rest.length === 1 && rest[0].cards.length === 2 && rest[0].cards[0] === rest[0].cards[1])) ids.push(['pengpeng', 3]);
-  if (seen.lz2) ids.push(['lianglizhi', 2]);
-  if (r.src === 'self' && !seen.tian && !seen.di) ids.push(['zimo', 2]);      // 天胡 and 地胡 do not stack 自摸
-  const xing = r.xing ? cards.filter((t) => t === r.xing.card).length : 0;
-  return { unit: (Math.floor((r.h.hu - 3) / 3) + xing) * (ids.reduce((a, x) => a + x[1], 0) || 1), ids: ids.map((x) => x[0]) };
+  const xing = r.xing ? [].concat(...r.h.groups.map((x) => x.cards)).filter((t) => t === r.xing.card).length : 0;
+  const q = spec.qidong({ h: r.h, src: r.src }, { tian: seen.tian, di: seen.di, lz2: seen.lz2, xing });
+  return { unit: q.units, ids: q.ids };
 }
 async function run(variant) {
   const mode = variant.name, ROUNDS = Math.min(ROUNDS0, variant.rounds || ROUNDS0);

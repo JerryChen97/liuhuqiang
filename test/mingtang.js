@@ -14,19 +14,19 @@ const pad = (gs, hu) => { const h = hand(gs); h.hu = hu; return h; }; // set the
 // one hand per 名堂 (black filler: 一 三 四 五 八 九 are 0 2 3 4 7 8)
 const BLACK = () => [G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('kan', [17, 17, 17], 6), G('seq', [2, 3, 4]), G('pair', [8, 8])];
 let r = mt(pad(BLACK(), 18));
-eq('乌胡', ids(r), ['wuhu']); eq('乌胡 = 100', r.x, 100);
+eq('[LJ.wuhu] 乌胡', ids(r), ['wuhu']); eq('乌胡 = 100', r.x, 100);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('pao', [11, 11, 11, 11], 9), G('seq', [2, 3, 4]), G('pair', [7, 7])], 36));
-eq('十三红 (13 red cards)', ids(r), ['shisanhong']); eq('十三红 = 100', r.x, 100);
+eq('[LJ.shisanhong] 十三红 (13 red cards)', ids(r), ['shisanhong']); eq('十三红 = 100', r.x, 100);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('seq', [0, 1, 2]), G('seq', [2, 3, 4]), G('pair', [7, 7])], 22));
-eq('红胡 (10 red cards)', ids(r), ['honghu']); eq('红胡 ×2', r.x, 44);
+eq('[LJ.honghu] 红胡 (10 red cards)', ids(r), ['honghu']); eq('红胡 ×2', r.x, 44);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('kan', [11, 11, 11], 6), G('pair', [7, 7])], 22));
 eq('12 red cards is still 红胡', ids(r).includes('honghu') && !ids(r).includes('shisanhong'), true);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('kan', [11, 11, 11], 6), G('seq', [16, 17, 18]), G('pair', [7, 7])], 22));
 eq('13 red cards (4 red melds + one red card) is 十三红', ids(r).includes('shisanhong'), true);
 r = mt(pad([G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('seq', [4, 5, 6]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [13, 14, 15]), G('pair', [8, 8])], 17));
-eq('一点珠 (exactly one red card)', ids(r), ['yidianhong']); eq('一点珠 ×2', r.x, 34);
+eq('[LJ.yidianzhu] 一点珠 (exactly one red card)', ids(r), ['yidianhong']); eq('一点珠 ×2', r.x, 34);
 r = mt(pad([G('seq', [1, 6, 9], 3), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [3, 4, 5]), G('pair', [8, 8])], 17));
-eq('一块匾 (one all-red 门子)', ids(r), ['yikuaibian']); eq('一块匾 ×2', r.x, 34);
+eq('[LJ.yikuaibian] 一块匾 (one all-red 门子)', ids(r), ['yikuaibian']); eq('一块匾 ×2', r.x, 34);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('pair', [11, 11]), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [13, 14, 15])], 17));
 eq('two red 门子 is not 一块匾', ids(r).includes('yikuaibian'), false);
 r = mt(pad([G('pair', [1, 1]), G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [3, 4, 5]), G('kan', [17, 17, 17], 6)], 17));
@@ -68,9 +68,9 @@ eq('一块匾: an all-red 门子 and a red 将 (5 red cards) is not one', [ids(r
 r = mt(pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), 17), { src: 'self', deckLeft: 0 });
 eq('一块匾 · 自摸 · 海底: 17 × 2 × 2 × 2', [ids(r), r.x], [['haidi', 'yikuaibian', 'zimo'], 136]);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('seq', [2, 3, 4]), G('kan', [0, 0, 0], 3), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 30));
-eq('大卡胡 (30 胡) = 100', ids(r).includes('sanshihu') && r.x >= 100, true);
+eq('[LJ.dakahu] 大卡胡 (30 胡) = 100', ids(r).includes('sanshihu') && r.x >= 100, true);
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('seq', [2, 3, 4]), G('kan', [0, 0, 0], 3), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 20));
-eq('卡胡 (20 胡) ×2', ids(r).includes('kahu') && r.x === 40, true);
+eq('[LJ.kahu] 卡胡 (20 胡) ×2', ids(r).includes('kahu') && r.x === 40, true);
 // the 胡息 line must be exact: 21 or 29 胡 is not a 名堂
 r = mt(pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('seq', [2, 3, 4]), G('kan', [0, 0, 0], 3), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 21));
 eq('21 胡 has no 卡胡', ids(r).includes('kahu'), false);
@@ -78,13 +78,13 @@ eq('21 胡 has no 卡胡', ids(r).includes('kahu'), false);
 // how the context changes things
 const plain = pad([G('kan', [1, 1, 1], 3), G('kan', [11, 11, 11], 6), G('kan', [16, 16, 16], 6), G('seq', [2, 3, 4]), G('seq', [3, 4, 5]), G('seq', [12, 13, 14]), G('pair', [7, 7])], 17);
 eq('plain win on a discard has no 名堂 beyond the reds', ids(mt(plain)).filter((x) => x !== 'honghu').length, 0);
-eq('自摸 doubles', ids(mt(plain, { src: 'self' })).includes('zimo'), true);
+eq('[LJ.zimo] 自摸 doubles', ids(mt(plain, { src: 'self' })).includes('zimo'), true);
 eq('堂出 (another player\'s flip) is not 自摸', ids(mt(plain, { src: 'flip' })).includes('zimo'), false);
-eq('海底 on a flip', ids(mt(plain, { src: 'flip', deckLeft: 0 })).includes('haidi'), true);
+eq('[LJ.haidi] 海底 on a flip', ids(mt(plain, { src: 'flip', deckLeft: 0 })).includes('haidi'), true);
 eq('海底 on an own flip', ids(mt(plain, { src: 'self', deckLeft: 0 })).includes('haidi'), true);
 eq('no 海底 on a discard', ids(mt(plain, { src: 'discard', deckLeft: 0 })).includes('haidi'), false);
 r = mt(plain, { src: 'self', tian: true, deckLeft: 19 });
-eq('天胡 = 100, and no 自摸 on top', [ids(r).includes('tian'), ids(r).includes('zimo'), r.x], [true, false, 100]);
+eq('[LJ.tian] 天胡 = 100, and no 自摸 on top', [ids(r).includes('tian'), ids(r).includes('zimo'), r.x], [true, false, 100]);
 r = mt(plain, { src: 'discard', di: true });
 eq('地胡 = 100', [ids(r).includes('di'), r.x], [true, 100]);
 r = mt(plain, { src: 'self', di: true });
@@ -197,7 +197,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.dealer = 2; w.nDiscards = 2; res = await w.win(1, plain, 'discard', 2); eq('the second discard is no 地胡', res.unit, 17);
   w.dealer = 1; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2); eq('the dealer never has 地胡 (here the winner is the dealer)', res.unit, 17);
   w.nDiscards = 0; res = await w.win(0, plain, 'self', 0, { tian: true }); eq('天胡 = 100, paid by nobody', [res.unit, res.pays], [100, [100, 0, 0]]);
-  w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('大炮: 地胡 with 一点珠 is still 100 on both sides (dapao 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
+  w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('[LJ.di] 大炮: 地胡 with 一点珠 is still 100 on both sides (dapao 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
   // the dealer had two 提 and discarded nothing: the round's first card is flipped from the deck. Nobody discarded it, so the winner gains the fixed 100 and nobody loses
   w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(2, plain, 'flip', 1);
   eq('地胡 on the round\'s first card, which seat 1 flipped: 100, nobody pays', [res.unit, res.pays, res.mingtang.names.map((n) => n.id)], [100, [0, 0, 100], ['di']]);
