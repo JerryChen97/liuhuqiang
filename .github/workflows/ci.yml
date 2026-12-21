@@ -15,11 +15,13 @@ on:
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
   contents: read
-# A newer push to the same pull request cancels the older run. Runs on main, the nightly run and manual runs are never cancelled,
-# and neither is a pull request run by a label other than `full` (that run does nothing, so it gets a group of its own).
+# A newer push to the same pull request cancels the older run, and a newer push to main cancels the older run on main: a full run is 20 jobs, the most
+# a free account runs at the same time, so two merges in a row would otherwise run 40 jobs and hold every pull request behind them. The newer run checks
+# both commits' code (the second is built on the first). The nightly run and manual runs are never cancelled, and neither is a pull request run by a label
+# other than `full` (that run does nothing, so it gets a group of its own).
 concurrency:
-  group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
 jobs:
   # Decides what the other jobs run (.github/ci-tiers.sh, table in docs/development.md): the full suite (main, nightly, manual, `full` label),
   # or for a pull request what its changed files can affect, quick size, Chromium only. A job that is not needed shows as skipped, not failed.
@@ -33,6 +35,7 @@ jobs:
       lint: ${{ steps.tiers.outputs.lint }}
       parts: ${{ steps.tiers.outputs.parts }}
       browsers: ${{ steps.tiers.outputs.browsers }}
+      webkit_geom: ${{ steps.tiers.outputs.webkit_geom }}
       pw: ${{ steps.pw.outputs.version }}
     steps:
       - uses: actions/checkout@v7
@@ -158,17 +161,47 @@ jobs:
           name: screenshots-${{ matrix.browser }}-${{ matrix.script }}
           path: test-output
           if-no-files-found: ignore
+  # A pull request that changes the page (not the full suite, where WebKit runs whole): WebKit's geometry check alone, GEOM_ONLY=1 node test/ui.js
+  # (the start page in every state and the result pages, on the two tightest phones and the desktop; no games played). Chromium squeezes full-width
+  # punctuation and WebKit does not, so a line that fits in Chromium can wrap in WebKit: before this job, only main's WebKit jobs saw that.
+  ui-webkit-geom:
+    name: ui (webkit, geometry)
+    needs: changes
+    if: ${{ needs.changes.outputs.webkit_geom == 'true' }}
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.changes.outputs.pw }}-noble
+      options: --user 1001
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Geometry checks (webkit)
+        run: node test/ui.js
+        env:
+          BROWSERS: webkit
+          GEOM_ONLY: '1'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screenshots-webkit-geometry
+          path: test-output
+          if-no-files-found: ignore
   # The one result to look at: green when every job that ran passed. Jobs that were not needed are skipped, which is fine.
   ci:
     name: ci
-    needs: [changes, lint, engine, ui]
+    needs: [changes, lint, engine, ui, ui-webkit-geom]
     if: ${{ always() && (github.event.action != 'labeled' || github.event.label.name == 'full') }}
     runs-on: ubuntu-latest
     steps:
       - name: Every job that ran passed
         run: |
-          echo "changes: ${{ needs.changes.result }}, lint: ${{ needs.lint.result }}, engine: ${{ needs.engine.result }}, ui: ${{ needs.ui.result }}"
+          echo "changes: ${{ needs.changes.result }}, lint: ${{ needs.lint.result }}, engine: ${{ needs.engine.result }}, ui: ${{ needs.ui.result }}, ui-webkit-geom: ${{ needs.ui-webkit-geom.result }}"
           case "${{ needs.changes.result }}" in success) ;; *) exit 1 ;; esac
-          for r in ${{ needs.lint.result }} ${{ needs.engine.result }} ${{ needs.ui.result }}; do
+          for r in ${{ needs.lint.result }} ${{ needs.engine.result }} ${{ needs.ui.result }} ${{ needs.ui-webkit-geom.result }}; do
             case "$r" in success|skipped) ;; *) exit 1 ;; esac
           done
