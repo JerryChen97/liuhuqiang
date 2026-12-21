@@ -226,19 +226,29 @@ async function games(opts, rounds, seed) {
   });
   return Object.assign(st, { hash: H.digest('hex') });
 }
+// node test/lj-penalty.js [size]: size is the share of these rounds to play (default 1; test/quick.js passes 0.1). A seeded game's first rounds are the same whatever
+// the count, so each size has hashes of its own: MAIN_QUICK was taken by PRINT=1 node test/lj-penalty.js 0.1 on an engine that passed MAIN, and pins the start of the same games.
+// A deliberate change of these games takes both again (PRINT=1 node test/lj-penalty.js and PRINT=1 node test/lj-penalty.js 0.1).
+const MAIN_QUICK = {
+  qidong: 'ba99e105aaed8dc067456ce71ff5912f8c8adb9d5316ca28138f29418acc3057', 'qidong-must-pao': '19860f84750818373c547fb937f5ad651028886b383c440036ddd33a7ff146ea', 'qidong-single-nofang': '27264583fc95cbc2f00172f6e54b3010378d5a7e25e6c4df16aecbd92d6d18c9',
+  'lengjiang-as-main': '2d1a72821a3d2a1d7e75387fd7786ea421b0ab020d13f008768273d9c56a7158', 'lengjiang-strict-as-main': 'a7f3bccc6b39f6d6cff5640cf0c25707dc78530bd618ed03f57807c2a0313999'
+};
+const SIZE = process.argv[2] == null ? 1 : +process.argv[2], WANT = { 1: MAIN, 0.1: MAIN_QUICK }[SIZE];
 async function sameAsMain() {
+  if (!WANT) { eq('size ' + process.argv[2] + ': there are hashes for the sizes 1 and 0.1 only', false, true); return; }
   for (const name of Object.keys(SEEDED)) {
-    const [opts, R] = SEEDED[name], x = await games(opts, R, 20261230);
+    const opts = SEEDED[name][0], R = Math.round(SEEDED[name][1] * SIZE), x = await games(opts, R, 20261230);
     if (process.env.PRINT) { console.log("  '" + name + "': '" + x.hash + "',", JSON.stringify(x)); continue; }
-    eq(name + ', ' + R + ' seeded rounds: questions, events, results and scores hash as on main', x.hash, MAIN[name]);
+    eq(name + ', ' + R + ' seeded rounds: questions, events, results and scores hash as on main', x.hash, WANT[name]);
     eq(name + ': no penalty anywhere', [x.fined, x.finedRounds], [0, 0]);
     // the comparison saw what 放炮不胡罚 is about: wins on discards that were declined, by the person's seat too (and, where the round can be drawn, drawn rounds)
-    eq(name + ': declined wins on a discard came up, at seat 0 too' + (opts.mustHuDiscard ? ' (none: 放炮必胡)' : ''), [x.passedDiscard > 5, x.passedBySeat0 > 0], opts.mustHuDiscard ? [false, false] : [true, true]);
+    // (full size only: a tenth of the rounds pins the same games, but is too short to be sure to meet every situation; npm test checks that they came up)
+    if (SIZE === 1) eq(name + ': declined wins on a discard came up, at seat 0 too' + (opts.mustHuDiscard ? ' (none: 放炮必胡)' : ''), [x.passedDiscard > 5, x.passedBySeat0 > 0], opts.mustHuDiscard ? [false, false] : [true, true]);
   }
   if (process.env.PRINT) return;
   // 冷江 as it is played now is not main's game: the same seed, penalties on. The fines counted here by the rule (a declined discard, not at the 底牌) are the ones the engine made.
-  const now = await games({ mode: 'lengjiang' }, 600, 20261230);
-  eq('冷江 as it is played now, 600 seeded rounds: another game than on main, with penalties and drawn rounds in it', [now.hash !== MAIN['lengjiang-as-main'], now.fined > 5, now.huang > 0], [true, true, true]);
+  const now = await games({ mode: 'lengjiang' }, Math.round(600 * SIZE), 20261230);
+  eq('冷江 as it is played now, ' + Math.round(600 * SIZE) + ' seeded rounds: another game than on main, with penalties and drawn rounds in it', [now.hash !== WANT['lengjiang-as-main'], SIZE < 1 || now.fined > 5, SIZE < 1 || now.huang > 0], [true, true, true]);
   eq('冷江 as it is played now: one penalty for every declined win on a discard that was not at the 底牌', now.fined, now.passedDiscard - now.lastCardFree);
 }
 
