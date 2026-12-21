@@ -1203,6 +1203,25 @@ const spotText = (st, field) => {
   return m ? TU.fmt((st.wrong || {})[m[1]] || '') : null;
 };
 const stepByKey = (k) => { const m = /^(\w+)#(\d+)$/.exec(k), l = m && ALL_LESSONS().find((x) => x.id === m[1]); return l && l.steps[+m[2] - 1]; };
+// 数字牌面（faces.js 的 intl）：教程里说到牌的地方要跟着牌面写成 1..10 / I..X，不再写汉字。牌名在课文里写成 {c:二七十}，fmt 按当时的牌面换。
+// 这里在 Node 里把牌面设成 intl 再 fmt 每一段会显示的文字（说明、标题、答对答错的话、提示、对比卡、按钮），要求：
+//   一个大字（壹..拾）都不剩（这些字只当牌名用）；不剩两张以上连写的小字（十三红 这个名堂名除外）；不剩前后是空格或标点的单个小字（（一）这种编号除外）；
+//   汉字牌面下 fmt 的结果和去掉 {c:…} 记号的原文一样（汉字牌面一个字都不变）；第一课第一步写成 小字 1 到 10，大字 I 到 X。
+function checkFaceText() {
+  const F = require('../faces.js'), shown = (s) => [s.title].concat(s.text, cmpCells(s), [].concat(...(s.scene || []).filter((x) => x.pick).map((x) => x.pick.map((o) => o[1]))), s.ok || [], s.hint || [], Object.values(s.wrong || {}));
+  const all = []; ALL_LESSONS().forEach((l) => { all.push([l.id, l.title], [l.id, l.blurb]); l.steps.forEach((s, i) => shown(s).forEach((t) => all.push([l.id + '#' + (i + 1), t]))); });
+  for (const [where, t] of all) if (TU.fmt(t) !== TU.fmt(t.replace(/\{c:([^}]*)\}/g, '$1'))) fail('faces ' + where, '汉字 faces change the text: ' + TU.fmt(t));
+  global.FACE = 'intl'; global.FACE_LABELS = F.FACE_LABELS;
+  try {
+    for (const [where, t] of all) {
+      const x = TU.fmt(t), big = x.match(/[壹贰叁肆伍陆柒捌玖拾]/), run = (x.match(/[一二三四五六七八九十]{2,}/g) || []).filter((r) => r !== '十三'),
+        one = (x.match(/(?:^|[\s、：，])[一二三四五六七八九十](?=[\s，。、；）]|$)/g) || []);
+      if (big || run.length || one.length) fail('faces ' + where, '数字 faces still name cards in Chinese (' + [].concat(big ? big[0] : [], run, one.map((o) => o.trim())).join(' ') + '): ' + x);
+    }
+    const first = TU.fmt(TU.LESSONS[0].steps[0].text[0]);
+    if (first.indexOf('小字 1 到 10') < 0 || first.indexOf('大字 I 到 X') < 0) fail('faces tiles#1', '数字 faces: the first step reads ' + first);
+  } finally { delete global.FACE; delete global.FACE_LABELS; }
+}
 function checkSpots() {
   for (const [key, sp] of Object.entries(SPOTS)) {
     const m = /^(\S+) (\S+)$/.exec(key), st = m && stepByKey(m[1]), t = st ? spotText(st, m[2]) : null;
@@ -1413,7 +1432,7 @@ function checkFactText() {
   // 前三课的小改：每处钉在它所在的那一步
   for (const [k, res] of Object.entries(STEP_PHRASES)) res.forEach((re) => { if (!re.test(stepText[k] || '')) fail('step phrases ' + k, 'this step no longer says ' + re); });
   // 按位置钉住的句子、术语的解释、“有 N 件事”、文字和场景的对应、开局页的四个开关、断言自己的文字
-  checkSpots(); checkTerms(); checkCount(); checkPickText(); checkSceneWords(); checkSwitchText(); checkFactText();
+  checkSpots(); checkTerms(); checkCount(); checkPickText(); checkSceneWords(); checkSwitchText(); checkFactText(); checkFaceText();
   // “第 N 课”指的是真讲碰、吃、偎、提、跑的那一课
   for (const [k, t] of Object.entries(stepText)) for (const m of t.matchAll(/第 (\d+) 课/g)) { const tgt = L[+m[1] - 1]; if (!tgt || !['peng', 'chi', 'wei', 'ti', 'pao'].every((f) => tgt.steps.some((s) => s.facts.indexOf(f) >= 0))) fail(k, '第 ' + m[1] + ' 课 is not the lesson that teaches 碰、吃、偎、提、跑'); }
   // 第 3 课副标题：写的是课文里用的词（翻牌、拿牌、打牌），不再有“抢牌”
@@ -1524,7 +1543,7 @@ function checkFactText() {
       const c = rig({ 0: { hand: f } }); await c.g.react(3, t, 'flip');
       eq(where + ' press: after seat 0 dropped a 三 itself, 上家\'s 三 is not asked about; without that it would be', [asks(r, 'chi') ? 'ask' : 'no', asks(c, 'chi') ? 'ask' : 'no'], [SPEC[2], 'ask']); }
     { const st = stepAt(3), f = fanOf(st), t = cOf(st), where = 'pitfalls#3';          // 放过 三 之后翻出 叁
-      eq(where + ' press: the hand has 14 cards, 肆伍 among them, the card is the big 叁 and the text passes the small 三', [tl(f).length, f.split('|').indexOf('肆伍') >= 0, nm(t), /你放过了小字 三/.test(st.text.join(''))], [14, true, '叁', true]);
+      eq(where + ' press: the hand has 14 cards, 肆伍 among them, the card is the big 叁 and the text passes the small 三', [tl(f).length, f.split('|').indexOf('肆伍') >= 0, nm(t), /你放过了小字 三/.test(TU.fmt(st.text.join('')))], [14, true, '叁', true]);
       const r = rig({ 0: { hand: '四五' + junk(12, tl('三')[0]) } }); await r.g.react(3, tl('三')[0], 'flip');          // 座位 0 先对小字 三 按“过”
       eq(where + ' press: the small 三 asked seat 0 first (that is the 过)', r.asked.map((a) => a.q + a.p), ['chi0']);
       r.g.players[0].hand = hand0(f); r.asked.length = 0; await r.g.react(3, t, 'flip');

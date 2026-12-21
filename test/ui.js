@@ -1895,6 +1895,12 @@ async function facesPage(browser, name, w, h, isPhone) {
   await pg.goto(URL + '&faces=intl'); await pg.waitForTimeout(250); r = await pg.evaluate(FACE_READ);
   if (r.face !== 'intl' || r.stored !== null) fail(tag, '?faces=intl with nothing stored: ' + JSON.stringify(r));
   await checkPanel(pg, tag, 'start page with the 牌面 row');
+  // the tutorial follows the faces: with 数字 its words name the cards 1..10 / I..X (test/tutorial.js checks every step; here the page itself)
+  const tut = await pg.evaluate(async () => {
+    const w = (ms) => new Promise((r) => setTimeout(r, ms)); TUT.open(); await w(150);
+    document.querySelector('#tut [data-tact=lesson][data-i="0"]').click(); await w(150);
+    const card = document.querySelector('#tut .tcard'); return card ? card.textContent : null; });
+  if (!tut || tut.indexOf('小字 1 到 10') < 0 || tut.indexOf('大字 I 到 X') < 0 || /[壹贰叁肆伍陆柒捌玖拾]/.test(tut)) fail(tag, 'tutorial with 数字 faces, lesson 1 step 1 reads ' + JSON.stringify(tut));
   await ctx.close();
 }
 async function facesChecks(browser, name) {
