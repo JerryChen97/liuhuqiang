@@ -9,6 +9,22 @@ const eq = (name, got, want) => { checks++; const a = JSON.stringify(got), b = J
 const ok = (name, cond, ...more) => { checks++; if (!cond) fail(name, ...more); };
 const throws = (f) => { try { f(); return false; } catch (e) { return true; } };
 
+// ---- check() with CASE: only the checks whose name contains it are run, counted and printed; the others pass without counting ----
+{
+  const log = console.log, lines = [], exitBefore = process.exitCode, caseBefore = process.env.CASE;
+  console.log = (...a) => lines.push(a.join(' '));
+  let r;
+  try {
+    process.env.CASE = 'QD.hei';
+    const c = kit.check();
+    r = { e1: c.eq('[QD.hei] wrong', 1, 2), e2: c.eq('[QD.dahong] wrong, filtered out', 1, 2), o1: c.ok('[QD.hei] right', true), o2: c.ok('other, filtered out', false) };
+    r.counts = [c.checks, c.fails];
+  } finally { console.log = log; process.exitCode = exitBefore; if (caseBefore === undefined) delete process.env.CASE; else process.env.CASE = caseBefore; }
+  eq('check with CASE: eq and ok return whether it passed; a filtered-out check counts as passed', [r.e1, r.e2, r.o1, r.o2], [false, true, true, true]);
+  eq('check with CASE: only the matching checks are counted', r.counts, [2, 1]);
+  eq('check with CASE: only the matching failure is printed', lines, ['FAIL [QD.hei] wrong: got 1, want 2']);
+}
+
 // ---- check(): counts, FAIL lines, limit, width, done's lines and exit code ----
 {
   const log = console.log, lines = [], exitBefore = process.exitCode;
