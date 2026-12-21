@@ -75,7 +75,7 @@ const names = (r) => (r && r.qd ? r.qd.names.map((n) => n.name) : null);
   // 冷江 is scored by 放炮罚: no 两立直 whatever the wait (its 名堂 are another set; the hand there is 20 cards, so the seat is set up as waiting by hand)
   { const { g } = table({ mode: 'lengjiang' }, [{}, { hand: WAIT, lzWait: W_MASK }]);
     const qd = E.qidongScore({ hu: 9, groups: [{ cards: tl('壹贰叁一二三四五六七八九十十拾') }] }, { src: 'discard', lz2: true });
-    eq('qidongScore with lz2: the 名堂 is 两立直, 2 番', [qd.names.map((n) => [n.id, n.fan]), qd.fan], [[['lianglizhi', 2]], 2]);
+    eq('[QD.lianglizhi] qidongScore with lz2: the 名堂 is 两立直, 2 番', [qd.names.map((n) => [n.id, n.fan]), qd.fan], [[['lianglizhi', 2]], 2]);
     const di = E.qidongScore({ hu: 9, groups: [{ cards: tl('壹贰叁一二三四五六七八九十十拾') }] }, { src: 'discard', lz2: true, di: true });
     eq('qidongScore with lz2 on 地胡: only 地胡 (it already pays for being ready that early)', di.names.map((n) => n.id), ['di']);
     eq('a 冷江 game: the win names no 两立直 (scored by 放炮罚)', g.scorer === E.SCORERS.fangpao, true); }

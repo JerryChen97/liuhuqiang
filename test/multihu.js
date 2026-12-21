@@ -206,24 +206,33 @@ async function games(opts, rounds, seed) {
   });
   return { hash: H.digest('hex'), multi, paoWins, wins };
 }
+// node test/multihu.js [size]: size is the share of these rounds to play (default 1; test/quick.js passes 0.1). A seeded game's first rounds are the same whatever
+// the count, so each size has hashes of its own: MAIN_QUICK was taken by PRINT=1 node test/multihu.js 0.1 on an engine that passed MAIN, and pins the start of the same games.
+// A deliberate change of these games takes both again (PRINT=1 node test/multihu.js and PRINT=1 node test/multihu.js 0.1).
+const MAIN_QUICK = {
+  qidong: '4c0df8c45d30297737d438de321354d402de7300902d1f00ca8e5ac6203b9a36', lengjiang: '201e5b0f515c29ee55b2c96934f019f646aaf816bd2f9b544d15b15e961605f2', 'qidong-must': '9624f9caa1cec4b7d912729f38ac697a11c7b4869ee9415991d728bdcc4cf625', 'lengjiang-strict': 'babaa541c16f941332abddcc115a7141215e123e416a4d7685575fed54769642'
+};
+const SIZE = process.argv[2] == null ? 1 : +process.argv[2], WANT = { 1: MAIN, 0.1: MAIN_QUICK }[SIZE];
 async function sameAsMain() {
+  if (!WANT) { eq('size ' + process.argv[2] + ': there are hashes for the sizes 1 and 0.1 only', false, true); return; }
   for (const name of Object.keys(SEEDED)) {
-    const R = SEEDED[name].mode === 'qidong' ? 1000 : 400;       // a 冷江 round takes five times as long
+    const R = Math.round((SEEDED[name].mode === 'qidong' ? 1000 : 400) * SIZE);       // a 冷江 round takes five times as long
     const off = await games(Object.assign({ multiHu: false }, SEEDED[name]), R, 20261208);
     if (process.env.PRINT) { console.log("  '" + name + "': '" + off.hash + "',", JSON.stringify({ wins: off.wins, paoWins: off.paoWins })); continue; }
-    eq(name + ' with 一炮多响 off, ' + R + ' seeded rounds: events, results and scores hash as on main', off.hash, MAIN[name]);
+    eq(name + ' with 一炮多响 off, ' + R + ' seeded rounds: events, results and scores hash as on main', off.hash, WANT[name]);
     eq(name + ' with 一炮多响 off: no round has two winners', off.multi, 0);
     // the same seed with the switch on must not be the same game, or the comparison above would prove nothing (and a round with two winners must have come up)
     const on = await games(Object.assign({ multiHu: true }, SEEDED[name]), R, 20261208);
-    eq(name + ' with 一炮多响 on: another game than on main, with rounds of two winners in it', [on.hash !== MAIN[name], on.multi > 0], [true, true]);
+    eq(name + ' with 一炮多响 on: another game than on main, with rounds of two winners in it', [on.multi === 0 || on.hash !== WANT[name], SIZE < 1 || on.multi > 0], [true, true]);
+    // (a tenth of the rounds may meet no round of two winners, and is then the same game: the full size must meet one)
     if (name === 'qidong') eq(name + ': the switch is on unless a game says otherwise (the default game is the game with it on)', (await games(SEEDED[name], R, 20261208)).hash, on.hash);
-    if (name === 'lengjiang') eq(name + ': the switch is off unless a game says otherwise (the default game is the game with it off: the game of main)', (await games(SEEDED[name], R, 20261208)).hash, MAIN[name]);
+    if (name === 'lengjiang') eq(name + ': the switch is off unless a game says otherwise (the default game is the game with it off: the game of main)', (await games(SEEDED[name], R, 20261208)).hash, WANT[name]);
   }
 }
 
 (async () => {
   if (!process.env.PRINT) await positions();
-  await sameAsMain();
+  if (!process.env.POSITIONS_ONLY) await sameAsMain();      // POSITIONS_ONLY=1: part 1 alone
   if (process.env.PRINT) return;
   process.exit(done({ name: 'multihu' }));
 })();

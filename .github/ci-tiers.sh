@@ -6,13 +6,11 @@
 #   webkit_geom=true|false   a pull request that changes the page: WebKit's short geometry check (GEOM_ONLY=1 node test/ui.js) as well, which sees the line
 #                     breaks only WebKit makes. Always false for the full suite, where WebKit runs whole.
 # Argument "full": everything, full size, Chromium and WebKit (main, the nightly run, manual runs, a pull request with the `full` label).
-# Argument "none": nothing (a nightly run when main has not changed).
 # No argument: reads the changed file names (one per line) on stdin, for a pull request: what those files can affect, quick size, Chromium only.
 # A file this script does not know about runs everything: the cost of a wrong guess is a longer run, not a missed check.
 lint=false engine=false ui=false geom=false full=false
 case "$1" in
   full) lint=true engine=true ui=true full=true ;;
-  none) ;;
   *)
     while IFS= read -r f; do
       case "$f" in

@@ -1,5 +1,5 @@
 // Shared helpers for the node checks in test/ (no browser, no dependencies). See docs/development.md, "测试工具 test/kit.js".
-//   check(o)          counting asserts: { eq, ok, fail, done, checks, fails }
+//   check(o)          counting asserts: { eq, ok, fail, done, checks, fails }; CASE=<text> in the environment counts only the checks whose name contains it
 //   hand(s), cards(s) cards written as characters: 一..十 are 0..9, 壹..拾 are 10..19 (engine.js numbers them so); spaces are ignored
 //   seeded(seed)      a mulberry32 stream, the same numbers as engine.js's mulberry32
 //   withRandom(r, fn) Math.random is r while fn runs (also while the promise fn returns is pending), and is put back afterwards whatever happens
@@ -25,8 +25,10 @@ function check(o) {
   const s = { checks: 0, fails: 0 };
   const cut = (x) => (x === undefined ? 'undefined' : x.length > width ? x.slice(0, width) : x);
   const fail = (...what) => { s.fails++; if (s.fails <= limit) console.log('FAIL', ...what); };
-  const eq = (name, got, want) => { s.checks++; const a = JSON.stringify(got), b = JSON.stringify(want); if (a !== b) fail(name + ': got ' + cut(a) + ', want ' + cut(b)); return a === b; };
-  const ok = (name, cond, ...more) => { s.checks++; if (!cond) fail(name, ...more); return !!cond; };
+  // CASE (environment): only the checks whose name contains it are counted and printed, e.g. CASE=QD.hei for one rule's cases (test/rule-ids.js); the rest pass uncounted
+  const only = process.env.CASE, skip = (name) => !!only && String(name).indexOf(only) < 0;
+  const eq = (name, got, want) => { if (skip(name)) return true; s.checks++; const a = JSON.stringify(got), b = JSON.stringify(want); if (a !== b) fail(name + ': got ' + cut(a) + ', want ' + cut(b)); return a === b; };
+  const ok = (name, cond, ...more) => { if (skip(name)) return true; s.checks++; if (!cond) fail(name, ...more); return !!cond; };
   const done = (how) => {
     const line = typeof how === 'function' ? how(s.checks, s.fails)
       : how && how.name ? (s.fails ? s.fails + ' failure(s) in ' + s.checks + ' checks' : how.name + ': all ' + s.checks + ' checks passed')

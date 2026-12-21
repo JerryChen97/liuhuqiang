@@ -17,8 +17,8 @@ const CHECKS = [
   ['qidong-mingtang.js'],
   ['flow.js', '0.4', '200'],     // rounds per variant; `npm test`: 2000
   ['pao.js'],
-  ['multihu.js'],
-  ['lj-penalty.js'],
+  ['multihu.js', '0.1'],         // share of its seeded rounds; `npm test`: 1 (the full 1000 and 400)
+  ['lj-penalty.js', '0.1'],      // share of its seeded rounds; `npm test`: 1 (3000 and 600)
   ['huang.js'],
   ['lianglizhi.js'],
   ['ting.js', '60'],             // rounds per variant; `npm test`: 600
@@ -30,6 +30,7 @@ const CHECKS = [
   ['scorer-same.js'],
   ['tutorial.js'],
   ['ui-shards.js'],          // no browser: every browser check is in exactly one CI job
+  ['rule-ids.js'],           // no browser: every rule id in docs/rules.md has a test case
   ['ci-tiers.js']            // no browser: what .github/ci-tiers.sh tells ci.yml to run, for a few lists of changed files
 ];
 // Every check of `npm test` must be in CHECKS, and nothing else: a check added to package.json is added here as well.

@@ -52,32 +52,8 @@ const VARIANTS = [
   // three players under 几胡几分 with 打明跑 and 翻醒: nobody plays this now, but the engine still has the path and it stays checked
   { name: 'lengjiang-share-mingpao-xing', opts: { mode: 'lengjiang', scoring: 'share', mingPao: true, xing: true } }
 ];
-const isRed = (t) => t % 10 === 1 || t % 10 === 6 || t % 10 === 9;
-// 放炮罚 win value: 名堂 double the 胡息 or make the win count as 100; everything stacks, at most 200
-function specFangpao(r, x) {
-  const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), reds = cards.filter(isRed).length, ids = [];
-  let hundred = false, mult = 1;
-  const h100 = (id) => { hundred = true; ids.push(id); }, x2 = (id) => { mult *= 2; ids.push(id); };
-  if (x.tian) h100('tian');
-  if (x.di) h100('di');
-  if (reds >= 13) h100('shisanhong'); else if (reds >= 10) x2('honghu');
-  if (reds === 0) h100('wuhu');
-  if (reds === 1) x2('yidianhong');
-  // 一块匾 (冷江's local rule: 只有一注牌为红色): all the red cards lie in one 门子, that 门子 has no black card in it, and it is not the 将.
-  // Written from that sentence and not from engine.js: the 将 is told apart by its size (the only group of two cards), not by the
-  // engine's kind label, and every kind of 门子 counts (一句话, 绞牌, 坎, 碰, 偎, 提, 跑, 吃). `kind` is only used for the counters.
-  const homes = new Set(); r.h.groups.forEach((gr, gi) => gr.cards.forEach((c) => { if (isRed(c)) homes.add(gi); }));
-  if (homes.size === 1) { const only = r.h.groups[[...homes][0]]; if (only.cards.length >= 3 && only.cards.every(isRed)) { x2('yikuaibian'); ids.push('yikuaibian:' + only.kind); } }
-  if (r.h.hu === 30) h100('sanshihu');
-  if (r.h.hu === 20) x2('kahu');
-  if (r.src !== 'discard' && x.deckLeft === 0) x2('haidi');
-  if (r.src === 'self' && !x.tian && !x.di) x2('zimo');      // 天胡 and 地胡 do not stack 自摸
-  // 大炮: a win on the round's first card (地胡) is a fixed 100 (dapao 200: 200 when the hand has 红胡, 十三红, 一点珠, 一块匾 or 乌胡), not doubled
-  if (x.di) return { units: x.dapao >= 200 && ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'].some((id) => ids.includes(id)) ? 200 : 100, ids, dapao: true };
-  return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
-}
-// 祁东 囤 × 番, written from the rule table and not from engine.js. x: tian (the win came before any card was flipped or discarded),
-// di (地胡: the winner is not the dealer and wins on the first card that came out in the round), xing (cards of the hand that match the 醒 card).
+// The scoring of a win (放炮罚 and 祁东 囤 × 番), written from the rule table and not from engine.js, is test/score-spec.js: test/sim.js checks against the same copy.
+const spec = require('./score-spec.js'), specFangpao = spec.fangpao, specQidong = spec.qidong;
 // the wait of a seat, written out here with test/hucheck.js: null when the hand is not at its waiting size, otherwise a bit mask of the cards that complete it by some way
 // with at least minHu 胡息, 过胡 or not (a card the seat holds four of cannot come; a 死手 waits on nothing). The engine's own is Game.waitMask.
 function specMask(pl) {
@@ -98,24 +74,6 @@ function lzSpec(p, discarded) {
   if (!z.open && z.wait < 0) return;
   if (m === null) { if (discarded) viol('lzDiscardSize', { p }); return; }
   if (z.open) { z.wait = m || -1; if (discarded) z.open = false; } else if (m !== z.wait) z.wait = -1;
-}
-function specQidong(r, x) {
-  const reds = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []).filter(isRed).length, ids = [];
-  let fan = 0;
-  if (x.tian) { fan += 5; ids.push('tian'); }
-  if (x.di && !x.tian) { fan += 5; ids.push('di'); }
-  if (reds === 0) { fan += 5; ids.push('hei'); }
-  if (reds >= 10) { fan += 5; ids.push('dahong'); }
-  if (reds === 1) { fan += 3; ids.push('yidianhong'); }
-  const cards = r.h.groups.reduce((a, gr) => a.concat(gr.cards), []), bigs = cards.filter((t) => t >= 10).length;
-  if (bigs === cards.length) { fan += 3; ids.push('quanda'); }
-  if (bigs === 0) { fan += 3; ids.push('quanxiao'); }
-  const seqs = r.h.groups.filter((gr) => !['kan', 'peng', 'wei', 'ti', 'pao'].includes(gr.kind));
-  if (seqs.length === 0 || (seqs.length === 1 && seqs[0].cards.length === 2 && seqs[0].cards[0] === seqs[0].cards[1])) { fan += 3; ids.push('pengpeng'); }
-  if (x.lz2 && !x.tian && !x.di) { fan += 2; ids.push('lianglizhi'); }
-  if (r.src === 'self' && !x.tian && !x.di) { fan += 2; ids.push('zimo'); }
-  const tun = Math.floor((r.h.hu - 3) / 3);
-  return { units: (tun + x.xing) * (fan || 1), tun, fan: fan || 1, ids };
 }
 let VAR;      // the variant being played (its `fine`)
 // 放炮不胡罚, from the rule: the 底牌 moment of a variant that has the fine
