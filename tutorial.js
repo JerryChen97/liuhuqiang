@@ -376,16 +376,16 @@
         { type: 'say', title: '桌型和起胡线', facts: ['qd_shape'],
           text: ['{name:qidong}：{n:qidong} 人，每人 {deal:qidong} 张，庄家多一张，共 {deal1:qidong} 张。', '胡息要够 {minHu:qidong}，才能胡。'],
           scene: [{ modes: ['qidong'], show: ['n', 'deal', 'dealer', 'minHu'] }] },
-        { type: 'say', title: '放炮', facts: ['fangpao'],
-          text: ['{name:qidong}里，别人打出的牌{fang:qidong}胡，这叫放炮。', '开局页上的“放炮”开关关掉以后，只能胡牌墩翻出来的牌。'] },
+        { type: 'say', title: '放炮和黄牌', facts: ['fangpao', 'weiting'],
+          text: ['{name:qidong}里，别人打出的牌{fang:qidong}胡，这叫放炮。', '开局页上的“放炮”开关关掉以后，只能胡牌墩翻出来的牌。', '没人胡就是黄牌。这时没听牌的人给每一家听牌的人各付 1 分，叫未听罚符；大家都听或都不听，谁也不付。听牌：再来一张牌就能胡。'] },
         { type: 'say', title: '胡牌之后翻醒', facts: ['xing'],
           text: ['{name:qidong}胡牌之后{xing:qidong}翻醒：从牌墩再翻一张牌，叫醒牌。', '胡牌的这手牌（桌上亮出的牌也算）里，和醒牌一样的牌有几张，就算几醒。每醒加 1 囤（囤是算分的单位，下一页讲）。', '胡的时候牌墩已经没有牌了，就拿胡的那张牌当醒牌。'] },
         { type: 'say', title: '打明跑', facts: ['mingpao', 'wei'],
           text: ['{name:qidong}{mingPao:qidong}打明跑：打出别人已经偎了的那张牌之后，打牌的人本局不能再吃、碰，但仍然可以胡，也仍然会被强制偎、跑、提。', '偎：自己翻出的牌，和手里的一对一样，三张一起亮在桌上。', '打明跑是这个游戏里设的做法，还没和祁东的实际打法核对。'] },
-        { type: 'say', title: '算分', facts: ['score'],
-          text: ['囤看胡息：6 到 8 胡 1 囤，每多 3 胡加 1 囤；每醒加 1 囤。', '番看名堂：天胡、地胡、黑胡、大红各 5 番，一点红、全大、全小、碰碰胡各 3 番，两立直、自摸 2 番；番数相加，没名堂算 1 番。', '一份 = （囤 + 醒加的囤）× 番。翻出的牌胡牌，别家各付一份；放炮的人付（人数减一）份。'] },
-        { type: 'recap', title: '这一课学了什么', facts: ['qd_shape', 'fangpao', 'xing', 'mingpao', 'score'],
-          text: ['{name:qidong}：{n:qidong} 人，每人 {deal:qidong} 张，庄家多一张，{minHu:qidong} 胡起胡。', '别人打出的牌{fang:qidong}胡；胡牌之后{xing:qidong}翻醒，每醒加 1 囤；{mingPao:qidong}打明跑。', '算分按囤乘番算：一份 = （囤 + 醒加的囤）× 番。', DISC_STD] }
+        { type: 'say', title: '算分', facts: ['score', 'weiting'],
+          text: ['囤看胡息：6 到 8 胡 1 囤，每多 3 胡加 1 囤。', '番看名堂：天胡、地胡、黑胡、大红各 5 番，一点红、全大、全小、碰碰胡各 3 番，两立直、自摸 2 番；番数相加，没名堂算 1 番。', '一份 = （囤 + 醒加的囤）× 番。翻出的牌胡牌，别家各付一份；放炮的人付（人数减一）份。黄牌另算未听罚符。'] },
+        { type: 'recap', title: '这一课学了什么', facts: ['qd_shape', 'fangpao', 'xing', 'mingpao', 'score', 'weiting'],
+          text: ['{name:qidong}：{n:qidong} 人，每人 {deal:qidong} 张，庄家多一张，{minHu:qidong} 胡起胡。', '别人打出的牌{fang:qidong}胡；胡牌之后{xing:qidong}翻醒，每醒加 1 囤；{mingPao:qidong}打明跑。', '算分按囤乘番算：一份 = （囤 + 醒加的囤）× 番。黄牌时没听牌的付未听罚符。', DISC_STD] }
       ]
     },
     {
@@ -434,6 +434,7 @@
     mingpao: { text: '打明跑：打出别人已经偎了的那张牌之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', readme: '打出别人已经偎了的那张牌（让对方成跑）之后，本局不能再吃、碰，仍可以胡，也仍会被强制偎、跑、提', engine: 'mingpao', rule: 'mingpao' },
     qd_shape: { text: '祁东六胡抢：4 人，闲家 14 张、庄家 15 张，6 胡息起胡', readme: '4 人，闲家 14 张、庄家 15 张，6 胡息起胡', engine: 'modeshape', rule: ['deal-dealer', 'win-threshold'] },
     score: { text: '算分：囤 × 番。6 到 8 胡 1 囤，每多 3 胡加 1 囤，每醒加 1 囤；天胡、地胡、黑胡、大红各 5 番，一点红、全大、全小、碰碰胡各 3 番，两立直、自摸各 2 番，番数相加，没有名堂 1 番；翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份', readme: '算分：囤 × 番。翻出的牌胡牌，其余各家各付一份；放炮由放炮者一人付（人数−1）份。', engine: 'score', rule: ['score-pay', 'qidong-score'] },
+    weiting: { text: '未听罚符（只有祁东有）：黄牌时，没听牌的人给每一家听牌的人各 1 分；都听或都不听，谁也不付。听牌：再来某一张牌就能成胡、胡息够起胡', readme: '黄牌时，没听牌的人给每一家听牌的人各 1 分', engine: 'weiting', rule: 'weiting' },
     lj_shape: { text: '冷江字牌：3 人，闲家 20 张、庄家 21 张，15 胡息起胡（当地打法的算例是三人玩；张数和起胡线来自网上的娄底放炮罚规则页，没有核对）', readme: '3 人，闲家 20 张、庄家 21 张，15 胡息起胡', engine: 'modeshape', rule: ['lj-shape', 'lj-rule-pages', 'lj-local'] },
     lj_rest: { text: '冷江字牌的其余（当地打法没说到，暂定）：别人打出的牌能胡（放炮开关能关）、不翻醒、不打明跑', readme: '别人打出的牌能胡（可以在开始页关掉“放炮”），不翻醒，不打明跑', engine: ['fangpao', 'xing', 'mingpao'], rule: 'lj-other' },
     lj_mt2: { text: '冷江的名堂，胡息翻倍的：一点珠（整副牌只有一张红字）、一块匾（红字全在同一个门子里，这个门子全是红字，不是将）、红胡（红字 10 到 12 张）、自摸、海底胡（当地打法）', readme: '| 一点珠 | 恰好 1 张红字（网上规则页叫一点红） | ×2 |', engine: 'ljmt2', rule: 'lj-local' },

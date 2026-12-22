@@ -36,7 +36,7 @@ const hand0 = (s) => { const h = Array(20).fill(0); tl(s).forEach((t) => h[t]++)
 const pl0 = (s, melds) => ({ hand: hand0(s), melds: melds || [] });
 // 各条规则的状态。第二层的课讲到“不是已定”的规则，小结里必须有免责句。
 const RULE_STATUS = { 'deal-dealer': '未核对', 'win-threshold': '未核对', 'melds-huxi': '未核对', 'actions': '未核对', 'chou-pass': '未核对', 'chou-own': '未核对', 'kan-lock': '未核对', 'guohu': '未核对', 'hu-order': '未核对', 'double-ti': '未核对',
-  'wei': '已定', 'dealer-double-ti': '已定', 'sishou': '已定', 'mingpao': '开关', 'score-pay': '未核对', 'xing': '未核对', 'xing-points': '占位', 'three-ti-tianhu': '缺失', 'mingtang': '缺失', 'yi-wu-shi': '缺失', 'lj-shape': '未核对', 'lj-other': '占位', 'lj-rule-pages': '占位', 'lj-local': '单一来源',
+  'wei': '已定', 'dealer-double-ti': '已定', 'sishou': '已定', 'weiting': '已定', 'mingpao': '开关', 'score-pay': '未核对', 'xing': '未核对', 'xing-points': '占位', 'three-ti-tianhu': '缺失', 'mingtang': '缺失', 'yi-wu-shi': '缺失', 'lj-shape': '未核对', 'lj-other': '占位', 'lj-rule-pages': '占位', 'lj-local': '单一来源',
   'pao-choice': '开关', 'own-first': '暂定', 'qidong-score': '暂定', 'multi-hu': '暂定', 'lj-fine': '暂定' };          // 祁东名堂和囤 × 番（名堂表和算法已定，含糊处是暂定的）
   //          // pao-choice 是跑牌自动进行的开关（PR #16）；own-first 是翻牌人自己必须偎或提时别人不被问胡（暂定、没开关）。FACTS 的 rule 和这里的键是同一个写法，改一处另一处要跟着改
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
@@ -107,8 +107,8 @@ function sceneGroups(s) {
 }
 const allSame = (cs) => cs.every((t) => t === cs[0]);
 const TILE = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
-// 规则表里已定的三条。别的条目都不是“已定”，用到它们的课，小结最后一段要有免责句
-const RULE_SETTLED = ['wei', 'dealer-double-ti', 'sishou'];
+// 规则表里已定的四条。别的条目都不是“已定”，用到它们的课，小结最后一段要有免责句
+const RULE_SETTLED = ['wei', 'dealer-double-ti', 'sishou', 'weiting'];
 const DISCLAIMER = '这一课按这个游戏现在的做法写，细节还没和各地的实际打法核对。';
 // 每条规则断言配“课文里该有的说法”和“不该有的说法”（短语，不是逐字比对）：用到这条断言的步骤合起来，每个 must 至少出现一次，not 一次也不能出现
 const PHRASES = {
@@ -154,6 +154,7 @@ const PHRASES = {
   ownfirst: { must: [/这个游戏里还有一条：翻牌的人自己必须偎或提时，别人哪怕能胡这张牌，也不被问胡/, /翻牌的人自己必须偎或提时除外：他能胡，就只问他，他胡就他赢；他不胡，别人就都不问了/, /翻牌的人自己偎、提时，别人不被问胡/], not: [/别人[^。；，]{0,8}(能胡|可以胡)[^。；，]{0,8}(先|会|要)(被)?问胡/, /翻牌的人自己[^。；，]{0,10}(偎|提)[^。；]{0,12}别人[^。；，]{0,6}(先|会|要)被?问胡/] },          // 翻牌人自己必须偎、提时的例外：三处各说一遍，各钉一句
   duijia: { must: [/对家（坐在你对面的一位）/], not: [/对家[^。；，]{0,6}(下家|上家|旁边)/] },
   musthu: { must: [/放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）/], not: [/放炮必胡[^。；]{0,8}(翻出的牌|牌墩)/] },
+  weiting: { must: [/没听牌的人给每一家听牌的人各付 1 分，叫未听罚符/, /大家都听或都不听，谁也不付/, /听牌：再来一张牌就能胡/, /黄牌另算未听罚符/], not: [/罚福/, /(?<!没)听牌的(人)?(给|付)/] },
   lj_mt2: { must: [/一点珠（红字只有一张）/, /一块匾（红字全在同一个门子里，这个门子全红，不是将）/], not: [/一点珠（红字只有[二两三四五六七八九十]/] },          // 汉字写的数也钉住（ljmt2：一点珠 = 恰好 1 张红字；全红的门子是将（一对）不算一块匾）
   lj_shape: { must: [/庄家多一张/], not: [/庄家多[二两三四]张/] },          // modeshape：庄家比闲家多一张
   lj_peel: { must: [/三人胡息 100、30、40，结果 \+130、−80、−50/], not: [] }          // 当地打法的算例是三人（ljpeel 用 3 个人算）
@@ -1169,6 +1170,13 @@ Object.assign(CHECKS, {
       }
     }
   },
+  async weiting() {          // 未听罚符：祁东黄牌时，没听牌的给每家听牌的各 1 分；都听或都不听不动；胡息不够起胡的不算听。预期写死（手摆的听牌、差胡息、散牌三种手牌）
+    const T0 = TABLE.qidong, W = T0.win, NO = FILLER.qidong, LOW = T0.low;
+    const run = async (mode, hands) => { const g = new E.Game(noop, { mode }); g.dealer = 0; hands.forEach((h, i) => mkSeat(g, i, h)); const r = await g.huang(); return [r.pays, g.players.map((p) => p.score)]; };
+    for (const [what, hands, want] of [['one seat waits', [NO, W, NO, NO], [-1, 3, -1, -1]], ['two seats wait', [NO, W, W, NO], [-2, 2, 2, -2]], ['everybody waits', [W, W, W, W], [0, 0, 0, 0]], ['nobody waits', [NO, NO, NO, NO], [0, 0, 0, 0]],
+      ['a hand that completes under 起胡 is not waiting', [NO, W, LOW, NO], [-1, 3, -1, -1]]]) eq('weiting: ' + what, await run('qidong', hands), [want, want]);
+    eq('weiting: 冷江 has none, only the dealer pays its 10', await run('lengjiang', [FILLER.lengjiang, LJ_HAND, FILLER.lengjiang]), [[-10, 0, 0], [-10, 0, 0]]);
+  },
   async sharedrules() {          // 冷江和祁东用同一套：偎、提、跑自动（不问），碰、吃可选（要问）
     for (const mode of Object.keys(TABLE)) {
       const e = tl('五')[0], tag = 'sharedrules ' + mode + ': ';
@@ -1336,7 +1344,7 @@ function checkFactText() {
   // 文字里允许直接写的数字，按规则断言列：这一步用到的断言里有一条列了这个数才行（80 张、20 种、每种 4 张；一手 5 个门子；胡息 0/3/6；常见麻将 13/14 张）。
   // 其余数字走 {…} 从引擎取。例：第 2 课小结把“大字 6”写成“4”，这一步的断言只列了 3、6、0，就红。
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
-  const FACT_NUMS = { xing: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
+  const FACT_NUMS = { xing: ['1'], weiting: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
     deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
     lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、当地打法的算例
   for (const l of L.concat(TU.LESSONS2)) {
