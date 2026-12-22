@@ -419,7 +419,8 @@ async function huangSentence(browser, name) {
 // A 放炮罚 match that reaches 100 胡: the result page shows the settlement and the button says 下一盘; the click settles
 // the match (scores back to zero, the settled result booked) before the next hand starts.
 // The page's random numbers (the first dealer, every shuffle, the computers' ties) come from SETTLE_SEED, written out on the last line: the same hands every run. Unseeded, a
-// run whose first six or so hands were all drawn (a 冷江 hand is drawn about 3 times in 10 with these answers) ran out of steps before any win (the daily run of Dec 20).
+// run whose first six or so hands were all drawn (a 冷江 hand is drawn about 3 times in 10 with these answers) ran out of steps before any win (the daily run of Dec 20),
+// when the steps were counted for the whole run.
 // SETTLE_SEED=5261 deals seven drawn hands before the first win.
 const SETTLE_SEED = process.env.SETTLE_SEED ? +process.env.SETTLE_SEED : 20261208;
 async function settleFlow(browser, name, w, h) {
@@ -431,11 +432,12 @@ async function settleFlow(browser, name, w, h) {
   await pg.goto(URL); await pg.waitForTimeout(500);
   await pg.tap('[data-mode=lengjiang]'); await pg.tap('[data-act=start]');
   await pg.evaluate('U.fast=true;G.players.forEach((p)=>{p.score=99})'); // the first win ends the match
-  let done = false, hands = 0;
-  for (let i = 0; i < 1500 && !done; i++) {
+  // the steps are counted per hand (a drawn hand plays the whole deck: about 250 steps here), so a few drawn hands before the first win no longer use up the budget of the run
+  let done = false, hands = 0, steps = 0;
+  for (; !done && hands < 12 && steps < 600; steps++) {
     const st = await state(pg);
     if (st === 'result') {
-      hands++;
+      hands++; steps = -1;
       const r = await pg.evaluate("(({result})=>({type:result.type,match:result.match,label:document.querySelector('[data-act=next]').textContent,cols:document.querySelectorAll('.panel thead th').length}))(__app.state())");
       if (r.type === 'win') {
         if (!r.match) fail(tag, 'a player is past 100 胡 but no settlement is shown');
@@ -462,7 +464,7 @@ async function settleFlow(browser, name, w, h) {
     else if (st === 'chi') await pg.evaluate('__app.answer(null)');
     await pg.waitForTimeout(60);
   }
-  if (!done) fail(tag, 'no hand ended with a win in ' + hands + ' hand(s) (SETTLE_SEED=' + SETTLE_SEED + ' plays these hands again)');
+  if (!done) fail(tag, (steps >= 600 ? 'hand ' + (hands + 1) + ' did not end within 600 steps' : 'no hand ended with a win in ' + hands + ' hand(s)') + ' (SETTLE_SEED=' + SETTLE_SEED + ' plays these hands again)');
   console.log(tag, JSON.stringify({ hands, done, seed: SETTLE_SEED }));
   await ctx.close();
 }
