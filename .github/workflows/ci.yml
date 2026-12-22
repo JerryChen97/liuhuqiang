@@ -1,14 +1,12 @@
 name: CI
-# Scratch branch only (not for main): the 理牌 note check of Dec 19. Before/after the fix on ui/arrange-note-cur-flying, and many whole 冷江 games in WebKit,
-# main with a patch that logs where the player's own card was when a note check fails, beside the fixed branch.
+# Scratch branch only (not for main): the 冷江 match settlement check of Dec 20 on ui/settle-seed, with a seed that deals seven drawn hands, before and after the per-hand step count.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  beforeafter:
-    if: false
-    name: arrange (${{ matrix.ref }}, ${{ matrix.browser }})
+  settle:
+    name: settle (${{ matrix.name }})
     runs-on: ubuntu-latest
     container:
       image: mcr.microsoft.com/playwright:v1.65.2-noble
@@ -17,8 +15,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [ba82da9dc5475322da33e6b3be0240f1b686354b, 9ed0e39fa3397ec604cb13246348cd51232b6b12]
-        browser: [chromium, webkit]
+        include:
+          - { name: seeded-old-budget-5261, ref: 5237a62b04e65fc9fc4c536270e9f784766b6732, seed: '5261' }
+          - { name: fixed-5261, ref: ef0f41d7b633f9686dcc5f94ed2d40419fd1eb55, seed: '5261' }
+          - { name: fixed-default, ref: ef0f41d7b633f9686dcc5f94ed2d40419fd1eb55, seed: '' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -30,41 +30,6 @@ jobs:
       - run: npm ci
       - run: node test/ui.js
         env:
-          ONLY: arrange
-          BROWSERS: ${{ matrix.browser }}
-  soak:
-    name: games (${{ matrix.variant }}, ${{ matrix.shard }})
-    runs-on: ubuntu-latest
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
-      options: --user 1001
-    timeout-minutes: 40
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [main-logged]
-        shard: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: diagsrc
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ matrix.variant == 'fixed' && '9ed0e39fa3397ec604cb13246348cd51232b6b12' || 'd19ff2f48eae4d1ca1d265c119c4ef776363cbbd' }}
-          path: app
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-      - run: cd app && npm ci
-      - if: matrix.variant == 'main-logged'
-        run: cd app && git apply ../diagsrc/diag/soak.patch
-      - name: 10 whole games, WebKit, 冷江 desktop
-        run: |
-          cd app
-          fails=0
-          for i in 1 2 3 4 5 6 7 8 9 10; do
-            if ! ARR_GAMES=1 ONLY=arrange ARR_MODE=lengjiang BROWSERS=webkit node test/ui.js > out.txt 2>&1; then fails=$((fails+1)); fi
-            grep -E "FAIL|games desktop|MIDFLIGHT" out.txt | cut -c1-700 | head -8
-          done
-          echo "SOAK ${{ matrix.variant }} shard ${{ matrix.shard }}: $fails of 10 runs failed"
-          [ $fails -eq 0 ]
+          ONLY: lengjiang
+          BROWSERS: chromium
+          SETTLE_SEED: ${{ matrix.seed }}
