@@ -60,7 +60,7 @@ async function run(variant) {
     },
     askPeng: async () => true, askPao: async () => true,
     askChi: async (p, c, plans) => E.AI.chi(g.players[p], c, plans),
-    askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts),
+    askDiscard: async (p, opts) => E.AI.discard(g.players[p], opts, null, g.tableFor(p)),
     event: async (type, d) => {
       if (type === 'meld') kinds[d.kind] = (kinds[d.kind] || 0) + 1;
       if (type === 'deal') seen = { dealer: d.dealer, moved: false, out: 0 };
