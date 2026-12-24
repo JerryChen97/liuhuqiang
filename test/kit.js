@@ -92,7 +92,7 @@ function partSeed(seed, name) {
 //   a function (called with the question's own arguments, its answer is the answer),
 //   an array (the answers in order; once it is used up the computers answer),
 //   any other value (always that answer),
-//   or nothing: the computers answer, as ui.js has them answer: 胡 碰 跑 yes, 吃 AI.chi, the card AI.discard (its ties from o.rng).
+//   or nothing: the computers answer, as ui.js has them answer: 胡 碰 跑 yes, 吃 AI.chi, the card AI.discard with the table in view (its ties from o.rng).
 // script.event: called with every event (type, d, g). Events are also kept in io.events as [type, d] unless o.keepEvents is false.
 // The computers need the game: set io.game = g after new Game(io, ...) (Game.replay passes it with each event, and io.game is set from that).
 // o.rng: the stream for the computers' ties (AI.discard's third argument); without it they take Math.random.
@@ -103,7 +103,7 @@ function scriptedIo(script, o) {
   const AI_ANSWER = {
     askHu: () => true, askPeng: () => true, askPao: () => true,
     askChi: (p, c, plans) => E.AI.chi(seat(p), c, plans),
-    askDiscard: (p, opts) => E.AI.discard(seat(p), opts, o.rng)
+    askDiscard: (p, opts) => E.AI.discard(seat(p), opts, o.rng, io.game.tableFor(p))
   };
   for (const q of Object.keys(AI_ANSWER)) {
     const s = script[q];
