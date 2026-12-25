@@ -1,7 +1,7 @@
 #!/bin/sh
 # Prints what ci.yml should run, as key=value lines:
 #   lint=true|false   npm run lint
-#   parts=[...]       JSON list of engine jobs: ["quick"] (test/quick.js), ["engine-1","engine-2"] (the full `npm test`), or []
+#   parts=[...]       JSON list of engine jobs: ["quick"] (test/quick.js), ["engine-1","engine-2","engine-3"] (the full `npm test`), or []
 #   browsers=[...]    JSON list of browsers for the ui jobs ([] = none)
 #   webkit_geom=true|false   a pull request that changes the page: WebKit's short geometry check (GEOM_ONLY=1 node test/ui.js) as well, which sees the line
 #                     breaks only WebKit makes. Always false for the full suite, where WebKit runs whole.
@@ -30,7 +30,7 @@ case "$1" in
     done ;;
 esac
 p='[]' b='[]'
-if [ $full = true ]; then p='["engine-1","engine-2"]' b='["chromium","webkit"]' geom=false
+if [ $full = true ]; then p='["engine-1","engine-2","engine-3"]' b='["chromium","webkit"]' geom=false
 else
   [ $engine = true ] && p='["quick"]'
   [ $ui = true ] && b='["chromium"]'

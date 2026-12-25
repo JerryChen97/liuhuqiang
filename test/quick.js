@@ -37,7 +37,7 @@ const CHECKS = [
 // Every check of `npm test` must be in CHECKS, and nothing else: a check added to package.json is added here as well.
 {
   const scripts = require('../package.json').scripts, inNpm = [];
-  for (const k of ['test:engine-1', 'test:engine-2']) for (const m of scripts[k].matchAll(/node test\/([\w.-]+\.js)/g)) inNpm.push(m[1]);
+  for (const [, k] of scripts.test.matchAll(/npm run (test:engine-\d+)/g)) for (const m of scripts[k].matchAll(/node test\/([\w.-]+\.js)/g)) inNpm.push(m[1]);
   const here = CHECKS.map((c) => c[0]), missing = inNpm.filter((s) => !here.includes(s)), extra = here.filter((s) => !inNpm.includes(s));
   if (missing.length || extra.length) {
     console.error('test/quick.js and `npm test` (package.json) do not list the same checks. Only in npm test: ' + (missing.join(', ') || 'none') + '. Only in test/quick.js: ' + (extra.join(', ') || 'none') + '.');
