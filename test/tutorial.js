@@ -973,6 +973,7 @@ Object.assign(CHECKS, {
   async ljmtnet() {          // 网上规则页写的四个：天胡、地胡、大卡胡（30 胡算 100，规则页叫三十胡）、卡胡（×2）；后两个当地打法也有
     const cases = [
       ['天胡 = 100', mtOf('天胡', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6), ['tian'], ['天胡'], 100],
+      ['天胡 with 乌胡 = 200', mtOf('天胡', BLK, 17, { src: 'self', tian: true, deckLeft: 19 }, 0), ['tian', 'wuhu'], ['乌胡', '天胡'], 200],
       ['地胡 = 100', mtOf('地胡', PLAIN6, 17, { src: 'discard', di: true }, 6), ['di'], ['地胡'], 100],
       ['大卡胡: exactly 30 胡 counts 100', mtOf('大卡胡', PLAIN6, 30, null, 6), ['sanshihu'], ['大卡胡'], 100],
       ['卡胡: exactly 20 胡 counts double', mtOf('卡胡', PLAIN6, 20, null, 6), ['kahu'], ['卡胡'], 40]
@@ -1016,13 +1017,22 @@ Object.assign(CHECKS, {
     const d = new E.Game(noop, { mode: 'lengjiang' }); d.dealer = 2;
     eq('ljfine: a drawn round costs the dealer 10', [(await d.huang()).pays, d.players.map((p) => p.score)], [[0, 0, -10], [0, 0, -10]]);
   },
-  async ljpay() {          // 放炮的人扣的和胡牌的人得的一样（最多 100）；自摸或胡别人翻出的牌，别人不扣
-    eq('ljpay: the most a discarder loses in 冷江 is 100', E.MODES.lengjiang.loss, 100);
+  async ljflippass() {          // 翻出的牌不胡不算过胡，打出的牌不胡算（15 胡息的一手等 三）
+    const run = async (mode, srcs) => { const { g, asked } = rig([{}, { hand: mode === 'lengjiang' ? '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒' : '一二壹贰叁四五六七八九肆伍陆' }], { mode }), out = [];
+      for (const [p, src] of srcs) { asked.length = 0; await g.react(p, tl('三')[0], src); out.push(asked.filter((a) => a.q === 'hu').length); } return out; };
+    eq('ljflippass: 冷江, no to another seat\'s flip, no to its own flip, no to a discard, then a flip again: asked three times', await run('lengjiang', [[0, 'flip'], [1, 'flip'], [0, 'discard'], [0, 'flip']]), [1, 1, 1, 0]);
+    eq('ljflippass: 祁东, no to a flip: not asked again', await run('qidong', [[0, 'flip'], [0, 'flip']]), [1, 0]);
+  },
+  async ljlast() {          // 牌墩最后一张：只问胡，不偎，没人胡就黄牌；祁东照常偎
+    for (const mode of ['lengjiang', 'qidong']) { const { g, asked } = rig([{}, { hand: '五五 一三七九 二四六八十' }], { mode }); g.deck = tl('五'); g.dealer = 0; g.nFlips = 3; const n = g.players[1].hand.reduce((a, b) => a + b, 0);
+      const r = await g.turns({ type: 'draw', p: 1 }); eq('ljlast ' + mode + ': the flipper holds a pair of the last card, ' + n + ' cards', [r.type, asked.length, g.players[1].melds.map((m) => m.kind)], ['huang', 0, mode === 'lengjiang' ? [] : ['wei']]); }
+  },
+  async ljpay() {          // 放炮的人扣的和胡牌的人得的一样；自摸或胡别人翻出的牌，别人不扣
     const one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 }, block = (hu) => ({ groups: [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), hu, card: 1 });
     const run = async (h, src, from) => { const g = new E.Game(noop, { mode: 'lengjiang' }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7; return g.win(1, h, src, from); };
     eq('ljpay: a win on a discard, 一点珠 17 × 2 = 34: the winner gets 34, the discarder loses 34, the third seat nothing', (await run(one, 'discard', 2)).pays, [0, 34, -34]);
     eq('ljpay: 一块匾 on a discard, 17 胡: the discarder loses the doubled number', (await run(block(17), 'discard', 2)).pays, [0, 34, -34]);
-    eq('ljpay: 一块匾 on a discard, 51 胡: the winner gets 102, the discarder loses 100 at most', (await run(block(51), 'discard', 2)).pays, [0, 102, -100]);
+    eq('ljpay: 一块匾 on a discard, 51 胡: the winner gets 102, the discarder loses 102', (await run(block(51), 'discard', 2)).pays, [0, 102, -102]);
     eq('ljpay: 自摸 (17 × 2 × 2 = 68): nobody pays', (await run(one, 'self', 1)).pays, [0, 68, 0]);
     eq('ljpay: a win on another player\'s flip (17 × 2 = 34): nobody pays', (await run(one, 'flip', 2)).pays, [0, 34, 0]);
   }
@@ -1101,7 +1111,7 @@ Object.assign(CHECKS, {
       const g = new E.Game(Object.assign({}, noop, { askHu: async (p) => { rec.hu.push(p); return false; }, askPeng: async (p) => { rec.peng.push(p); return false; }, askChi: async (p) => { rec.chi.push(p); return null; } }), Object.assign({ mode }, opts));
       const setHand = (i, str) => { g.players[i].hand = hand0(str); };
       const clear = () => { rec.hu.length = 0; rec.peng.length = 0; rec.chi.length = 0; };
-      fillSeats(g, mode);
+      fillSeats(g, mode); g.deck = [0, 0, 0, 0, 0];
       // 座 1 偎着一张 十，座 0 打出第四张
       mkSeat(g, 1, FILLER[mode], [{ kind: 'wei', t: d, cards: [d, d, d], hu: E.HU.wei[0] }]);
       await g.react(0, d, 'discard');
@@ -1180,7 +1190,7 @@ Object.assign(CHECKS, {
   async sharedrules() {          // 冷江和祁东用同一套：偎、提、跑自动（不问），碰、吃可选（要问）
     for (const mode of Object.keys(TABLE)) {
       const e = tl('五')[0], tag = 'sharedrules ' + mode + ': ';
-      const mk = () => { const rec = { peng: [], chi: [] }; const g = new E.Game(Object.assign({}, noop, { askPeng: async (p) => { rec.peng.push(p); return false; }, askChi: async (p) => { rec.chi.push(p); return null; } }), { mode }); fillSeats(g, mode); return { g, rec }; };
+      const mk = () => { const rec = { peng: [], chi: [] }; const g = new E.Game(Object.assign({}, noop, { askPeng: async (p) => { rec.peng.push(p); return false; }, askChi: async (p) => { rec.chi.push(p); return null; } }), { mode }); fillSeats(g, mode); g.deck = [0, 0, 0, 0, 0]; return { g, rec }; };
       const kinds = (g, i) => g.players[i].melds.map((m) => m.kind + m.cards.length);
       { const { g, rec } = mk(); g.players[0].hand = hand0('五五 一三七九 二四六八十 贰肆陆捌拾 壹叁伍柒'); await g.react(0, e, 'flip');
         eq(tag + 'own flip onto a pair: 偎 (three cards on the table), nobody asked', [kinds(g, 0), rec.peng, rec.chi], [['wei3'], [], []]); }
@@ -1346,7 +1356,7 @@ function checkFactText() {
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
   const FACT_NUMS = { xing: ['1'], weiting: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
     deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
-    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_pay: ['100'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、当地打法的算例
+    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_mt_net: ['200'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、当地打法的算例
   for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);
@@ -1730,7 +1740,7 @@ function checkFactText() {
     eq('lesson modes: the only number in the text is how many rule sets there are', digits(text(lesson('modes'))), [String(Object.keys(MODES_WANT).length)]);
     eq('lesson qidong: the numbers in the text are 4 people, 14 cards, the dealer\'s 15, the line 6, and those of the scoring (6 to 8 胡 1 囤, 3 胡 more, 5 / 3 / 2 番)', digits(text(lesson('qidong'))), ['1', '14', '15', '2', '3', '4', '5', '6', '8']);
     // 冷江：3 人、20 张、庄家 21 张、起胡线 15 来自 MODES；手写的：红字 10 到 12 张、13 张起（10、12、13），算 100（100），当地打法的算例 100 / 30 / 40 得 +130 / −80 / −50
-    eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15, and what the local 名堂 and example say', digits(text(lesson('lengjiang'))), ['10', '100', '12', '13', '130', '15', '20', '21', '3', '30', '40', '50', '80']);
+    eq('lesson lengjiang: the numbers in the text are 3 people, 20 cards, the dealer\'s 21, the line 15, and what the local 名堂 and example say', digits(text(lesson('lengjiang'))), ['10', '100', '12', '13', '130', '15', '20', '200', '21', '3', '30', '40', '50', '80']);
     // 冷江：第一段、副标题写明这是当地的一种打法，只有一个来源
     eq('lesson lengjiang: the first paragraph says where the rules come from', lesson('lengjiang').steps[0].text[0], '冷江字牌按当地的一种打法做，只有一个来源，没有和更多人核对。');
     eq('DISC_LJ is that sentence', TU.DISC_LJ, lesson('lengjiang').steps[0].text[0]);
