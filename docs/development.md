@@ -148,7 +148,7 @@ node test/flow.js [过牌概率=0.4] [局数=2000] [变体名]
 
 `sim.js`、`hucheck.js`、`flow.js` 的随机数都来自种子：环境变量 `SEED`（0 到 4294967295 的整数），不给就每次新取一个；输出第一行写着这次的种子。每个玩法、变体或手牌张数各有一条由种子和名字算出的随机流，所以单跑其中一个和整个脚本一起跑，打的是同样的局。有违例、失败的那一部分最后打印一行原样重跑的命令，例如 `SEED=3001 node test/flow.js 0.4 2000 lengjiang-share-mingpao-xing`。
 
-四个脚本都应报告 0 处异常，发现问题时以非零状态退出（`npm test` 一次跑完；它是 `npm run test:engine-1` 和 `test:engine-2` 两半，CI 里各占一个任务）。
+四个脚本都应报告 0 处异常，发现问题时以非零状态退出。`npm test` 依次运行 `test:engine-1`、`test:engine-2`、`test:engine-3`。完整档 CI 并行跑这三组，耗时较长的 `sim.js` 在第一组，`flow.js` 单独在第三组。
 
 `npm run test:quick`（`test/quick.js`）是本地的快速检查（提 PR 之前按改动挑着跑，见仓库根目录的贡献说明；小改动不用跑）：`npm test` 里的每个脚本各跑一遍，带“量”这个参数的随机检查按大约十分之一跑（`sim.js 300`、`hucheck.js 3000`、`flow.js 0.4 200`、`ting.js 60`、`stacks.js 300`、`saves.js 200`、`replay.js 200`，以及 `multihu.js 0.1`、`lj-penalty.js 0.1`：和 main 比的整局哈希只打十分之一的局数，比的是同样那些整局的开头，这个量有自己的一套哈希 `MAIN_QUICK`，故意改了这些整局时两套都要重取，命令写在两个脚本里；“这些局里真遇到了一炮多响、放炮不胡”这类检查只在完整的量里做。写在脚本开头的 `CHECKS` 里），其余照常。一个接一个跑，在一台笔记本上量过约 7 分钟（同一台机器上 `npm test` 要半小时左右）。每个脚本打印一行（`passed` 或 `FAILED`、用了几秒、命令），失败的再打出它输出里报错的头几行和最后几行；全部通过时最后一行以 `quick: all 21 checks passed` 开头（现在是 21 个脚本），有失败时退出码是 1。`node test/quick.js sim flow` 只跑名字以这些开头的脚本；`--jobs 4` 同时跑四个。`npm test` 里加了脚本而 `CHECKS` 里没有（或反过来），它直接报错退出。完整的量仍然是 `npm test`，由 CI 跑。
 
@@ -174,12 +174,12 @@ npx playwright install chromium webkit
 BROWSERS=chromium,webkit npm run test:ui
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏览器任务在官方 Playwright 镜像（`mcr.microsoft.com/playwright`，版本取自 `package-lock.json` 里的 playwright）里跑，浏览器、系统库和字体都在镜像里，任务运行时不用 apt 现装；升级 playwright 时镜像跟着换。跑什么看是什么触发的：
+GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏览器检查失败时也会尝试上传。上传失败不影响检查结果。浏览器任务在官方 Playwright 镜像（`mcr.microsoft.com/playwright`，版本取自 `package-lock.json` 里的 playwright）里跑，浏览器、系统库和字体都在镜像里，任务运行时不用 apt 现装；升级 playwright 时镜像跟着换。跑什么看是什么触发的：
 
 | 触发 | 跑什么 |
 |---|---|
 | PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十个任务，见下面“浏览器检查的分片”）；改了页面的 PR 另加 WebKit 的一个短任务 `ui (webkit, geometry)`（`GEOM_ONLY=1 node test/ui.js`：开始页每种开关状态和结果页在最紧的两种手机和电脑版上的几何，不打牌；Chromium 会把全角标点挤半个字、WebKit 不挤，一行字在 Chromium 放得下、在 WebKit 会折行，以前只有 `main` 的 WebKit 任务看得到）。WebKit 的完整检查不跑，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
-| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新的那次跑的代码包含了前一次的提交；一次完整运行 20 个任务，正好占满免费账号能同时跑的数，连着合并两个 PR 不取消的话，期间所有 PR 的运行都要排队） |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`、`engine (engine-3)`（完整量），Chromium 的十个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新运行包含前一次的提交，取消旧运行可减少排队） |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
 
@@ -195,7 +195,7 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 | `package-lock.json`、`.github/workflows/ci.yml`、`.github/ci-tiers.sh` | 全部，和 `main` 一样（含 WebKit、完整量）：新版 Playwright 和 CI 自己的改动，要在合并前就跑一遍 `main` 会跑的东西 |
 | `package.json`、`.github/` 下其余文件、不认识的文件或目录 | `lint`、`engine (quick)`、Chromium、WebKit 几何（多跑一遍好过漏掉） |
 
-`test/ci-tiers.js`（不开浏览器，`npm test` 和 `test/quick.js` 里有）拿几组改动的文件名跑 `.github/ci-tiers.sh`，核对上面这张表的几行（预期是手写的）；改分档时先在那里写上新的预期。一个 PR 最多 14 个任务（changes、lint、engine、Chromium 十个、WebKit 几何），低于 20 个的上限。
+`test/ci-tiers.js`（不开浏览器，`npm test` 和 `test/quick.js` 里有）拿几组改动的文件名跑 `.github/ci-tiers.sh`，核对上面这张表的几行（预期是手写的）；改分档时先在那里写上新的预期。普通 PR 档最多运行 15 个任务，包括开头的 `changes`、中间可并行的 13 个（lint、engine、Chromium 十个、WebKit 几何）和最后的 `ci`。
 
 没跑的任务显示为“skipped”，不是失败；`ci` 是汇总：跑过的任务都过了就是绿的。WebKit、完整量的随机检查在 PR 上不跑：改了 WebKit 才会出问题的东西（`position: sticky`、字体宽度、触摸滚动等），或者想在合并前跑全部，给 PR 加 `full` 标签；不然就等 `main` 上的那一遍和每天的定时运行。
 
@@ -216,7 +216,9 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 
 deep、arrange 和听牌的整局各由一个环境变量切成两半：`DEEP_MODE=qidong|lengjiang`、`ARR_MODE=qidong|lengjiang`（`test/ui.js`）、`TING_PLAY=plain|switches`（`test/ui-ting.js`）；不写就是全部，和以前一样，写错会报错退出。每个窗口、每一局的随机种子都是写死的，所以切开以后各半测的还是原来那些手牌。
 
-护栏：`node test/ui-shards.js`（不带任务名，不开浏览器；`npm test` 和 `test/quick.js` 里有，每个 Chromium 任务开头也先跑一遍）从 `test/ui.js`、`test/ui-ting.js` 的源码读出全部分段（`if (part('…'))` 那些行）和上面三个变量各有哪几半，要求每一段、每一半恰好在一个任务里，`npm run test:ui` 里的每个脚本都在表里，`ci.yml` 里 Chromium 的任务名和表一致。给 `test/ui.js` 加了新的一段却没放进表，它就红。WebKit 不走这张表，仍是 `test/ui-1.js`、`ui-2.js`、`ui-3.js`（`test/ui.js` 的三段）、`ui-ting.js`、`ui-tutorial.js` 五个任务：一次完整运行共 20 个任务，正好是免费账号同时能跑的上限，再加任务之前先算这个数。
+护栏：`node test/ui-shards.js`（不带任务名，不开浏览器；`npm test` 和 `test/quick.js` 里有，每个 Chromium 任务开头也先跑一遍）从 `test/ui.js`、`test/ui-ting.js` 的源码读出全部分段（`if (part('…'))` 那些行）和上面三个变量各有哪几半，要求每一段、每一半恰好在一个任务里，`npm run test:ui` 里的每个脚本都在表里，`ci.yml` 里 Chromium 的任务名和表一致。给 `test/ui.js` 加了新的一段却没放进表，它就红。WebKit 不走这张表，仍是 `test/ui-1.js`、`ui-2.js`、`ui-3.js`（`test/ui.js` 的三段）、`ui-ting.js`、`ui-tutorial.js` 五个任务。
+
+一次完整运行共 21 个任务。`changes` 先跑，随后最多同时跑 19 个（lint 1 个、引擎 3 个、浏览器 15 个），最后由 `ci` 汇总。12 月 13 日多次运行重叠时，实测该账号同时跑过 40 个任务，另有任务排队。套餐上限未经核实，增加任务前要考虑多次运行叠加时的排队时间。
 
 
 ## 静态检查

@@ -15,10 +15,8 @@ on:
 # Nothing in these jobs writes to the repository or the pull request.
 permissions:
   contents: read
-# A newer push to the same pull request cancels the older run, and a newer push to main cancels the older run on main: a full run is 20 jobs, the most
-# a free account runs at the same time, so two merges in a row would otherwise run 40 jobs and hold every pull request behind them. The newer run checks
-# both commits' code (the second is built on the first). The nightly run and manual runs are never cancelled, and neither is a pull request run by a label
-# other than `full` (that run does nothing, so it gets a group of its own).
+# A newer push to the same pull request or to main cancels the older run on that branch. The newer run covers both commits
+# and leaves room for other runs. Nightly and manual runs each have their own group, as does a label other than `full`.
 concurrency:
   group: ci-${{ (github.event.action == 'labeled' && github.event.label.name != 'full') && github.run_id || github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}
@@ -75,7 +73,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
   # The rules engine checks (no browser, no dependencies to install): `quick` is test/quick.js (every check once, the random ones at a tenth of their size,
-  # four at a time); the full suite is `npm test` as two jobs, test:engine-1 and test:engine-2 (in one job it took 18 to 26 minutes against the 30 minute limit).
+  # four at a time). The full suite runs the three parts of `npm test` in parallel so sim.js (engine-1) and flow.js (engine-3) can run together.
   engine:
     name: engine (${{ matrix.part }})
     needs: changes
@@ -95,7 +93,7 @@ jobs:
   # The browser checks run as several jobs, so a run waits for the longest job instead of all of them one after another.
   # Chromium: the ten jobs of test/ui-shards.js, which together run exactly what `npm run test:ui` runs (test/ui-shards.js checks that, and that the names here are its jobs).
   # WebKit (never on a pull request without the `full` label): the scripts themselves, test/ui.js as three jobs (ui-1 to ui-3: see test/ui-1.js).
-  # A full run is 20 jobs with these 15, the most a free account runs at the same time.
+  # A full run has 21 jobs: changes, then up to 19 in parallel (lint, 3 engine and 15 browser jobs), then ci.
   # The jobs run inside the official Playwright image (browsers, system libraries and fonts included), so nothing is installed from apt while the job runs:
   # on the runner, `npx playwright install --with-deps` sometimes found no Ubuntu package index at all (the install then failed) or stalled for 20 to 45 minutes on a slow mirror.
   ui:
@@ -157,6 +155,7 @@ jobs:
           BROWSERS: ${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: always()
+        continue-on-error: true
         with:
           name: screenshots-${{ matrix.browser }}-${{ matrix.script }}
           path: test-output
@@ -187,6 +186,7 @@ jobs:
           GEOM_ONLY: '1'
       - uses: actions/upload-artifact@v7
         if: always()
+        continue-on-error: true
         with:
           name: screenshots-webkit-geometry
           path: test-output
