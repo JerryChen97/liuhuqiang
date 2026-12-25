@@ -33,7 +33,7 @@ function qidong(r, x) {
   const tun = Math.floor((r.h.hu - 3) / 3);
   return { units: (tun + (x.xing || 0)) * (fan || 1), tun, fan: fan || 1, ids };
 }
-// 冷江 放炮罚 win value: 名堂 double the 胡息 or make the win count as 100; everything stacks, at most 200.
+// 冷江 放炮罚 win value: 名堂 double the 胡息 or make the win count as 100; everything stacks, at most 200. 天胡 with any other 名堂 is 200.
 function fangpao(r, x) {
   const cards = cardsOf(r.h), reds = cards.filter(isRed).length, ids = [];
   let hundred = false, mult = 1;
@@ -54,6 +54,7 @@ function fangpao(r, x) {
   if (r.src === 'self' && !x.tian && !x.di) x2('zimo');      // 天胡 and 地胡 do not stack 自摸
   // 大炮: a win on the round's first card (地胡) is a fixed 100 (dapao 200: 200 when the hand has 红胡, 十三红, 一点珠, 一块匾 or 乌胡), not doubled
   if (x.di) return { units: x.dapao >= 200 && ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'].some((id) => ids.includes(id)) ? 200 : 100, ids, dapao: true };
+  if (x.tian && ids.length > 1) return { units: 200, ids };
   return { units: Math.min(200, (hundred ? Math.max(r.h.hu, 100) : r.h.hu) * mult), ids };
 }
 module.exports = { isRed, qidong, fangpao };

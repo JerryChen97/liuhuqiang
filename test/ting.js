@@ -180,7 +180,7 @@ async function run(label, opts) {
       if (!e || T.card !== c) viol('offeredButNotInHint', { label, p, c, hu: h.hu, passed: T.passedHu[p] });
       else if (e.p !== p) viol('offerOrder', { label, got: p, exp: e.p, c });
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
-      const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
+      const yes = Math.random() > PASS; if (!yes && !(g.mode.id === 'lengjiang' && g.cur && g.cur.src === 'flip')) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
     },
     askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'peng' }); return Math.random() > PASS; },
     askPao: async (p) => { inc('askPao'); if (g.paoAuto) viol('askedPaoWhenAuto', { label, p }); if (T.flip) T.flip.asked.push({ q: 'pao', p }); return Math.random() > PASS; },
@@ -242,7 +242,7 @@ async function run(label, opts) {
           if (Math.random() < SAMPLE) checkSpec(p, hints[p], null, type);
           if (hints[p]) { inc('seatPositions'); if (hints[p].some((w) => w.ok.length)) inc('seatPositionsTing'); }
         }
-        const forcedSelf = type === 'flip' && (plP.hand[c] >= 2 || plP.melds.some((m) => m.kind === 'wei' && m.t === c));
+        const forcedSelf = type === 'flip' && !(g.mode.id === 'lengjiang' && !g.deck.length) && (plP.hand[c] >= 2 || plP.melds.some((m) => m.kind === 'wei' && m.t === c));
         const order = type === 'flip' ? (forcedSelf ? [P] : Array.from({ length: n }, (_, k) => (P + k) % n)) : Array.from({ length: n - 1 }, (_, k) => (P + k + 1) % n);
         expectOffers(order, c, (p) => (p === P ? 'self' : type), hints);
         return;

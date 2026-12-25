@@ -98,8 +98,8 @@ eq('卡胡 ×2 · 自摸 ×2 = 4 times 20', r.x, 80);
 // the engine's own settings
 eq('the rule sets are 祁东 and 冷江 only (放炮罚 is a way of scoring, not a third rule set)', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 const gl = new E.Game({}, { mode: 'lengjiang' });
-eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.loss, gl.huangPenalty, gl.passPenalty],
-  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 100, 10, 30]);      // 黄牌 10, 放炮不胡 30
+eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.huangPenalty, gl.passPenalty],
+  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 10, 30]);      // 黄牌 10, 放炮不胡 30
 // the three unconfirmed details can be switched per game (the old 娄底放炮罚 was exactly these three on 冷江)
 const g3 = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, xing: true });
 eq('冷江 with the three details switched (and xing asked for, which 放炮罚 ignores)', [g3.n, g3.deal, g3.minHu, g3.huDiscard, g3.mustHuDiscard, g3.mingPao, g3.xing, g3.scoring, g3.huangPenalty], [3, 20, 15, true, true, true, false, 'fangpao', 10]);
@@ -138,6 +138,13 @@ bounds('海底 · 自摸: ×2 ×2', PLAIN6, 17, { src: 'self', deckLeft: 0 }, 6,
 bounds('a discard is never 海底', PLAIN6, 17, { src: 'discard', deckLeft: 0 }, 6, [], 17);
 bounds('一块匾 ×2', [G('kan', [1, 1, 1], 3)].concat(B3(6)), 17, D, 3, ['yikuaibian'], 34);
 bounds('天胡 = 100', PLAIN6, 17, { src: 'self', tian: true, deckLeft: 19 }, 6, ['tian'], 100);
+// 天胡 with any other 名堂 is 200, whether that one doubles or counts 100 itself
+const TIAN = { src: 'self', tian: true, deckLeft: 19 };
+bounds('[LJ.tian] 天胡 · 乌胡 = 200', B3(6).concat([G('seq', [13, 14, 15])]), 17, TIAN, 0, ['tian', 'wuhu'], 200);
+bounds('天胡 · 十三红 = 200', R3(4).concat([G('seq', [15, 16, 17])], B3(2)), 17, TIAN, 13, ['shisanhong', 'tian'], 200);
+bounds('天胡 · 大卡胡 = 200', PLAIN6, 30, TIAN, 6, ['sanshihu', 'tian'], 200);
+bounds('天胡 · 一点珠 = 200', [G('seq', [0, 1, 2], 3)].concat(B3(6)), 17, TIAN, 1, ['tian', 'yidianhong'], 200);
+bounds('天胡 · 卡胡 = 200', PLAIN6, 20, TIAN, 6, ['kahu', 'tian'], 200);
 bounds('地胡 = 100', PLAIN6, 17, { src: 'discard', di: true, deckLeft: 5 }, 6, ['di'], 100);
 bounds('大卡胡: 30 胡 counts 100', PLAIN6, 30, D, 6, ['sanshihu'], 100);
 bounds('卡胡: 20 胡 counts ×2', PLAIN6, 20, D, 6, ['kahu'], 40);
@@ -187,10 +194,10 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   const big = pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('seq', [0, 1, 2]), G('seq', [5, 6, 7]), G('seq', [2, 3, 4]), G('pair', [8, 8])], 30);
   const small = pad([G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('seq', [4, 5, 6]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [13, 14, 15]), G('pair', [8, 8])], 17); // 一点珠, 34
   let res = await w.win(1, big, 'discard', 2);
-  eq('放炮: the winner gets 200, the discarder loses at most 100', [res.unit, res.pays, w.dealer], [200, [0, 200, -100], 1]);
+  eq('放炮: the winner gets 200, the discarder loses all of it', [res.unit, res.pays, w.dealer], [200, [0, 200, -200], 1]);
   res = await w.win(1, big, 'self', 1); eq('自摸: the others pay nothing', res.pays, [0, 200, 0]);
   res = await w.win(1, big, 'flip', 2); eq('堂出 (win on another player\'s flip): the others pay nothing', res.pays, [0, 200, 0]);
-  res = await w.win(1, small, 'discard', 2); eq('放炮 below 100: the discarder loses what the winner gains', [res.unit, res.pays], [34, [0, 34, -34]]);
+  res = await w.win(1, small, 'discard', 2); eq('放炮, a smaller win: the discarder loses what the winner gains', [res.unit, res.pays], [34, [0, 34, -34]]);
   // `plain` (9 red cards, 17 胡) has no 名堂 of its own, so only the 地胡 / 天胡 value shows. 地胡 is a win on the round's first card: nDiscards + nFlips is 1 then.
   w.dealer = 2; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2);
   eq('地胡: win on the dealer\'s first discard = 100', [res.unit, res.pays], [100, [0, 100, -100]]);
@@ -207,11 +214,11 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(0, plain, 'flip', 1); eq('the dealer never has 地胡 (here: the round\'s first card, which seat 1 flipped)', res.unit, 17);
   w.nFlips = 0;
   w.deck = []; w.nDiscards = 9; res = await w.win(1, small, 'flip', 2); eq('海底 on a flip: 34 × 2', res.unit, 68);
-  // 一块匾 doubles, and the discarder loses the doubled number (what the winner gains), at most 100: 17 胡 -> 34 -> loses 34; 51 胡 -> 102 -> loses 100
+  // 一块匾 doubles, and the discarder loses the doubled number (what the winner gains): 17 胡 -> 34 -> loses 34; 51 胡 -> 102 -> loses 102
   const blockRed = (hu) => pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), hu);
   w.dealer = 0; w.nDiscards = 7; w.deck = [5, 6, 7];
   res = await w.win(1, blockRed(17), 'discard', 2); eq('一块匾 on a discard: winner +34, the discarder -34 (twice the 17 胡)', [res.unit, res.pays], [34, [0, 34, -34]]);
-  res = await w.win(1, blockRed(51), 'discard', 2); eq('一块匾 on a discard, 51 胡: winner +102, the discarder loses 100 at most', [res.unit, res.pays], [102, [0, 102, -100]]);
+  res = await w.win(1, blockRed(51), 'discard', 2); eq('一块匾 on a discard, 51 胡: winner +102, the discarder -102', [res.unit, res.pays], [102, [0, 102, -102]]);
   res = await w.win(1, blockRed(17), 'self', 1); eq('一块匾 · 自摸: 17 × 2 × 2 = 68, the others pay nothing', [res.unit, res.pays], [68, [0, 68, 0]]);
   w.players.forEach((p) => { p.score = 0; }); w.dealer = 1;
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
@@ -224,10 +231,10 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, plain, 'discard', 2); eq('dapao 200: 地胡 with no such 名堂 is 100', [res.unit, res.pays], [100, [0, 100, -100]]);
   d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, blockRed(17), 'discard', 2); eq('dapao 200: 地胡 with 一块匾 is 200', res.unit, 200);
   d2.dealer = 2; d2.nDiscards = 0; d2.nFlips = 1; res = await d2.win(1, small, 'flip', 0); eq('dapao 200: 地胡 with 一点珠 on a flipped first card is 200, nobody pays', [res.unit, res.pays], [200, [0, 200, 0]]);
-  // cap 0: no cap on what a winner gains; the discarder of an ordinary 放炮 still loses at most 100
+  // cap 0: no cap on what a winner gains, nor on what the discarder loses
   const nc = new E.Game({}, { mode: 'lengjiang', cap: 0 }); nc.deck = [5, 6, 7]; nc.dealer = 0; nc.nDiscards = 7;
   res = await nc.win(1, big, 'self', 1); eq('cap 0: 30 胡 红胡 自摸 = 100 × 2 × 2 = 400', [res.unit, res.pays], [400, [0, 400, 0]]);
-  res = await nc.win(1, big, 'discard', 2); eq('cap 0: 30 胡 红胡 on a discard = 200, the discarder loses 100', [res.unit, res.pays], [200, [0, 200, -100]]);
+  res = await nc.win(1, big, 'discard', 2); eq('cap 0: 30 胡 红胡 on a discard = 200, the discarder loses 200', [res.unit, res.pays], [200, [0, 200, -200]]);
   nc.deck = []; res = await nc.win(1, pad(BLACK(), 30), 'self', 1); eq('cap 0: 30 胡 乌胡 海底自摸 = 100 × 2 × 2 = 400', res.unit, 400);
   nc.deck = [5, 6, 7]; nc.dealer = 2; nc.nDiscards = 1; res = await nc.win(1, small, 'discard', 2); eq('cap 0: 大炮 stays 100', [res.unit, res.pays], [100, [0, 100, -100]]);
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
