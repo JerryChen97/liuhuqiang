@@ -1437,7 +1437,8 @@ async function deckWords(browser, w, h, isPhone, mode) {
 //  - down on the grey 过 or the grey 胡: nothing is answered, the question stays up, 立直 stays off;
 //    also when the press and the question fall in the same millisecond: WebKit (Safari) gives the page its times to the millisecond only, and a question a few ms after the press
 //    (as here) then often reads as asked at the very moment the press came down (the clock is held still here, so that this happens on every run and in every browser);
-//  - a press that begins after the question came answers it as always: 碰 on 碰 takes the 碰.
+//  - a press that begins after the question came answers it as always: 碰 on 碰 takes the 碰;
+//  - the result page: a press that came down before it was drawn and is let go on 下一局 does not take the page away, a press that begins after it does.
 // Not checked here: a touch that the phone took before the question was drawn but handed to the page after (it then comes down on 碰 itself, inside the place 立直 had: U.lzWas).
 async function lizhiCut(browser) {
   const name = browser.browserType().name();
@@ -1489,6 +1490,20 @@ async function lizhiCut(browser) {
       let taken = true; try { await pg.waitForFunction("G.players[0].melds.length === 2", null, { timeout: 3000 }); } catch (e) { taken = false; }          // the 碰 is taken and a discard is owed (not made here)
       const m = await pg.evaluate("G.players[0].melds.map((m) => m.kind).join()");
       if (!taken || m !== 'peng,peng') fail(tag, '碰 pressed after the question came: the player\'s melds are ' + m + ', want the 碰 of 捌 taken');
+    }
+    // the result page, the same way: a press that came down on the table before the page was drawn, right where 下一局 then is, does not press it (the page would be gone unseen);
+    // a press that begins after it does. The round ends when the check says so (window.__end), through the page's own loop
+    await set();
+    await pg.evaluate("G.playRound = () => new Promise((r) => { window.__end = () => r({ type: 'huang', pays: G.players.map(() => 0) }); }); loop(); 0");
+    const ends = async () => { await pg.evaluate('window.__end(); 0'); await pg.waitForFunction("U.result && document.querySelector('#stage [data-act=next]')", null, { timeout: 3000 }); };
+    await ends();
+    const nx = await at('[data-act=next]');
+    await pg.evaluate("(async () => { U.next(); await new Promise((r) => setTimeout(r, 0)); render(); })()");
+    if (await pg.evaluate("!!U.result || !!document.querySelector('#stage [data-act=next]')")) fail(tag, 'the result page is still up after U.next(): the check of a press before it tests nothing');
+    else {
+      await down(nx); await ends(); await up();
+      if (!(await pg.evaluate('!!U.result'))) fail(tag, 'a press that came down before the result page and was let go on 下一局 skipped the page');
+      else { await down(nx); await up(); if (await pg.evaluate('!!U.result')) fail(tag, 'a press on 下一局 that began after the result page came did nothing'); }
     }
     await ctx.close();
   }
