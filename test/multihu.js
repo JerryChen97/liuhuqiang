@@ -185,8 +185,9 @@ const MAIN = {
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The two 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing else
 // changed then. The 冷江 games here have no round in which that makes a difference.
-// 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
-const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
+// 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9.
+// The same for its rules on the last card of the deck (lastTileHuOnly) and on declined flips (flipPassFree)
+const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, lastTileHuOnly: false, flipPassFree: false }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, lastTileHuOnly: false, flipPassFree: false } };
 async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
   let g, multi = 0, paoWins = 0, wins = 0;
