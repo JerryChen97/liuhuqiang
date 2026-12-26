@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>qa</title>
+<!-- Only on a test branch, not part of the game: the game in a frame of a phone's size, with a stacked deal or by itself.
+     ?w=390&h=844&s=bu|tian|tian3|cap|ming (qa-decks.js)&cap=100|200    the page gives the scenario's answers, then waits for a person
+     &stop=buzhang0:2    stands still after the 2nd event of that name (type, seat, kind of 门子)
+     &auto=20&seed=5&m=qidong    no scenario: plays 20 hands through the page's own buttons and writes what went wrong -->
+<style>body{margin:0;background:#fff}iframe{border:0;display:block}pre{margin:0;font:11px monospace;white-space:pre-wrap;width:900px}</style>
+<body><script src="qa-decks.js"></script><script>
+const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) || d, w = +g('w', 390), h = +g('h', 844), sc = QA.S[g('s', '')], auto = +g('auto', 0);
+const f = document.createElement('iframe'), log = document.createElement('pre'); f.width = w; f.height = h; document.body.append(f, log);
+const ev = [], seen = {}, bad = {}, cnt = { hands: 0, ask: 0, win: 0, huang: 0 }, say = (m) => { bad[m] = (bad[m] || 0) + 1; }, show = () => { log.textContent = JSON.stringify(cnt) + ' problems ' + JSON.stringify(bad) + '\n' + (auto ? ev.slice(-30) : ev).join(' '); };
+f.onload = () => setTimeout(() => {
+  const W = f.contentWindow, D = f.contentDocument, [stop, nth] = g('stop', '').split(':'); let s = +g('seed', 1) >>> 0;
+  W.Math.random = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  W.addEventListener('error', (e) => say('error ' + e.message)); W.addEventListener('unhandledrejection', (e) => say('rejection ' + e.reason));
+  W.__app.pick(sc ? 'lengjiang' : g('m', 'lengjiang'));
+  if (q.get('cap')) W.eval('U.cap = ' + (+q.get('cap')) + '; render()');
+  const io = W.eval('io'), was = io.event;
+  io.event = async (type, d) => {
+    const k = type + (d.p != null ? d.p : '') + (d.kind || ''); seen[k] = (seen[k] || 0) + 1; ev.push(k + (d.c != null ? QA.N[d.c] : '')); if (type === 'win' || type === 'huang') cnt[type]++; show();
+    const r = was(type, d); if (k === stop && seen[k] === +(nth || 1)) await new Promise(() => {}); return r;
+  };
+  if (sc) { const P = W.eval('Game').prototype, play = P.playRound; let first = true; P.playRound = function () { if (first) { first = false; this.dealer = 0; this.rng = QA.stream(QA.order(sc)); } return play.call(this); }; }
+  const lines = sc ? sc.say.slice() : [], A = W.__app;
+  A.act('start'); if (auto) W.eval('U.fast = true');
+  const off = (e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > w + 1 || r.bottom > h + 1; };
+  setInterval(() => { try {
+    const st = A.state(), a = st.ask; if (st.flying) return;
+    if (st.screen === 'result' && auto) { const b = D.querySelector('.ov [data-act=next]'); if (b) { b.scrollIntoView({ block: 'nearest' }); if (off(b)) say('result button off screen'); if (cnt.done) return; if (++cnt.hands < auto) A.act('next'); else cnt.done = 1; } }
+    else if (a) {
+      const c = a.type === 'discard' ? null : a.type;
+      if (auto) { cnt.ask++; for (const e of D.querySelectorAll('#stage .seal, #stage .big, #stage .pill')) if (off(e)) say('off screen ' + e.className);
+        A.answer(a.type === 'discard' ? W.eval('AI.discard(G.players[0], ' + JSON.stringify(a.options) + ', null, G.tableFor(0))') : c === 'chi' ? 0 : true); }
+      else if (lines.length) { const x = lines.shift(); A.answer(typeof x === 'string' ? QA.T(x)[0] : x); }
+    } show();
+  } catch (e) { say('check ' + e.message); show(); } }, auto ? 60 : 500);
+}, 500);
+f.src = 'index.html?speed=' + g('speed', 'fast') + (auto ? '&anim=off' : '');
+</script></body>
