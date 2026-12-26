@@ -391,8 +391,10 @@ function phoneHtml(P, me, t, hu, pct, hint) {
 function landHtml(P, me, t, hu, pct, hint) {
   const H = U.H, W = U.W, N = G.n, side = curSide(), cx = W / 2, sw = 156, slot = 6 + sw + 8, mid = slot + 60 + 6, mw = cx - 36 - mid, bw = Math.min(200, mw);
   const row = (ms, h) => ms.map((m) => '<div style="display:flex;gap:8px;align-items:center;height:' + h + 'px">' + meldT(m, false, 'hz') + '</div>').join('');
+  // a side seat's column ends above the player's melds (left: four rows of them with seven, else three at most) and discards (right)
+  const foot = (right) => H - 132 - (!right && me.melds.length > 6 ? 28 : 0), rowH = (i, right) => Math.min(32, (foot(right) - 38 - 44 - 36) / Math.max(1, P[i].melds.length));
   const sideSeat = (i, right) => {
-    const ms = P[i].melds, h = Math.min(32, (H - 132 - 38 - 44 - 36) / Math.max(1, ms.length));
+    const ms = P[i].melds, h = rowH(i, right);
     return '<div style="position:absolute;' + (right ? 'right' : 'left') + ':6px;top:38px;width:' + sw + 'px">' + pill(i, 'position:static;margin-bottom:5px') + row(ms, h) + '<div style="margin-top:4px">' + discT(i, sw, false, ms.length > 3 ? 1 : 2) + '</div></div>';
   };
   const top = N === 4 ? P[2] : null, tl = top ? top.melds.slice(0, 3) : [], tr = top ? top.melds.slice(3) : [];
@@ -402,7 +404,7 @@ function landHtml(P, me, t, hu, pct, hint) {
   const at = { left: [slot + 4, 104], right: [W - slot - 56, 104], top: [cx - 26, 6], me: [cx - 26, H - 304] }[side];
   let lane = null;
   if (at) {
-    const y0 = 36, y1 = H - 136, a = at[1] - 7, b = at[1] + 126, x = 6 + sw + 5;
+    const i = G.cur.p, y0 = 36, y1 = Math.max(242, Math.min(foot(side === 'right'), 38 + 49 + P[i].melds.length * rowH(i, side === 'right') + (P[i].melds.length > 3 ? 34 : 68) + 8)), a = at[1] - 7, b = at[1] + 126, x = 6 + sw + 5;
     lane = { pts: side === 'left' ? [[2, y0], [x, y0], [x, a], [at[0] + 58, a], [at[0] + 58, b], [x, b], [x, y1], [2, y1]]
       : side === 'right' ? [[W - 2, y0], [W - x, y0], [W - x, a], [at[0] - 6, a], [at[0] - 6, b], [W - x, b], [W - x, y1], [W - 2, y1]]
       : side === 'top' ? [[cx - 42 - bw, 2], [cx + 42 + bw, 2], [cx + 42 + bw, topY + 3], [cx - 42 - bw, topY + 3]]
@@ -412,7 +414,7 @@ function landHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 30) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
+  const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 4) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
   return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
     '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) +
     sideSeat(N - 1, false) + topSeat + sideSeat(1, true) +
