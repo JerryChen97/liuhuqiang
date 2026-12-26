@@ -25,6 +25,23 @@ function setup(table, p, src) {
   if (table === 'ask' && p >= 0) U.pending = p === 0 || p === N - 1 ? { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve() {} } : { type: 'peng', c: 12, resolve() {} };
   render();
 }
+// ?auto=1: plays by itself on 最快 and writes under the table what went wrong: page errors, buttons or cards of the player off the screen, a result page that does not fit
+function play(W, D, row) {
+  const out = document.createElement('pre'); out.style.cssText = 'width:' + w + 'px;white-space:pre-wrap;margin:0;font:13px monospace'; row.appendChild(out);
+  const bad = {}, seen = { ask: 0, hands: 0, res: 0 }, say = (m) => { bad[m] = (bad[m] || 0) + 1; };
+  W.addEventListener('error', (e) => say('error ' + e.message)); W.addEventListener('unhandledrejection', (e) => say('rejection ' + e.reason));
+  D.querySelector('[data-act=start]').click(); W.eval('U.fast = true');
+  const off = (e) => { const r = e.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > w + 1 || r.bottom > h + 1; };
+  setInterval(() => { try {
+    const A = W.__app, s = A.state(), a = s.ask;
+    if (s.screen === 'result') { const b = D.querySelector('.ov [data-act=next]'); if (b) { seen.res++; b.scrollIntoView({ block: 'nearest' }); if (off(b)) say('result button off screen'); A.act('next'); seen.hands++; } }
+    else if (a) { seen.ask++;
+      for (const e of D.querySelectorAll('#stage .seal, #stage .big, #stage .pill')) if (off(e)) say('off screen: ' + e.className);
+      const roll = Math.random();
+      if (a.type === 'discard') A.answer(a.options[Math.floor(roll * a.options.length)]); else if (a.type === 'chi') A.answer(roll < 0.6 ? 0 : null); else A.answer(roll < 0.8); }
+    out.textContent = JSON.stringify(seen) + ' problems: ' + JSON.stringify(bad);
+  } catch (e) { say('check ' + e.message); out.textContent = JSON.stringify(seen) + ' problems: ' + JSON.stringify(bad); } }, 120);
+}
 const label = g('label', '').split(','), one = q.get('one');      // label: a word over each version; one=1: all versions in one row
 let host = document.body; if (one) { host = document.createElement('div'); host.style.cssText = 'display:flex;gap:26px'; document.body.appendChild(host); }
 g('at', '.').split(',').forEach((at, ix) => {
@@ -35,6 +52,7 @@ g('at', '.').split(',').forEach((at, ix) => {
     const f = document.createElement('iframe'); f.width = w; f.height = h; row.appendChild(f);
     f.onload = () => setTimeout(() => { const W = f.contentWindow, D = f.contentDocument;
       if (n === 3) D.querySelector('[data-mode=lengjiang]').click();
+      if (q.get('auto')) { play(W, D, row); return; }
       W.eval('io.event = () => new Promise(() => {})'); D.querySelector('[data-act=start]').click();
       W.eval('(' + setup + ')(' + JSON.stringify(t) + ',' + p + ',' + JSON.stringify(src) + ')'); }, 600);
     f.src = (at === '.' ? '' : location.pathname.replace(/[^/]+\/look\.html$/, at + '/')) + 'index.html?speed=fast&anim=off';
