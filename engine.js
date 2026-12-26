@@ -18,8 +18,10 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // follows the 娄底放炮罚 rule pages (see docs/rules.md): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
 // multiHu = 一炮多响: a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only
 // (asked from the discarder's next seat on). 祁东 true; 冷江 false, since the local 冷江 rule has no 一炮多响. Game's option of the same name (the start page's switch) overrides it.
-// Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
-// not forced), mingPao false. Game's options of the same names override them per game.
+// mustHuDiscard false in 冷江: a discard that can win is offered, not forced (saying no is fined, see below). mingPao true in both, in 冷江 as the local rule has it.
+// Game's options of the same names override them per game.
+// mingPaoOnDiscard (冷江, no option): the local rule bars whoever puts out a card somebody has already 偎, so with 打明跑 on the discarder is barred also when the
+// owner says no to the 跑 (paoAuto false). 祁东 does not have it: there only a 跑 that happened bars.
 // 放炮不胡罚 (冷江 only, from the same local source; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
 // loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
 // 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
@@ -32,7 +34,7 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // flipPassFree (冷江): saying no to a flipped card, one's own or another player's, leaves no 过胡 mark. false (祁东): it does, as saying no to a discard always does.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, huangPenalty: 10, passPenalty: 30, dapao: 100, lastTileHuOnly: true, flipPassFree: true }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: true, mingPaoOnDiscard: true, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, huangPenalty: 10, passPenalty: 30, dapao: 100, lastTileHuOnly: true, flipPassFree: true }
 };
 
 function comboHu(g) {
@@ -353,7 +355,7 @@ class Game {
     this.log = { seed: opts.rng == null && opts.seed != null ? opts.seed : null, opts: given, answers: [], rounds: 0, newMatch: [] };
     // dealer dealt two 提: false = no extra card and no discard (default); true = draw one, then discard
     this.dealerDoubleTiDraw = !!pick('dealerDoubleTiDraw', false);
-    // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
+    // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round (mingPaoOnDiscard, see MODES: also when the 跑 is declined)
     this.mingPao = !!pick('mingPao', base.mingPao);
     // 跑: true = automatic (the way main has always played); false = ask the seat through io.askPao(p, c, kind), kind 'wei' | 'peng' | 'kan', true = 跑
     this.paoAuto = !!pick('paoAuto', base.paoAuto !== false);
@@ -574,10 +576,11 @@ class Game {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));
       if (!m && !(p !== P && pl.hand[c] === 3)) continue;
-      // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark, and the
-      // card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
-      if (!this.paoAuto && !pl.dead && !(await this.ask('askPao', p, c, m ? m.kind : 'kan'))) continue;
-      if (m) { if (m.kind === 'wei' && src === 'discard' && this.mingPao) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
+      // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark (冷江 has
+      // one, mingPaoOnDiscard), and the card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
+      const bars = !!m && m.kind === 'wei' && src === 'discard' && this.mingPao;
+      if (!this.paoAuto && !pl.dead && !(await this.ask('askPao', p, c, m ? m.kind : 'kan'))) { if (bars && this.mode.mingPaoOnDiscard) P_[P].mingpao = true; continue; }
+      if (m) { if (bars) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
       else { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
       stink(p); this.cur = null; await this.emit('meld', { p, kind: 'pao', c });
       return this.after(p);
