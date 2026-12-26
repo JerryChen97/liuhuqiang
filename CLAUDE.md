@@ -1,7 +1,7 @@
 # CLAUDE.md（贡献说明）
 
 祁东六胡抢（跑胡子/字牌）浏览器游戏，四人局，玩家对三个电脑。纯静态页面，页面本身没有构建步骤（package.json 只用来跑测试）。
-规则引擎和电脑出牌在 engine.js，界面在 ui.js 和 style.css，检查脚本在 test/。线上是 GitHub Pages，从 main 发布。
+规则引擎和电脑出牌在 engine.js，界面在 ui.js 和 style.css，检查脚本在 test/。线上是 GitHub Pages，从 main 发布：推到 main 的整套 CI 全绿后由 `.github/workflows/pages.yml` 发布那个提交（见 docs/development.md“发布网站”）。
 页面标题是“湖南字牌”；“祁东六胡抢”“冷江字牌”是开局页上选的两套规则（冷江三人局，也由 PR #3 引入）。
 
 规则怎么打、界面怎么样由维护者决定。每个 PR 只做一件事，做小，说清楚没测过什么。

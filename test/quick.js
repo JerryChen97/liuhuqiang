@@ -32,7 +32,8 @@ const CHECKS = [
   ['tutorial.js'],
   ['ui-shards.js'],          // no browser: every browser check is in exactly one CI job
   ['rule-ids.js'],           // no browser: every rule id in docs/rules.md has a test case
-  ['ci-tiers.js']            // no browser: what .github/ci-tiers.sh tells ci.yml to run, for a few lists of changed files
+  ['ci-tiers.js'],           // no browser: what .github/ci-tiers.sh tells ci.yml to run, for a few lists of changed files
+  ['pages-gate.js']          // no browser: whether .github/pages-gate.sh lets pages.yml publish a tested commit of main
 ];
 // Every check of `npm test` must be in CHECKS, and nothing else: a check added to package.json is added here as well.
 {
