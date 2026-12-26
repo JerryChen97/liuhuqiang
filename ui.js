@@ -350,6 +350,11 @@ function laneHtml(l) {
   }
   return '<svg class="ln" aria-hidden="true" width="' + (U.land ? U.W : 480) + '" height="' + U.H + '">' + (d ? '<path d="' + d + '"/>' : '') + '</svg>';
 }
+// what the player can press at the foot of the table, on the phone either way up: 打出 on the player's turn, else 吃 碰 过 胡 (or 跑, 立直)
+const phoneActs = (t) => t === 'discard'
+    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
+    : t === 'pao' ? PAO_SEALS
+    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
 // The opponents sit side by side across the top: 上家 · 对家 · 下家 with four players, 上家 · 下家 with three
 // (wider columns, so two melds fit on a row). The lower half is the player's own hand.
 function phoneHtml(P, me, t, hu, pct, hint) {
@@ -367,10 +372,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
   const opp = (i, left) => '<div style="position:absolute;left:' + left + 'px;top:40px;width:' + colW + 'px">' + pill(i, 'position:static;margin-bottom:6px') +
     '<div style="height:' + (maxRows * 32) + 'px">' + packed[i].map((row) => '<div style="display:flex;gap:8px;align-items:center;height:30px;margin-bottom:2px">' + row.map((m) => meldT(m, false, 'hz')).join('') + '</div>').join('') + '</div>' +
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
-  const acts = t === 'discard'
-    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
-    : t === 'pao' ? PAO_SEALS
-    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+  const acts = phoneActs(t);
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) + laneHtml(lane) +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div class="dkp" aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
@@ -412,10 +414,7 @@ function landHtml(P, me, t, hu, pct, hint) {
       : side === 'top' ? [[cx - 42 - bw, 2], [cx + 42 + bw, 2], [cx + 42 + bw, topY + 3], [cx - 42 - bw, topY + 3]]
       : [[3, H + 9], [3, ml], [cx - 200, ml], [cx - 200, H - 184], [cx - 32, H - 184], [cx - 32, a], [cx + 32, a], [cx + 32, H - 184], [cx + 200, H - 184], [cx + 200, H - 131], [W - 3, H - 131], [W - 3, H + 9]] };
   }
-  const acts = t === 'discard'
-    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
-    : t === 'pao' ? PAO_SEALS
-    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+  const acts = phoneActs(t);
   const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 4) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
   return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
     '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) +
