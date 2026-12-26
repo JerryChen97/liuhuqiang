@@ -25,6 +25,11 @@ function setup(table, p, src) {
   if (table === 'ask' && p >= 0) U.pending = p === 0 || p === N - 1 ? { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve() {} } : { type: 'peng', c: 12, resolve() {} };
   render();
 }
+// ?check=1: under each table what the reader of test/ui.js (CS_READ) says about the shape behind the card and where the card is
+async function check(W, row, p) {
+  const t = await (await fetch('test/ui.js')).text(), m = /const CS_READ = `([\s\S]*?)`;/.exec(t), r = W.eval(eval('`' + m[1] + '`'));
+  const o = document.createElement('pre'); o.style.cssText = 'width:' + w + 'px;white-space:pre-wrap;margin:0;font:11px monospace'; o.textContent = 'seat ' + p + ' cy ' + Math.round(r.card.cy) + ' ' + JSON.stringify(r.lane); row.appendChild(o);
+}
 // ?auto=1: plays by itself on 最快 and writes under the table what went wrong: page errors, buttons or cards of the player off the screen, a result page that does not fit
 function play(W, D, row) {
   const out = document.createElement('pre'); out.style.cssText = 'width:' + w + 'px;white-space:pre-wrap;margin:0;font:13px monospace'; row.appendChild(out);
@@ -54,7 +59,7 @@ g('at', '.').split(',').forEach((at, ix) => {
       if (n === 3) D.querySelector('[data-mode=lengjiang]').click();
       if (q.get('auto')) { play(W, D, row); return; }
       W.eval('io.event = () => new Promise(() => {})'); D.querySelector('[data-act=start]').click();
-      W.eval('(' + setup + ')(' + JSON.stringify(t) + ',' + p + ',' + JSON.stringify(src) + ')'); }, 600);
+      W.eval('(' + setup + ')(' + JSON.stringify(t) + ',' + p + ',' + JSON.stringify(src) + ')'); if (q.get('check')) check(W, row, p); }, 600);
     f.src = (at === '.' ? '' : location.pathname.replace(/[^/]+\/look\.html$/, at + '/')) + 'index.html?speed=fast&anim=off';
   }
 });
