@@ -199,8 +199,17 @@ async function land(browser, name, t) {
       if (l1 === l0 || l2 === l1 || l3 !== l0) fail(tag, '手动理牌: ▶ ' + (l1 !== l0) + ', ◀ ' + (l2 !== l1) + ', 整理一下 back to the first layout ' + (l3 === l0)); await pg.evaluate('setAuto(true); render()'); }
     { const say = () => pg.evaluate("document.querySelector('[data-act=fast]').textContent"), a = await say(); await tapAt('[data-act=fast]'); if (a === await say()) fail(tag, 'the chip 速度 does not answer'); }
     // 5. turning the phone in the middle of a question
+    const turns = [];
     await pg.evaluate(landTable, { table: 'mid', own: 2, p: N - 1, ask: 'chi' });
-    const st = async (cw, ch, cls) => { await pg.setViewportSize({ width: cw, height: ch }); await pg.waitForTimeout(120); const s = await pg.evaluate('(()=>{const s=__app.state();delete s.phone;delete s.flying;return [JSON.stringify(s),document.getElementById("stage").className,scrollX+scrollY]})()'); if (s[1] !== cls || s[2]) fail(tag, 'turned to ' + cw + 'x' + ch + ': the stage is "' + s[1] + '", scrolled by ' + s[2]); return s[0]; };
+    // the page has a second to follow: the browser tells it about the new size in its own time. Every size event is kept, with the size the page read at it, and the fail line has them
+    await pg.evaluate("window.__sz=[];for(const o of [window,window.visualViewport])if(o)o.addEventListener('resize',()=>__sz.push([Math.round(performance.now()-window.__turn),innerWidth,innerHeight]))");
+    const st = async (cw, ch, cls) => {
+      const read = () => pg.evaluate('(()=>{const s=__app.state();delete s.phone;delete s.flying;return [JSON.stringify(s),document.getElementById("stage").className,scrollX+scrollY,innerWidth+"x"+innerHeight,JSON.stringify(__sz)]})()');
+      await pg.evaluate('__sz=[];window.__turn=performance.now()'); await pg.setViewportSize({ width: cw, height: ch }); await pg.waitForTimeout(100);
+      let s = await read(), ms = 100; for (; ms < 1000 && s[1] !== cls; ms += 100) { await pg.waitForTimeout(100); s = await read(); }
+      turns.push(ms); if (s[1] !== cls || s[2]) fail(tag, 'turned to ' + cw + 'x' + ch + ': after ' + ms + ' ms the stage is "' + s[1] + '", scrolled by ' + s[2] + ', the window ' + s[3] + ', the size events [ms, width, height] ' + s[4]);
+      return s[0];
+    };
     const s1 = await st(w, h, 'ph ld'), s2 = await st(h, w, 'ph'), s3 = await st(w, h, 'ph ld'); if (s1 !== s2 || s1 !== s3) fail(tag, 'turning the phone changed the game');
     { const r = await pg.evaluate(landRead, LAND_TAP); for (const b of r.bad.slice(0, 4)) fail(tag, 'after turning back: ' + b); }
     // 3. the pages over the table
@@ -213,7 +222,7 @@ async function land(browser, name, t) {
     await pg.evaluate('io.event = window.__ev');      // the engine plays this one
     await pg.evaluate(t.MH_PLAY, N === 4 ? { mode, hands: [t.MH.X, t.MH.A, t.MH.K, t.MH.B], from: 0 } : { mode, hands: [t.MH.X3, t.MH.L, t.MH.R], melds: { 2: [3, 4] }, from: 0, opts: { multiHu: true } }); await pg.evaluate('window.__mh'); await panel('一炮多响', '[data-act=next]');
     await ctx.close();
-    console.log(tag, JSON.stringify(sum));
+    console.log(tag, JSON.stringify(Object.assign(sum, { turns })));
   }
   for (const [w, h] of LAND) {
     const tag = name + ' landscape ' + w + 'x' + h, { ctx, pg, tapAt, shot } = await open(w, h, tag);

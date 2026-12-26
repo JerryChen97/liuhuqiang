@@ -1,6 +1,6 @@
 // The browser checks of `npm run test:ui` cut into the jobs CI runs on Chromium, and the check that the cut leaves nothing out.
 // A pull request waits for the longest browser job. test/ui.js in three jobs (test/ui-1.js to ui-3.js) took 10 to 12 minutes each and test/ui-ting.js 7; the jobs
-// here are cut so that none is much longer than the others. WebKit still runs test/ui-1.js, ui-2.js, ui-3.js, ui-ting.js and ui-tutorial.js (it does not run on a pull request).
+// here are cut so that none is much longer than the others. WebKit still runs test/ui-1.js, ui-2.js, ui-3.js, ui-4.js, ui-ting.js and ui-tutorial.js (it does not run on a pull request).
 // Usage: node test/ui-shards.js            the check, without a browser (part of `npm test` and of test/quick.js): prints what is wrong and exits 1, or one line per job
 //        node test/ui-shards.js <job>      the check, then that job's commands one after another (BROWSERS is passed on); exits 1 if the check or any command failed
 // A job is a list of commands: [script, environment]. The environment may only choose what runs (SWITCHES below), never how much of it (no DEEP_HANDS, ARR_QUICK, FLY_QUICK here).

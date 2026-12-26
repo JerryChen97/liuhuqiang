@@ -182,7 +182,7 @@ GitHub Actions（`.github/workflows/ci.yml`）把截图作为附件上传。浏�
 | 触发 | 跑什么 |
 |---|---|
 | PR（打开、推新提交） | `lint`；`engine (quick)`（`node test/quick.js --jobs 4`，`npm test` 里每个脚本一遍，随机检查按十分之一）；Chromium 的浏览器检查（十一个任务，见下面“浏览器检查的分片”）；改了页面的 PR 另加 WebKit 的一个短任务 `ui (webkit, geometry)`（`GEOM_ONLY=1 node test/ui.js`：开始页每种开关状态和结果页在最紧的两种手机和电脑版上的几何，不打牌；Chromium 会把全角标点挤半个字、WebKit 不挤，一行字在 Chromium 放得下、在 WebKit 会折行，以前只有 `main` 的 WebKit 任务看得到）。WebKit 的完整检查不跑，不跑完整量的 sim、flow、hucheck。同一个 PR 推了新提交，旧的那次运行被取消 |
-| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`、`engine (engine-3)`（完整量），Chromium 的十一个浏览器任务和 WebKit 的五个（`ui-1`、`ui-2`、`ui-3`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新运行包含前一次的提交，取消旧运行可减少排队） |
+| 推 `main`、手动触发（workflow_dispatch）、每天一次的定时运行（03:17 UTC，不管 `main` 动没动都跑：它是环境出问题的早期预警） | 全部：`lint`、`engine (engine-1)`、`engine (engine-2)`、`engine (engine-3)`（完整量），Chromium 的十一个浏览器任务和 WebKit 的六个（`ui-1`、`ui-2`、`ui-3`、`ui-4`、`ui-ting`、`ui-tutorial`；WebKit 不跑 `ui-notrim`）。定时和手动的运行不会被取消；推 `main` 的运行在下一次推 `main` 时被取消（新运行包含前一次的提交，取消旧运行可减少排队） |
 | PR 上加 `full` 标签（带着标签的 PR 以后每次推送也都这样） | 同上一行，全部。别的标签什么也不触发 |
 | 只有文档和图片 | 不跑 `ci.yml`（`README.md`、`docs/*.md` 会跑 `docs.yml` 里的 `test/tutorial.js`） |
 
@@ -220,9 +220,9 @@ PR 上还按改动的文件挑着跑（`changes` 任务调 `.github/ci-tiers.sh`
 
 deep、arrange 和听牌的整局各由一个环境变量切成两半：`DEEP_MODE=qidong|lengjiang`、`ARR_MODE=qidong|lengjiang`（`test/ui.js`）、`TING_PLAY=plain|switches`（`test/ui-ting.js`）；不写就是全部，和以前一样，写错会报错退出。每个窗口、每一局的随机种子都是写死的，所以切开以后各半测的还是原来那些手牌。
 
-护栏：`node test/ui-shards.js`（不带任务名，不开浏览器；`npm test` 和 `test/quick.js` 里有，每个 Chromium 任务开头也先跑一遍）从 `test/ui.js`、`test/ui-ting.js` 的源码读出全部分段（`if (part('…'))` 那些行）和上面三个变量各有哪几半，要求每一段、每一半恰好在一个任务里，`npm run test:ui` 里的每个脚本都在表里，`ci.yml` 里 Chromium 的任务名和表一致。给 `test/ui.js` 加了新的一段却没放进表，它就红。WebKit 不走这张表，仍是 `test/ui-1.js`、`ui-2.js`、`ui-3.js`（`test/ui.js` 的三段）、`ui-ting.js`、`ui-tutorial.js` 五个任务。
+护栏：`node test/ui-shards.js`（不带任务名，不开浏览器；`npm test` 和 `test/quick.js` 里有，每个 Chromium 任务开头也先跑一遍）从 `test/ui.js`、`test/ui-ting.js` 的源码读出全部分段（`if (part('…'))` 那些行）和上面三个变量各有哪几半，要求每一段、每一半恰好在一个任务里，`npm run test:ui` 里的每个脚本都在表里，`ci.yml` 里 Chromium 的任务名和表一致。给 `test/ui.js` 加了新的一段却没放进表，它就红。WebKit 不走这张表，仍是 `test/ui-1.js`、`ui-2.js`、`ui-3.js`、`ui-4.js`（`test/ui.js` 的四段，`ui-4` 是手机横屏）、`ui-ting.js`、`ui-tutorial.js` 六个任务。
 
-一次完整运行共 22 个任务。`changes` 先跑，随后最多同时跑 20 个（lint 1 个、引擎 3 个、浏览器 16 个），最后由 `ci` 汇总。12 月 13 日多次运行重叠时，实测该账号同时跑过 40 个任务，另有任务排队。套餐上限未经核实，增加任务前要考虑多次运行叠加时的排队时间。
+一次完整运行共 23 个任务。`changes` 先跑，随后最多同时跑 21 个（lint 1 个、引擎 3 个、浏览器 17 个），最后由 `ci` 汇总。12 月 13 日多次运行重叠时，实测该账号同时跑过 40 个任务，另有任务排队。套餐上限未经核实，增加任务前要考虑多次运行叠加时的排队时间。
 
 
 ## 静态检查
