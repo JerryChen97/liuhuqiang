@@ -12,6 +12,8 @@
 //      A seat cannot be short in a real round (every 提 and 跑 adds a card and, from the second on, one to the size): the position is made up, to reach the check.
 //      Control: the same position with one card left in the deck: the 补张 takes it, the next seat finds the deck empty, and the round is a drawn round the usual way,
 //      with the same result.
+//   4. The last card of the deck in 冷江 (lastTileHuOnly): it can be won on and nothing else. No 偎, 提, 跑, 碰, 吃, no discard after it; every seat that can win on it is asked,
+//      also when the flipper would have to 偎 it, and when nobody wins it falls in front of the flipper and the round is drawn. 祁东 plays it like any other card.
 // Usage: node test/huang.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
 const kit = require('./kit.js'), E = kit.E;
@@ -30,7 +32,7 @@ function dealOrder(seats, shown) {
 function recIo(o) {
   o = o || {};
   const io = { asked: [], events: [] };
-  for (const q of ['askHu', 'askPeng', 'askPao', 'askChi']) io[q] = async (p, ...a) => { io.asked.push([q, p]); return q === 'askChi' ? null : false; };
+  for (const q of ['askHu', 'askPeng', 'askPao', 'askChi']) io[q] = async (p, ...a) => { io.asked.push([q, p]); return q === 'askChi' ? null : q === 'askHu' && !!o.hu && o.hu(p); };
   io.askDiscard = async (p, opts) => { io.asked.push(['askDiscard', p]); return o.discard != null && opts.indexOf(o.discard) >= 0 ? o.discard : opts[0]; };
   io.event = async (type, d) => { io.events.push([type, d]); if (o.event) await o.event(type, d, io); };
   return io;
@@ -61,7 +63,7 @@ async function opening(name, opts, order, scores, keepDeck, want) {
 // ---- 2. during the round ----
 // a game whose seats are set up by hand (the fields playRound gives a seat, then seats[i]: { hand, melds: [[kind, card]], score })
 function table(opts, dealer, seats, deck) {
-  const io = recIo({ discard: opts.discard });
+  const io = recIo({ discard: opts.discard, hu: opts.hu });
   const g = new E.Game(io, Object.assign({ seed: 1 }, opts.game));
   g.dealer = dealer; g.round = 1; g.deck = tl(deck);
   g.players.forEach((pl, i) => {
@@ -123,8 +125,38 @@ async function weitingAll() {
   await weiting('冷江: no 未听罚符, only the dealer pays its 10', 'lengjiang', ['', '', ''], { pays: [-10, 0, 0] });
 }
 
+// ---- 4. the last card of the deck ----
+// WIN3 wins 三 with 15 胡息 (一二三 3 + 壹贰叁 6 + 贰柒拾 6); PAIR3 has two 三 (its own flip would be a 偎), KAN3 three (a 跑 or 提), CHI3 can 吃 it; none of the three wins on it
+const WIN3 = '一二壹贰叁贰柒拾四五六七八九肆伍陆伍陆柒', PAIR3 = '三三一八八九九十十壹壹玖玖拾肆肆伍伍陆陆', KAN3 = '三三三一八八九九十十壹壹玖玖肆肆伍伍陆陆', CHI3 = '一二五八八九九十十壹壹玖玖拾肆肆伍伍陆陆', NO3 = '一八八九九十十壹壹玖玖拾拾肆肆伍伍陆陆柒';
+async function lastCard() {
+  // seat 0 is the dealer, seat 1 flips 三; deck: what is under it
+  const go = async (seats, o) => {
+    o = o || {};
+    const { g, io } = table({ game: Object.assign({ mode: 'lengjiang' }, o.game), hu: o.hu }, 0, seats.map((hand) => ({ hand })), (o.deck || '') + '三'); g.nFlips = 5;
+    const res = await g.turns({ type: 'draw', p: 1 });
+    return { g, asked: io.asked.map(([q, p]) => q + p), ev: ev(io).map((e) => (e[0] === 'win' ? ['win', res.winner] : e)), res };
+  };
+  const DRAWN = [['flip', 1, SAN], ['drop', 1, SAN], ['huang', [-10, 0, 0]]];
+  let r = await go([NO3, PAIR3, NO3]);
+  eq('冷江 last card, the flipper holds a pair of it: no 偎, it falls, 黄牌, the dealer pays 10', [r.asked, r.ev, r.g.players[1].melds.length, r.g.players[1].discards, r.g.dealer], [[], DRAWN, 0, [SAN], 0]);
+  r = await go([NO3, KAN3, NO3]); eq('冷江 last card, the flipper holds three of it: no 提', [r.asked, r.ev], [[], DRAWN]);
+  r = await go([NO3, NO3, KAN3]); eq('冷江 last card, the next seat holds three of it: no 跑', [r.asked, r.ev], [[], DRAWN]);
+  r = await go([NO3, NO3, KAN3], { game: { paoAuto: false } }); eq('冷江 last card, 跑牌自己决定: 跑 is not asked either', [r.asked, r.ev], [[], DRAWN]);
+  r = await go([NO3, NO3, PAIR3]); eq('冷江 last card, another seat holds a pair of it: 碰 is not asked', [r.asked, r.ev], [[], DRAWN]);
+  r = await go([NO3, CHI3, CHI3]); eq('冷江 last card, the flipper and the next seat could 吃 it: neither is asked', [r.asked, r.ev], [[], DRAWN]);
+  r = await go([NO3, PAIR3, WIN3], { hu: () => true });
+  eq('冷江 last card, the flipper holds a pair of it and seat 2 can win: seat 2 is asked and wins, 海底胡 15 × 2', [r.asked, r.ev, r.res.unit, r.res.mingtang.names.map((n) => n.id), r.res.pays], [['askHu2'], [['flip', 1, SAN], ['win', 2]], 30, ['haidi'], [0, 0, 30]]);
+  r = await go([WIN3, NO3, WIN3]); eq('冷江 last card, two seats can win and say no: both asked, from the flipper on, no fine, 黄牌', [r.asked, r.ev, r.res], [['askHu2', 'askHu0'], DRAWN, { type: 'huang', pays: [-10, 0, 0] }]);
+  // controls: one card more in the deck, the switch off, and 祁东: the card is taken as ever
+  r = await go([NO3, PAIR3, WIN3], { deck: '七', hu: () => true, game: { huDiscard: false } }); eq('冷江, one card left after it: the flipper 偎s, nobody else is asked about it', [r.asked.filter((a) => a[0] !== 'a' || a === 'askHu2'), r.ev.slice(0, 2)], [[], [['flip', 1, SAN], ['meld', 1, 'wei', SAN]]]);
+  r = await go([NO3, PAIR3, WIN3], { hu: () => true, game: { lastTileHuOnly: false, huDiscard: false } }); eq('冷江 with lastTileHuOnly false: the flipper 偎s the last card and plays on', r.ev.slice(0, 3).map((e) => e[0]), ['flip', 'meld', 'discard']);
+  { const { g, io } = table({ game: { mode: 'qidong' } }, 0, [{ hand: NONE }, { hand: '三三一八九十壹玖拾肆伍陆柒捌' }, { hand: NONE }, { hand: NONE }], '三'); g.nFlips = 5; await g.turns({ type: 'draw', p: 1 });
+    eq('祁东: the last card is 偎\'d and a card is discarded after it', ev(io).slice(0, 3).map((e) => e[0]), ['flip', 'meld', 'discard']); }
+}
+
 (async () => {
   await weitingAll();
+  await lastCard();
   // 未听罚符 there: seat 2's dealt hand 五六七 八十 壹贰叁 肆伍陆 柒捌玖 is waiting on 九 (八九十; 壹贰叁 alone is 6 胡息, 起胡), the dealer
   // still owes its first discard (15 cards) and seat 1 is a card short, so neither of them is, nor is seat 3: three seats pay seat 2 1 each
   await opening('祁东 起手补张, deck empty', { mode: 'qidong' }, QD_DEAL, [5, 0, 0, 0], false, { pays: [-1, -1, 3, -1], scores: [4, -1, 3, -1], ting: [false, false, true, false] });
