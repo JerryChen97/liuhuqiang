@@ -550,6 +550,8 @@ const io = {
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts, null, G.tableFor(p))) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
+    // the card the player drew (起手补张): the one the hand has more of than at the event before (U.hand0). The event does not say which card it was, so that no computer's card is ever told
+    const bu = type === 'buzhang' && d.p === 0 && U.hand0 ? G.players[0].hand.findIndex((k, t) => k > U.hand0[t]) : -1; U.hand0 = G.players[0].hand.slice();
     if (type === 'deal') { U.lastDrop = null; U.lay = null; U.mv = null; U.gone = null; }      // a new hand is laid out afresh (手动理牌)
     U.arrNote = ''; U.svNote = '';
     if (U.lzNote > 0) U.lzNote--;
@@ -558,7 +560,7 @@ const io = {
     else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + dname(d.c) + '</b>';
     else if (type === 'discard') U.msg = n + '打出 <b>' + dname(d.c) + '</b>';
     else if (type === 'meld') U.msg = n + ' <b class="gold">' + KIND[d.kind] + '</b> ' + dname(d.c);
-    else if (type === 'buzhang') U.msg = n + '补张';
+    else if (type === 'buzhang') U.msg = n + '补张' + (bu < 0 ? '' : '：<b>' + dname(bu) + '</b>');
     else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + dname(d.c) + '</b>，落到' + n + '的弃牌'; }
     else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : dname(d.h.card));
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.ting ? '，未听罚符' : G.scoring === 'fangpao' && d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
