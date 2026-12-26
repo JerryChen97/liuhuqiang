@@ -137,7 +137,7 @@ async function positions() {
   eq(n + ': 名堂 are each winner\'s own; no 醒', [r.w.winners.map((x) => x.mingtang.names.map((y) => y.id)), r.w.xing, r.w.qd, r.g.deck.length], [[[], ['honghu', 'kahu']], null, null, 20]);
   eq(n + ': the discarder loses 15 + 80 = 95; nobody has 100 yet', [r.pays, r.scores, r.g.matchOver(), r.dealer], [[-95, 15, 80], [-95, 15, 80], false, 1]);
   n = '冷江 with 一炮多响 on, the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
-  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
+  r = await lj({ o: { multiHu: true, paoCap: 100 }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
   eq(n + ': 地胡 (大炮) for both: 100 each, the 红胡 and 卡胡 of seat 2 do not double it', [r.parts, r.w.winners.map((x) => x.mingtang.names.map((y) => y.id))], [[[1, 15, 100, [-100, 100, 0], null], [2, 20, 100, [-100, 0, 100], null]], [['di'], ['di', 'honghu', 'kahu']]]);
   eq(n + ': the discarder loses 100 to each winner: 200 in all', [r.pays, r.dealer], [[-200, 100, 100], 1]);
   eq(n + ': both winners are on 100: the match is over and settles by the formula it always had (tens, less the lowest, 3 × own − everybody\'s sum)', [r.g.matchOver(), r.g.settleMatch()], [true, { hu: [-200, 100, 100], a: [0, 300, 300], final: [-600, 300, 300] }]);
@@ -185,8 +185,9 @@ const MAIN = {
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The two 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing else
 // changed then. The 冷江 games here have no round in which that makes a difference.
-// 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9
-const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0 }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10 } };
+// 放炮不胡罚 came after these hashes: 冷江 is compared with its two penalties taken out again (passPenalty 0, and huangPenalty 0 as it was by default), which is main's 冷江 of 49592a9.
+// The same for its rules on the last card of the deck (lastTileHuOnly) and on declined flips (flipPassFree), for the opening 补张 (openingBu), and for 打明跑, off by default then
+const SEEDED = { qidong: { mode: 'qidong' }, lengjiang: { mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, lastTileHuOnly: false, flipPassFree: false, openingBu: false, mingPao: false }, 'qidong-must': { mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 'lengjiang-strict': { mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, lastTileHuOnly: false, flipPassFree: false, openingBu: false } };
 async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
   let g, multi = 0, paoWins = 0, wins = 0;

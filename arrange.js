@@ -38,6 +38,7 @@ function arrBar() {
   if (U.auto) return '';
   const mv = U.mv ? '' : ' disabled', b = (act, label, txt, dis) => '<button class="chip" data-act="' + act + '" aria-label="' + label + '"' + dis + '>' + txt + '</button>';
   const tidy = b('tidy', '整理一下：按自动理牌的摆法重新摆一次', '整理一下', ''), l = b('arr-l', '把选中的牌往左挪一步', '◀', mv), r = b('arr-r', '把选中的牌往右挪一步', '▶', mv);
+  if (U.land) return '<div class="arb" style="left:172px;top:236px">' + tidy + l + '</div><div class="arb" style="right:172px;top:236px">' + r + '</div>';      // beside the fan, under the place of 上家's and 下家's card
   return U.phone ? '<div class="arb" style="left:4px;bottom:114px">' + tidy + l + '</div><div class="arb" style="right:4px;bottom:114px">' + r + '</div>'
     : '<div class="arb" style="left:336px;top:676px">' + tidy + l + r + '</div>';
 }
