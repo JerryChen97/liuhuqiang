@@ -137,7 +137,7 @@ async function run(variant) {
           for (const id of q.ids) names[id] = (names[id] || 0) + 1;
         }
         else {
-          const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -Math.min(w.unit, 100);
+          const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -w.unit;
           if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < w.h.hu || w.unit > 200) fail('unit', w.unit, w.h.hu);
           if (w.pays.join() !== e.join()) fail('fangpao payments', w.pays, e);
           for (const n of w.mingtang.names) names[n.id] = (names[n.id] || 0) + 1;

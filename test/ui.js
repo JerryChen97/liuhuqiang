@@ -1503,7 +1503,7 @@ const TAP_SPY = `(() => {
   const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };
   const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
   window.addEventListener('pointerdown', (e) => { const at = evAt(e), b = e.target.closest ? e.target.closest('#stage button') : null;
-    window.__last = { at, lz: (!!b && b.dataset.act === 'lizhi') || (at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY)), on: b ? b.dataset.act || b.dataset.plan || '' : '' }; }, true);
+    window.__down = window.__last = { at, lz: (!!b && b.dataset.act === 'lizhi') || (at < (U.askAt || 0) && inBox(U.lzWas, e.clientX, e.clientY)), on: b ? b.dataset.act || b.dataset.plan || '' : '' }; }, true);
   const p0 = lzPress; lzPress = function (cut) { window.__lz++; return p0(cut); };
   const a0 = ask; ask = function (pending) {
     const pr = a0(pending);
@@ -1529,23 +1529,27 @@ async function fastTaps(browser) {
     if (phone) await pg.tap('[data-act=start]'); else await pg.click('[data-act=start]');
     await pg.evaluate('U.fast = true; ' + TAP_SPY);
     const cdp = phone ? await ctx.newCDPSession(pg) : null;
-    const seen = {}; let lzTaps = 0, rounds = 0;
+    const seen = {}; let lzTaps = 0, lzGone = 0, rounds = 0;
     const t0 = Date.now();
     while (Date.now() - t0 < 45000) {
       if (await pg.evaluate("!!document.querySelector('#stage [data-act=start]')")) { rounds++; await pg.evaluate("document.querySelector('#stage [data-act=start]').click()"); await pg.evaluate('U.fast = true'); continue; }
       const p = await pg.evaluate(TAP_PICK);
       if (!p) { await pg.waitForTimeout(50); continue; }
       seen[p.what] = (seen[p.what] || 0) + 1;
-      const lz0 = await pg.evaluate('window.__lz');
+      const lz0 = await pg.evaluate('window.__down = null, window.__lz');
       if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y }] }); else { await pg.mouse.move(p.x, p.y); await pg.mouse.down(); }
       await pg.waitForTimeout(20 + Math.floor(Math.random() * 120));
       if (cdp) await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); else await pg.mouse.up();
       await pg.waitForTimeout(80 + Math.floor(Math.random() * 300));
-      if (p.lz) { lzTaps++; const n = (await pg.evaluate('window.__lz')) - lz0; if (n !== 1) fail(tag, 'a press that came down on 立直 and was let go there counted as ' + n + ' presses of 立直, want 1'); }
+      // the game plays on between TAP_PICK and the press, and a redraw there (the round ends, the wait changes) can take 立直 away: then the press never came down on it.
+      // So whether it did is what the page saw at pointerdown (__down), not what was picked
+      const [n, onLz] = await pg.evaluate(`[window.__lz - ${lz0}, !!window.__down && window.__down.lz]`);
+      if (p.lz && !onLz) lzGone++;
+      if (onLz) { lzTaps++; if (n !== 1) fail(tag, 'a press that came down on 立直 and was let go there counted as ' + n + ' presses of 立直, want 1'); }
     }
     const r = await pg.evaluate('({ bad: window.__bad.slice(0, 5), n: window.__bad.length, asked: window.__asked })');
     if (r.n) fail(tag, r.n + ' question(s) answered by a press that came down before they were asked: ' + r.bad.join('; '));
-    console.log(tag, JSON.stringify({ questions: r.asked, lzTaps, rounds, presses: seen }));
+    console.log(tag, JSON.stringify({ questions: r.asked, lzTaps, lzGone, rounds, presses: seen }));
     await ctx.close();
   }
 }

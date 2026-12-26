@@ -15,6 +15,7 @@
 // The two 冷江 hashes were taken again when 大炮 (地胡 fixed at 100 on both sides) and rounding half away from zero came in; nothing else changed then.
 // The three 祁东 hashes were taken again when 地胡 became a win on the round's first card only (before: any win of a seat that had not discarded yet); nothing
 // else changed then. The 冷江 games here have no round in which that makes a difference.
+// The 冷江 games are played with 冷江's rules on the last card and on declined flips switched off, as main played them then.
 // Usage: node test/lj-penalty.js. ENGINE=<path> runs it against another engine.js (to try the checks on a broken copy). Exits 1 on any failure.
 'use strict';
 const crypto = require('crypto');
@@ -89,7 +90,16 @@ async function positions() {
   // ---- a flipped card costs nothing ----
   n = '冷江, seat 0 FLIPS 三, seat 1 (L) can win and says no';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.X], act: [0, 'flip'] });
-  eq(n + ': asked (a no would cost 0), no penalty, 过胡 as always', [r.asked, r.scores, r.pen, r.passed, r.g.fines], [[[1, 15, 0, false]], [0, 0, 0], [], [0, 15, 0], [0, 0, 0]]);
+  eq(n + ': asked (a no would cost 0), no penalty, no 过胡 mark', [r.asked, r.scores, r.pen, r.passed, r.g.fines], [[[1, 15, 0, false]], [0, 0, 0], [], [0, 0, 0], [0, 0, 0]]);
+  // 冷江: a declined flip is no 过胡, so the same 胡息 is offered again on a later card; a declined discard is, whatever comes next
+  const again = async (g, srcs) => { const out = []; let asked; g.io.askHu = async (p, h) => { asked.push([p, h.hu]); return false; };
+    for (const src of srcs) { asked = []; await g.react(0, C, src); out.push(asked); } return out; };
+  const fresh = async (o, seats) => (await play({ opts: o, seats, act: [0, 'flip'] })).g;
+  eq('冷江, seat 1 (L) says no to a flipped 三: asked again on the next flipped one and on a discarded one; after that no to a discard, never again at 15 胡息',
+    await again(await fresh({ mode: 'lengjiang' }, [LJ.X, LJ.L, LJ.X]), ['flip', 'flip', 'discard', 'flip', 'discard']), [[[1, 15]], [[1, 15]], [[1, 15]], [], []]);
+  eq('冷江 with flipPassFree false: a declined flip is 过胡',
+    await again(await fresh({ mode: 'lengjiang', flipPassFree: false }, [LJ.X, LJ.L, LJ.X]), ['flip', 'discard']), [[], []]);
+  eq('祁东: a declined flip is 过胡 as always', await again(await fresh({ mode: 'qidong' }, [QD.X, QD.A, QD.X, QD.X]), ['flip', 'discard']), [[], []]);
   n = '冷江, seat 1 (L) flips the 三 itself and says no to the 自摸: no penalty';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.X], act: [1, 'flip'] });
   eq(n, [r.asked.map((a) => [a[0], a[2]]), r.scores, r.pen], [[[1, 0]], [0, 0, 0], []]);
@@ -100,7 +110,7 @@ async function positions() {
   n = '冷江, two cards left: not the 底牌 yet, a no costs 30';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.X], act: [0, 'discard'], deck: 2 });
   eq(n, [r.asked, r.scores], [[[1, 15, 30, false]], [0, -30, 0]]);
-  // the spec names the moment "one card left"; an empty deck (the 底牌 has been turned already) is not that moment, so the penalty stands: see the PR's rule questions
+  // the exception is "one card left" and nothing else; with the deck empty nobody discards any more in 冷江 (test/huang.js), so this position is made up
   n = '冷江, the deck is empty (the 底牌 is gone): a no costs 30';
   r = await lj({ seats: [LJ.X, LJ.L, LJ.X], act: [0, 'discard'], deck: 0 });
   eq(n, [r.asked, r.scores], [[[1, 15, 30, false]], [0, -30, 0]]);
@@ -200,7 +210,7 @@ const SEEDED = {
   qidong: [{ mode: 'qidong' }, 3000], 'qidong-must-pao': [{ mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 3000], 'qidong-single-nofang': [{ mode: 'qidong', multiHu: false, mingPao: false }, 3000],
   // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option;
   // 一炮多响 on, which was 冷江's default then)
-  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, multiHu: true }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, multiHu: true }, 600]
+  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, multiHu: true, lastTileHuOnly: false, flipPassFree: false }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, multiHu: true, lastTileHuOnly: false, flipPassFree: false }, 600]
 };
 async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
