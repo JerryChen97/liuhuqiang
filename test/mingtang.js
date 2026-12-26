@@ -342,9 +342,10 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq('冷江 大炮 (D0 on the dealer\'s first discard, with 一块匾): 100 on both sides', [res.h.hu, res.mingtang.names.map((n) => n.name).sort(), res.unit, res.pays], [27, ['一块匾', '地胡'].sort(), 100, [0, 100, -100]]); }
   // 地胡 through playRound: the dealer (seat 0) is dealt two 提 (十十十十 拾拾拾拾) and discards nothing, so the round's first card is the 六 that seat 1 flips. A wins on it
   // as seat 1 (its own flip) or as seat 2 (seat 1's flip): 地胡 (大炮) 100, no 自摸 on top, and nobody loses anything, since nobody discarded the card.
+  // Only with openingBu off: as 冷江 is played the dealer draws and discards, see the next block.
   { const TWO_TI = [9, 9, 9, 9, 19, 19, 19, 19, 6, 6, 11, 11, 16, 16, 0, 2, 3, 4, 13, 14], JUNK = [0, 0, 1, 1, 2, 2, 7, 7, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 6];
     const diRound = async (seats, yes) => {
-      const discards = [], g = new E.Game({ askHu: async (p) => p === yes, askPeng: async () => false, askChi: async () => null, askPao: async () => true, askDiscard: async (p, o) => { discards.push(p); return o[0]; }, event: async () => {} }, { mode: 'lengjiang' });
+      const discards = [], g = new E.Game({ askHu: async (p) => p === yes, askPeng: async () => false, askChi: async () => null, askPao: async () => true, askDiscard: async (p, o) => { discards.push(p); return o[0]; }, event: async () => {} }, { mode: 'lengjiang', openingBu: false });
       const order = []; for (let k = 0; k < 20; k++) for (const h of seats) order.push(h[k]);
       order.push(15, 5);          // the dealer's 21st card (陆), then the 六 seat 1 flips
       g.dealer = 0; g.rng = kit.stackedDeck(order);
@@ -356,6 +357,68 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     t = await diRound([TWO_TI, JUNK, LJ.A.hand], 2);
     eq('冷江 地胡 through playRound: seat 2 wins on the round\'s first card, which seat 1 flips: 100, nobody pays',
       [t.discards, t.res.winner, t.res.src, t.res.from, t.res.mingtang.names.map((n) => n.name), t.res.unit, t.res.pays], [[], 2, 'flip', 1, ['地胡', '一点珠'], 100, [0, 0, 100]]); }
+  // 起手补牌 (openingBu, 冷江 only), through playRound with a stacked deck. The rule, written out by hand: a seat dealt k 提 (k >= 2) draws k - 1 cards, the dealer too; the cards come
+  // off the far end of the deck (the card that would have been flipped last), the dealer draws first, then the others in seat order; the dealer may win on the card it draws, as 天胡
+  // (100, or 200 with any other 名堂), and otherwise discards the round's first card; a seat that is waiting after its draw wins on that card as 地胡 (100, the dealer loses 100).
+  //   DP 一一一一 壹壹壹壹 (9 + 12 = 21 胡) 六七八 陆柒捌 三四五 叁肆伍 九, waiting for 九; two red cards in two mixed 门子: no 名堂
+  //   D1 the same with 肆伍陆 for 陆柒捌: 七 is the only red card (一点珠)
+  //   S  二二二二 贰贰贰贰 (21 胡) 三四五 六七八 叁肆伍 陆柒捌: twelve cards beside the 提, one short; with a 玖 it waits for 玖
+  { const T = kit.cards, NINE = T('九')[0], NINEB = T('玖')[0];
+    const DP = '一一一一壹壹壹壹六七八陆柒捌三四五叁肆伍', D1 = '一一一一壹壹壹壹六七八肆伍陆三四五叁肆伍', S = '二二二二贰贰贰贰三四五六七八叁肆伍陆柒捌';
+    // seats: the hands dealt (20 cards; a shorter one is filled up with cards nobody else needs), shown: the dealer's 21st card, end: the far end of the deck, the last card first.
+    // Seat 0 is the dealer. o.hu(p, card): the answer to 胡; o.discard: what the dealer discards first; o.top: the cards flipped first; o.opts; o.empty: the deck is empty after the deal
+    const open = async (seats, shown, end, o) => {
+      o = o || {};
+      const left = Array(20).fill(4), hs = seats.map(T), tail = T(end), top = T(o.top || ''), take = (t) => { if (--left[t] < 0) throw new Error('more than four of card ' + t); return t; };
+      [].concat(...hs, T(shown), tail, top).forEach(take);
+      for (const h of hs) for (let t = 0; h.length < 20; t = (t + 7) % 20) if (left[t] && h.filter((x) => x === t).length < 2) h.push(take(t));
+      const order = []; for (let k = 0; k < 20; k++) for (const h of hs) order.push(h[k]);
+      const mid = []; for (let t = 0; t < 20; t++) for (let k = 0; k < left[t]; k++) mid.push(t);
+      order.push(T(shown)[0], ...top, ...mid, ...tail.slice().reverse());
+      const STOP = new Error('stop'), ev = [], asked = []; let g, first = null, res = null;
+      const io = { askHu: async (p, h, c) => { asked.push([p, h.hu, c]); return o.hu ? o.hu(p, c) : true; }, askPeng: async () => false, askChi: async () => null, askPao: async () => true,
+        askDiscard: async (p, c) => { if (first === null) { first = { p, size: E.total(g.players[p]), deck: g.deck.slice(), hands: g.players.map((x) => x.hand.slice()), passed: g.players.map((x) => x.passedHu) }; if (o.discard) return T(o.discard)[0]; } return c[c.length - 1]; },
+        event: async (type, d) => { if (type === 'deal' && o.empty) g.deck.length = 0; ev.push(type + (d.p == null ? '' : d.p) + (d.kind ? ':' + d.kind : '')); if (type === 'flip' || type === 'drop') throw STOP; } };
+      g = new E.Game(io, Object.assign({ mode: 'lengjiang' }, o.opts)); g.dealer = 0; g.rng = kit.stackedDeck(order);
+      try { res = await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
+      return { g, res, ev, asked, first, order };
+    };
+    const won = (t) => t.res && [t.res.type, t.res.winner, t.res.src, t.res.from, t.res.h.hu, t.res.mingtang.names.map((n) => n.name), t.res.unit, t.res.pays];
+    const TI2 = ['deal', 'meld0:ti', 'meld0:ti', 'buzhang0'], n = '冷江 起手补牌: ';
+    let t = await open([DP, '', ''], '九', '九');
+    eq(n + 'the dealer has two 提, the last card of the deck completes the hand: asked once, 天胡 100, nobody pays', [t.ev, t.asked, won(t)], [TI2.concat('win'), [[0, 21, NINE]], ['win', 0, 'self', 0, 21, ['天胡'], 100, [100, 0, 0]]]);
+    eq(n + 'that win took one card off the deck and leaves 18', t.g.deck.length, 18);
+    t = await open([D1, '', ''], '九', '九');
+    eq(n + '天胡 on the drawn card with 一点珠: 200', won(t), ['win', 0, 'self', 0, 21, ['天胡', '一点珠'], 200, [200, 0, 0]]);
+    t = await open([DP, '', ''], '九', '玖', { top: '九', discard: '玖' });
+    eq(n + 'the card comes off the far end, not the top (九 is on top, 玖 is last): no win, the dealer discards first', [t.ev, t.asked], [TI2.concat('discard0', 'drop0'), []]);
+    eq(n + 'the dealer has 22 cards when it is asked for its discard, 玖 among them; 18 are left, 九 still on top', [t.first.p, t.first.size, t.first.hands[0][NINEB], t.first.deck.length, t.first.deck[17]], [0, 22, 1, 18, NINE]);
+    t = await open([DP, '', ''], '九', '九', { hu: () => false });
+    eq(n + 'the dealer says no to the 天胡: it discards and play goes on; no 过胡 mark, no penalty', [t.ev, t.asked, t.first.passed, t.g.players.map((p) => p.score)], [TI2.concat('discard0', 'drop0'), [[0, 21, NINE]], [0, 0, 0], [0, 0, 0]]);
+    // three 提: two cards. 一一一一 壹壹壹壹 九九九九 (30 胡: 大卡胡) 三四五 叁肆伍 陆柒 六: 捌 makes 陆柒捌, the second 六 the pair; 柒 is the only red card
+    t = await open(['一一一一壹壹壹壹九九九九三四五叁肆伍陆柒', '', ''], '六', '捌六');
+    eq(n + 'three 提: two cards are drawn, the second completes the hand; 天胡 with 大卡胡 and 一点珠 200', [t.ev, t.asked, won(t)], [['deal', 'meld0:ti', 'meld0:ti', 'meld0:ti', 'buzhang0', 'buzhang0', 'win'], [[0, 30, T('六')[0]]], ['win', 0, 'self', 0, 30, ['天胡', '一点珠', '大卡胡'], 200, [200, 0, 0]]]);
+    t = await open(['一一一一壹壹壹壹九九九九三四五叁肆伍陆柒', '', ''], '六', '捌拾', { discard: '拾' });
+    eq(n + 'three 提 and no win: 23 cards at the first discard', [t.ev, t.first.size, t.first.deck.length], [['deal', 'meld0:ti', 'meld0:ti', 'meld0:ti', 'buzhang0', 'buzhang0', 'discard0', 'drop0'], 23, 17]);
+    // the drawn card is the fourth of a 坎: a third 提, so one more card is drawn, and the dealer still owes its discard
+    t = await open(['一一一一壹壹壹壹九九九三四五叁肆伍陆柒八', '', ''], '六', '九拾', { discard: '拾' });
+    eq(n + 'the drawn card makes a third 提: another card is drawn, then the discard', [t.ev, t.first.size, t.first.hands[0][NINE], t.first.deck.length], [TI2.concat('meld0:ti', 'buzhang0', 'discard0', 'drop0'), 23, 0, 17]);
+    // 闲家
+    t = await open(['玖三四五', S, ''], '五', '玖', { discard: '玖' });
+    eq(n + 'a non-dealer with two 提 draws the last card, waits, and wins on the dealer\'s first discard: 地胡 100, the dealer loses 100',
+      [t.ev, won(t).slice(0, 5), t.res.mingtang.names[0].name, t.res.unit, t.res.pays], [['deal', 'meld1:ti', 'meld1:ti', 'buzhang1', 'discard0', 'win'], ['win', 1, 'discard', 0, 21], '地胡', 100, [-100, 100, 0]]);
+    t = await open([DP, S, ''], '九', '拾玖', { hu: (p) => p === 1, discard: '拾' });
+    eq(n + 'dealer and non-dealer have two 提 each: the dealer draws first (the last card, 拾), then seat 1 (the one before it, 玖)', [t.ev.slice(0, 9), t.first.hands[0][T('拾')[0]], t.first.hands[1][NINEB], t.first.deck.length], [['deal', 'meld0:ti', 'meld0:ti', 'buzhang0', 'meld1:ti', 'meld1:ti', 'buzhang1', 'discard0', 'drop0'], 1, 1, 17]);
+    t = await open([DP.replace('捌', '玖'), S, ''], '九', '拾玖', { discard: '玖' });
+    eq(n + 'both drew, the dealer\'s first discard is the card seat 1 waits for: 地胡 100, the dealer loses 100', [won(t).slice(0, 5), t.res.mingtang.names[0].name, t.res.unit, t.res.pays], [['win', 1, 'discard', 0, 21], '地胡', 100, [-100, 100, 0]]);
+    t = await open([DP, S, ''], '九', '九玖');
+    eq(n + 'the dealer wins on its card before anybody else draws', [t.ev, t.res.winner, t.g.players[1].melds.length], [TI2.concat('win'), 0, 0]);
+    t = await open([DP, '', ''], '九', '九', { empty: true });
+    eq(n + 'no card left to draw: a drawn round, the dealer loses 10', [t.ev, t.res], [['deal', 'meld0:ti', 'meld0:ti', 'huang'], { type: 'huang', pays: [-10, 0, 0] }]);
+    t = await open(['一一一一三四五六七八', '', ''], '九', '玖', { discard: '九' });
+    eq(n + 'one 提: nobody draws', [t.ev.slice(0, 3), t.first.size, t.first.deck.length], [['deal', 'meld0:ti', 'discard0'], 21, 19]);
+    t = await open([DP, '', ''], '九', '九', { opts: { openingBu: false } });
+    eq(n + 'switched off for a game: the dealer neither draws nor discards, seat 1 flips', [t.ev, t.asked], [['deal', 'meld0:ti', 'meld0:ti', 'flip1'], []]); }
   // 谁的累计满或超过 100，这一局结算: the 胡息 add up over real rounds; 99 is not enough, 100 is, above 100 is
   { let t = await play('A', 'self', false, [0, 39, 0]);
     eq('冷江 累计: 39 + 60 = 99 does not end the match', [t.g.players.map((p) => p.score), t.g.matchOver()], [[0, 99, 0], false]);
