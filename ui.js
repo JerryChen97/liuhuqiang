@@ -281,9 +281,9 @@ function chooserHtml() {
 // Desktop (draw): the card leaves the middle (610, 292) for 上家 at the left end of the free middle of the table, 下家 at its right end, 对家 up under its discards, the player's own
 // lower, just above the hand. The middle has no room for the 牌墩, the message and a card at either end at once, so the 牌墩 steps right for 上家's card and the message steps left
 // for 下家's (and 10 px right, 10 px narrower, for 对家's); with three players the message is at the top and only the 牌墩 steps.
-// Phone (phoneHtml): the strip between the opponents and the player is one card high, so the card moves along it: left end under 上家's column, right end under 下家's,
-// between the two boxes for 对家 and for the player's own, which is drawn lower as far as the player's discards allow. The 听牌 box steps right for 上家's card and the message
-// steps left for 下家's; neither changes size.
+// Phone (phoneHtml): the strip between the opponents and the player is one card high, so an opponent's card moves along it: left end under 上家's column, right end under 下家's,
+// between the two boxes for 对家. The player's own leaves the strip and lies just above the player's own hand. The 听牌 box steps right for 上家's card and the message
+// steps left for 下家's; neither changes size. Behind the card and its owner's part of the table lies one gold shape (laneHtml), so the card is seen to belong to that seat.
 // The card slides in from its owner's side (.cin in style.css: 180 ms, 90 ms on 最快, none under prefers-reduced-motion) only on the redraw of the flip / discard event itself
 // (U.curIn, set in io.event): any other redraw, and a table set up without that event, draws it at rest. The waits of the game are not changed.
 const curSide = () => { const c = G.cur; return !c ? '' : c.p === 0 ? 'me' : c.p === 1 ? 'right' : c.p === G.n - 1 ? 'left' : 'top'; };
@@ -328,6 +328,25 @@ function packMelds(melds, W) {
 }
 // The question 要跑 X 吗？ (paoAuto false) is asked on the bar of the 碰 question, in the same places and sizes: 跑 where 碰 is, 过 on, 吃 and 胡 off.
 const PAO_SEALS = '<button class="seal" data-act="chi" disabled>吃</button><button class="seal" data-act="pao">跑</button><button class="seal" data-act="pass">过</button><button class="seal hu" data-act="hu" aria-label="胡" disabled>胡</button>';
+// The gold shape that ties the card on the table to its owner (phone): the owner's part of the table and, out of it, a tongue as wide as the card with the card in it. x0 x1 y0 y1: the owner's
+// part; cx: the middle of the card; ty: how far the tongue reaches (below the part for an opponent, above it for the player). One outline with round corners; where the tongue
+// runs along the side of the part there is no corner between them. It lies behind everything but the background and takes no taps. With no card on the table it is empty: the
+// svg stays, so a redraw (morph.js) finds every other node where it was.
+const LANE_HALF = 32;
+function laneHtml(l) {
+  let d = '';
+  if (l) {
+    const up = l.ty < l.y0, a = up ? l.y1 : l.y0, b = up ? l.y0 : l.y1;      // a: the far edge of the part, b: the edge the tongue leaves
+    const L = Math.max(l.x0, l.cx - LANE_HALF), R = Math.min(l.x1, l.cx + LANE_HALF), pts = [[l.x0, a], [l.x1, a]];
+    if (R < l.x1) pts.push([l.x1, b], [R, b]);
+    pts.push([R, l.ty], [L, l.ty]);
+    if (L > l.x0) pts.push([L, b], [l.x0, b]);
+    // each corner is cut 12 short on both sides and rounded over it (less where a side is short)
+    const n = pts.length, at = (p, q) => { const w = Math.hypot(q[0] - p[0], q[1] - p[1]), c = Math.min(12, w / 2) / w; return (p[0] + (q[0] - p[0]) * c).toFixed(1) + ' ' + (p[1] + (q[1] - p[1]) * c).toFixed(1); };
+    d = pts.map((p, i) => (i ? 'L' : 'M') + at(p, pts[(i + n - 1) % n]) + 'Q' + p[0] + ' ' + p[1] + ' ' + at(p, pts[(i + 1) % n])).join('') + 'Z';
+  }
+  return '<svg class="ln" aria-hidden="true" width="480" height="' + U.H + '">' + (d ? '<path d="' + d + '"/>' : '') + '</svg>';
+}
 // The opponents sit side by side across the top: 上家 · 对家 · 下家 with four players, 上家 · 下家 with three
 // (wider columns, so two melds fit on a row). The lower half is the player's own hand.
 function phoneHtml(P, me, t, hu, pct, hint) {
@@ -336,9 +355,11 @@ function phoneHtml(P, me, t, hu, pct, hint) {
   const packed = {}; cols.forEach((c) => { packed[c[0]] = packMelds(P[c[0]].melds, colW); });
   const maxRows = Math.max(1, ...cols.map((c) => packed[c[0]].length)), dRows = maxRows >= 5 ? 1 : 2;
   const cTop = 40 + 50 + maxRows * 32 + 6 + dRows * 34 + 6;
-  // the player's own card lies 44 lower, or as low as the player's discards (their top is 364 above the foot of the stage) let it; not at all beside six or seven melds of the player, which reach under it
+  // the player's own card lies just above the player's discards (their top is 364 above the foot of the stage), or, with six or seven melds, which reach under it, above those (417)
   // (上家's lies 3 higher than the others: at the left end a four-card meld of the player, which is taller than the rest, can stand right under it)
-  const curTop = side === 'me' && me.melds.length < 6 ? Math.max(cTop + 3, Math.min(cTop + 47, H - 488)) : side === 'left' ? cTop : cTop + 3;
+  const curTop = side === 'me' ? Math.max(cTop + 3, H - (me.melds.length < 6 ? 488 : 542)) : side === 'left' ? cTop : cTop + 3, curX = side === 'left' ? 10 : side === 'right' ? 418 : 206;
+  const own = cols.find((c) => G.cur && c[0] === G.cur.p);
+  const lane = !G.cur ? null : own ? { x0: own[1] - 4, x1: own[1] + colW + 4, y0: 39, y1: cTop - 3, cx: curX + 26, ty: curTop + 126 } : { x0: 3, x1: 477, y0: H - 370, y1: H - 96, cx: curX + 26, ty: curTop - 7 };
   const opp = (i, left) => '<div style="position:absolute;left:' + left + 'px;top:40px;width:' + colW + 'px">' + pill(i, 'position:static;margin-bottom:6px') +
     '<div style="height:' + (maxRows * 32) + 'px">' + packed[i].map((row) => '<div style="display:flex;gap:8px;align-items:center;height:30px;margin-bottom:2px">' + row.map((m) => meldT(m, false, 'hz')).join('') + '</div>').join('') + '</div>' +
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
@@ -346,10 +367,10 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
     : t === 'pao' ? PAO_SEALS
     : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
-  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) +
+  return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) + laneHtml(lane) +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div class="dkp" aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
-    (G.cur ? curHtml(side === 'left' ? 10 : side === 'right' ? 418 : 206, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
+    (G.cur ? curHtml(curX, curTop, 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
     '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
