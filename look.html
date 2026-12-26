@@ -88,7 +88,7 @@ async function whole() {
     const fire = (type, x, y, kind) => { const e = D.elementFromPoint(x, y); if (e) e.dispatchEvent(new W[type === 'click' ? 'MouseEvent' : 'PointerEvent'](type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: kind || 'touch', detail: 1 })); };
     let at = [0, 0];
     return { f, on: (_, fn) => errs.push(fn), addInitScript: async () => {}, setViewportSize: async (v) => { f.width = v.width; f.height = v.height; }, waitForTimeout: wait, screenshot: async () => {},
-      goto: async () => { await new Promise((r) => { f.onload = r; f.src = 'index.html?speed=fast'; }); W = f.contentWindow; D = f.contentDocument; W.addEventListener('error', (e) => errs.forEach((g) => g(e.error || { message: e.message }))); },
+      goto: async () => { if (!W) localStorage.clear(); await new Promise((r) => { f.onload = r; f.src = 'index.html?speed=fast'; }); W = f.contentWindow; D = f.contentDocument; W.addEventListener('error', (e) => errs.forEach((g) => g(e.error || { message: e.message }))); },
       evaluate: async (g, a) => W.eval(typeof g === 'string' ? g : '(' + g + ')(' + JSON.stringify(a) + ')'),
       touchscreen: { tap: async (x, y) => { fire('pointerdown', x, y); fire('pointerup', x, y); fire('click', x, y); } },
       mouse: { move: async (x, y) => { at = [x, y]; if (down) fire('pointermove', x, y, 'mouse'); }, down: async () => { down = true; fire('pointerdown', ...at, 'mouse'); }, up: async () => { down = false; fire('pointerup', ...at, 'mouse'); } } };
