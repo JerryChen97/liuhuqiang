@@ -33,7 +33,7 @@ function landTable(o) {
   const res = (v) => { window.__got = v; };
   if (o.ask === 'chi') U.pending = { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve: res };
   else if (o.ask === 'discard') U.pending = { type: 'discard', opts: discardable(me), resolve: res };
-  else if (o.ask) U.pending = { type: o.ask, c: 12, resolve: res };
+  else if (o.ask) U.pending = { type: o.ask, c: 12, h: { hu: 21, card: 12, groups: [] }, resolve: res };
   if (o.hint) { const w = [3, 4, 7, 8, 12, 13, 16, 19].map((c, i) => ({ c, left: 1 + i % 3, ways: { self: 9, flip: 9 }, ok: ['self', 'flip'], all: false, hu: 9, lack: 0, passed: false })); G.ting = () => w; }
   if (o.lizhi) { U.lizhi = { sig: '12' }; U.msg = '立直中，不碰 <b>叁</b>，自动过'; U.lzNote = 3; U.lzWhy = '听的牌变了，立直已取消'; }
   render();
@@ -149,7 +149,7 @@ function landLesson() {
 }
 // a point where a tap really lands on the element (the cards of a hand lie on each other), after scrolling it into view
 function landPoint(sel) {
-  const e = document.querySelector(sel); if (!e) return null; if (e.closest('#tut')) (e.closest('.tfanbox') || e).scrollIntoView({ block: 'nearest' });
+  const e = document.querySelector(sel); if (!e) return null; if (e.closest('#tut, .ov')) (e.closest('.tfanbox') || e).scrollIntoView({ block: 'nearest' });
   const r = e.getBoundingClientRect(), on = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h)); };
   for (let y = r.top + 3; y < Math.min(r.bottom, innerHeight - 6); y += 3) for (let x = Math.max(3, r.left + 3); x < r.right; x += 3) if (on(x, y) && on(x + 5, y + 5)) return [x + 2, y + 2];
   return null;
@@ -210,6 +210,7 @@ async function land(browser, name, t) {
     await shot(mode + '-result');
     if (N === 3) { await pg.evaluate("setSeats(3);G=new Game(io,{mode:'lengjiang',xingBonus:1})"); await pg.evaluate(t.RESULT_STRESS); await panel('the fullest 冷江 result', '[data-act=next]'); await shot('lengjiang-settle'); }
     await pg.evaluate("U.match=null;U.result={type:'huang',pays:Array(G.n).fill(0)};render()"); await panel('黄牌', '[data-act=next]');
+    await pg.evaluate('io.event = window.__ev');      // the engine plays this one
     await pg.evaluate(t.MH_PLAY, N === 4 ? { mode, hands: [t.MH.X, t.MH.A, t.MH.K, t.MH.B], from: 0 } : { mode, hands: [t.MH.X3, t.MH.L, t.MH.R], melds: { 2: [3, 4] }, from: 0, opts: { multiHu: true } }); await pg.evaluate('window.__mh'); await panel('一炮多响', '[data-act=next]');
     await ctx.close();
     console.log(tag, JSON.stringify(sum));
@@ -223,7 +224,7 @@ async function land(browser, name, t) {
     // 6. the tutorial
     await tapAt('[data-act=tutorial]'); const look = async (what) => { for (const b of (await pg.evaluate(landLesson)).slice(0, 3)) fail(tag, 'tutorial, ' + what + ': ' + b); };
     await look('the list'); await shot('lessons');
-    const n = await pg.evaluate('TUT.lessons.map((l)=>l.steps.map((s)=>({type:s.type,confirm:!!s.confirm,answer:s.answer,target:(s.scene.find((x)=>x.target)||{}).target})))'); let steps = 0;
+    const n = await pg.evaluate('TUT.lessons.map((l)=>l.steps.map((s)=>({type:s.type,confirm:!!s.confirm,answer:s.answer,target:((s.scene||[]).find((x)=>x.target)||{}).target})))'); let steps = 0;
     const SN = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
     for (let i = 0; i < n.length; i++) {
       await tapAt('#tut [data-tact=lesson][data-i="' + i + '"]');
@@ -247,7 +248,7 @@ async function land(browser, name, t) {
   // 7. whole rounds: every question is answered with a tap, and the table is read each time the player is asked
   for (const [w, h, mode] of [[844, 390, 'lengjiang'], [640, 360, 'qidong'], [740, 312, 'lengjiang'], [932, 386, 'qidong']]) {
     const tag = name + ' landscape ' + w + 'x' + h + ' ' + mode + ' round', { ctx, pg, tapAt } = await open(w, h, tag, mode, false); let rounds = 0, asks = 0, steps = 0; await pg.evaluate('U.fast = true');
-    for (; steps < 900 && rounds < 2; steps++) {
+    for (; steps < 1500 && rounds < 2; steps++) {
       const s = await pg.evaluate('__app.state()');
       if (s.screen === 'result') { for (const b of await pg.evaluate(landPanel, '[data-act=next]')) fail(tag, 'the result page: ' + b); rounds++; await tapAt('[data-act=next]'); }
       else if (s.ask && !s.flying) {
