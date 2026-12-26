@@ -1,0 +1,70 @@
+name: pages
+# The site (GitHub Pages) is published from a commit of main only after the full CI run of that push (ci.yml) has passed. When that run ends green,
+# this builds that very commit with the same Jekyll build Pages used when it published straight from the branch, and deploys it. Tests are not run again.
+# A failed or cancelled run publishes nothing. A newer push to main cancels the older run, so the newest commit is the one whose run ends and gets published;
+# .github/pages-gate.sh skips an older run that passes late (a re-run) once newer page files are on main. The nightly and manual runs publish nothing.
+# It works once Settings > Pages > Build and deployment > Source is "GitHub Actions". Until then Pages keeps publishing every push itself, as before,
+# and this workflow only says so in its summary.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+# one publish at a time, in the order the runs ended; none is cancelled
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    name: build
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      - id: gate
+        name: Publish this commit?
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null || echo unknown)
+          if [ "$source" != workflow ]; then
+            echo "Pages publishes from: $source. Nothing published here; Pages publishes every push itself until Settings > Pages > Source is GitHub Actions." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo go=false >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git fetch -q origin main
+          r=$(sh .github/pages-gate.sh "$SHA" "$(git rev-parse origin/main)")
+          echo "$SHA: $r" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$r" = publish ]; then echo go=true >> "$GITHUB_OUTPUT"; else echo go=false >> "$GITHUB_OUTPUT"; fi
+      - if: ${{ steps.gate.outputs.go == 'true' }}
+        uses: actions/configure-pages@v6
+      - if: ${{ steps.gate.outputs.go == 'true' }}
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: ./
+          destination: ./_site
+          build_revision: ${{ github.event.workflow_run.head_sha }}
+      - if: ${{ steps.gate.outputs.go == 'true' }}
+        uses: actions/upload-pages-artifact@v5
+  deploy:
+    name: deploy
+    needs: build
+    if: ${{ needs.build.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
