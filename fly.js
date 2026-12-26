@@ -62,7 +62,7 @@ function flyGo(type, d, snap, wait) {
   };
   if (type === 'meld') {
     const pl = G.players[d.p], len = pl.melds.length, add = Math.max(0, Math.min(3, len, len - (snap.had == null ? len - 1 : snap.had)));
-    const cols = d.p === 0 ? (U.phone ? st.querySelectorAll('.mt.col') : (st.querySelectorAll('.row')[seats.length] || st).querySelectorAll('.md'))
+    const cols = d.p === 0 ? (U.land ? st.querySelectorAll('.mine .mt') : U.phone ? st.querySelectorAll('.mt.col') : (st.querySelectorAll('.row')[seats.length] || st).querySelectorAll('.md'))
       : U.phone ? ((st.querySelectorAll('.pill')[seats.indexOf(d.p)] || st).parentElement || st).querySelectorAll('.mt') : (st.querySelectorAll('.row')[seats.indexOf(d.p)] || st).querySelectorAll('.md');
     const tiles = (j) => (cols.length === len && cols[j] ? [...cols[j].querySelectorAll(U.phone ? '.t' : '.s')] : []), hm = home(d.p);
     const fromHand = (t) => (snap.hand[t] && snap.hand[t].length ? snap.hand[t].shift() : hm);
