@@ -166,7 +166,7 @@
 .tut.ld .tsc{position:static;flex:1 0 auto;padding:4px 0}
 .tut.ld .tsc.hasfan{flex-direction:row;flex-wrap:wrap;gap:12px 28px}
 .tut.ld .tfanbox{position:relative;flex:none;height:174px}
-.tut.ld .tnav{right:auto;width:432px}
-.tut.ld .tnav{height:84px}
+.tut.ld .tnav{right:auto;width:432px;height:84px}
+.tut.ld .ttitle span,.tut.ld .tcr p span,.tut.ld .tmr span{font-size:15px}      /* 横屏的舞台缩到 0.7，屏幕上不小于 10 px */
 .tut.ld .tdone{top:84px}
 @media (prefers-reduced-motion:reduce){.tpulse2,.tfanbox .fan .s.tpulse,.tfanbox .fan .s.tshake{animation:none!important}}
