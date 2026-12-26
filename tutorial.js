@@ -1,6 +1,6 @@
 // 新手教程（v0.3 迭代 1）：开局页入口 + 全屏教学层（课程列表 → 一课 → 一步一步）。
 // 不碰引擎，不开牌局：每一步是一张说明卡加一个用真牌渲染的小场景，部分步骤要点对的牌或按钮。
-// 教学层放在 #wrap 里、和 #stage 并列（坐标系和牌桌一样：电脑 1280×800，手机竖屏 480×高），
+// 教学层放在 #wrap 里、和 #stage 并列（坐标系和牌桌一样：电脑 1280×800，手机竖屏 480×高，手机横屏 900 到 1100 宽、440 到 540 高），
 // 不放进 #stage：ui.js 的 render() 每次都按整张牌桌的新 HTML 更新 #stage，新 HTML 里没有的节点会被去掉。ui.js 每次画开局页时，在新节点放上牌桌之前调一次 TUT.decorate()。
 // 牌一律用 ui.js 的 S（电脑）和 T（手机）画；手牌的摆法照抄 ui.js 的 fanHtml（成摞、扇形）。
 // 课程内容是数据（LESSONS），每一步标明用到哪几条规则断言（facts），每条断言在 FACTS 里写明出处；
@@ -543,6 +543,7 @@
   const cur = () => ALL[S0.li].steps[S0.si];
   const root = () => document.getElementById('wrap');
   const stageEl = () => document.getElementById('stage');
+  let stepAt = '', stepTop = [0, 0];              // 画着哪一步、说明卡和场景滚到哪儿（手机横屏）
   let el = null, listTop = 0;                    // listTop：课程列表滚到哪儿（列表比屏幕长，要能滚；重画列表时保持位置）
 
   // ---- 牌的画法：电脑 S，手机 T（都是 ui.js 的）----
@@ -673,10 +674,16 @@
   function paint() {
     ensure();
     const a = document.activeElement, key = keyOf(a), want = S0.focus; S0.focus = null;
-    el.className = 'tut' + (U.phone ? ' ph' : '');
+    el.className = 'tut' + (U.land ? ' ph ld' : U.phone ? ' ph' : '');
     const oldList = el.querySelector('.tlist:not(.tdone)'); if (oldList) listTop = oldList.scrollTop;
+    if (stepAt && el.querySelector('.tcard')) stepTop = ['.tcard', '.tscene'].map((q) => el.querySelector(q).scrollTop);
     el.innerHTML = S0.screen === 'list' ? listHtml() : S0.screen === 'done' ? doneHtml() : stepHtml();
     const newList = el.querySelector('.tlist:not(.tdone)'); if (newList) newList.scrollTop = listTop;
+    // 手机横屏：说明卡和场景各自能滚。同一步重画时停在原来的地方，点错、点对的那句话滚到看得见
+    const at = S0.screen === 'step' ? S0.li + ':' + S0.si : '', fb = el.querySelector('.tfb');
+    if (at && at === stepAt) ['.tcard', '.tscene'].forEach((q, i) => { el.querySelector(q).scrollTop = stepTop[i]; });
+    if (U.land && fb) fb.scrollIntoView({ block: 'nearest' });
+    stepAt = at;
     const pick = (q) => { const e = q && el.querySelector(q); return e && !e.disabled ? e : null; };
     const e = pick(want) || pick(key) || pick('[data-tact="next"]') || pick('.tlesson:not(.done)') || pick('.tlesson') || pick('.fan button') || pick('[data-tact="finish"]') || pick('[data-tact="press"]') || pick('.tb');
     if (e) e.focus({ preventScroll: true });

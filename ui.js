@@ -385,17 +385,19 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
-// ---- preview: phone held sideways ---- a stage 440 high (900 to 1100 wide, see fit), the seats around the table: 上家 down the left side, 下家 down the right side, 对家 (four players)
+// A phone held sideways: a stage 440 high (900 to 1100 wide, see fit), the seats around the table: 上家 down the left side, 下家 down the right side, 对家 (four players)
 // across the top, the player's hand at the foot in the middle, the player's melds in the left corner, discards and buttons in the right one. The card on the table lies beside its owner:
 // at the inner edge of 上家's or 下家's side, in the middle of 对家's, just above the player's hand; laneHtml draws the same gold shape as in portrait.
 function landHtml(P, me, t, hu, pct, hint) {
   const H = U.H, W = U.W, N = G.n, side = curSide(), cx = W / 2, sw = 156, slot = 6 + sw + 8, mid = slot + 60 + 6, mw = cx - 36 - mid, bw = Math.min(200, mw);
   const row = (ms, h) => ms.map((m) => '<div style="display:flex;gap:8px;align-items:center;height:' + h + 'px">' + meldT(m, false, 'hz') + '</div>').join('');
-  // a side seat's column ends above the player's melds (left: four rows of them with seven, else three at most) and discards (right)
-  const foot = (right) => H - 132 - (!right && me.melds.length > 6 ? 28 : 0), rowH = (i, right) => Math.min(32, (foot(right) - 38 - 44 - 36) / Math.max(1, P[i].melds.length));
+  // the player's melds: two a row, upward from the 胡息 line; up to three rows lie 31 apart, the four rows of seven melds move together (28)
+  const mr = Math.ceil(me.melds.length / 2), mh = Math.min(31, 112 / Math.max(1, mr)), mine = Array.from({ length: mr }, (_, i) => me.melds.slice(i * 2, i * 2 + 2));
+  // a side seat's column ends above the player's melds (left) and discards (right); its rows of melds move together when they are many
+  const foot = (right) => right ? H - 134 : H - 46 - Math.max(93, mr * mh), rowH = (i, right) => Math.min(32, (foot(right) - 38 - 44 - 42) / Math.max(1, P[i].melds.length));
   const sideSeat = (i, right) => {
     const ms = P[i].melds, h = rowH(i, right);
-    return '<div style="position:absolute;' + (right ? 'right' : 'left') + ':6px;top:38px;width:' + sw + 'px">' + pill(i, 'position:static;margin-bottom:5px') + row(ms, h) + '<div style="margin-top:4px">' + discT(i, sw, false, ms.length > 3 ? 1 : 2) + '</div></div>';
+    return '<div style="position:absolute;' + (right ? 'right' : 'left') + ':6px;top:38px;width:' + sw + 'px">' + pill(i, 'position:static;margin-bottom:5px') + row(ms, h) + '<div style="margin-top:' + (4 + Math.max(0, 30 - h) / 2).toFixed(1) + 'px">' + discT(i, sw, false, ms.length > 3 ? 1 : 2) + '</div></div>';
   };
   const top = N === 4 ? P[2] : null, tl = top ? top.melds.slice(0, 3) : [], tr = top ? top.melds.slice(3) : [];
   const topY = top ? Math.max(130, 48 + 32 * tl.length, 38 + 32 * tr.length) : 40, boxY = topY + 8;
@@ -404,11 +406,11 @@ function landHtml(P, me, t, hu, pct, hint) {
   const at = { left: [slot + 4, 104], right: [W - slot - 56, 104], top: [cx - 26, 6], me: [cx - 26, H - 304] }[side];
   let lane = null;
   if (at) {
-    const i = G.cur.p, y0 = 36, y1 = Math.max(242, Math.min(foot(side === 'right'), 38 + 49 + P[i].melds.length * rowH(i, side === 'right') + (P[i].melds.length > 3 ? 34 : 68) + 8)), a = at[1] - 7, b = at[1] + 126, x = 6 + sw + 5;
+    const i = G.cur.p, ml = H - 41 - Math.max(93, mr * mh), y0 = 36, y1 = Math.max(242, Math.min(foot(side === 'right'), 38 + 49 + P[i].melds.length * rowH(i, side === 'right') + (P[i].melds.length > 3 ? 34 : 68) + 8)), a = at[1] - 7, b = at[1] + 126, x = 6 + sw + 5;
     lane = { pts: side === 'left' ? [[2, y0], [x, y0], [x, a], [at[0] + 58, a], [at[0] + 58, b], [x, b], [x, y1], [2, y1]]
       : side === 'right' ? [[W - 2, y0], [W - x, y0], [W - x, a], [at[0] - 6, a], [at[0] - 6, b], [W - x, b], [W - x, y1], [W - 2, y1]]
       : side === 'top' ? [[cx - 42 - bw, 2], [cx + 42 + bw, 2], [cx + 42 + bw, topY + 3], [cx - 42 - bw, topY + 3]]
-      : [[3, H + 9], [3, H - 131], [cx - 200, H - 131], [cx - 200, H - 184], [cx - 32, H - 184], [cx - 32, a], [cx + 32, a], [cx + 32, H - 184], [cx + 200, H - 184], [cx + 200, H - 131], [W - 3, H - 131], [W - 3, H + 9]] };
+      : [[3, H + 9], [3, ml], [cx - 200, ml], [cx - 200, H - 184], [cx - 32, H - 184], [cx - 32, a], [cx + 32, a], [cx + 32, H - 184], [cx + 200, H - 184], [cx + 200, H - 131], [W - 3, H - 131], [W - 3, H + 9]] };
   }
   const acts = t === 'discard'
     ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
@@ -421,7 +423,7 @@ function landHtml(P, me, t, hu, pct, hint) {
     tingBox('left:' + (cx - 36 - bw) + 'px;top:' + boxY + 'px;width:' + bw + 'px', Math.max(2, Math.floor((bw - 12) / 45)), top ? deck : '') + (top ? '' : deck) +
     (at ? curHtml(at[0], at[1], 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
     '<div style="position:absolute;left:' + (cx + 36) + 'px;top:' + boxY + 'px;width:' + bw + 'px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.5;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
-    '<div class="mine" style="position:absolute;left:8px;bottom:36px;width:270px;display:flex;flex-wrap:wrap;gap:0 10px;align-items:center">' + me.melds.map((m) => meldT(m, true, 'hz')).join('') + '</div>' +
+    '<div class="mine" style="position:absolute;left:8px;bottom:36px;width:290px">' + mine.map((ms) => '<div style="display:flex;align-items:center;height:' + mh + 'px">' + ms.map((m) => '<div style="width:145px">' + meldT(m, true, 'hz') + '</div>').join('') + '</div>').join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:96px">' + discT(0, 260, true, 1) + '</div>' +
     '<div class="fan" style="left:' + (cx - 300) + 'px;top:' + (H - 185) + 'px">' + fanHtml() + '</div>' + arrBar() +
     '<div style="position:absolute;left:10px;bottom:6px;width:260px;z-index:6;font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap"><span>胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + (lzAuto('position:relative') || '<span class="mut">/ 起胡 ' + G.minHu + '</span>') +
@@ -733,7 +735,7 @@ const endDrag = (e) => {
 };
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 function fit() {
-  const iw = innerWidth, ih = innerHeight, land = iw > ih && ih < 500, phone = land || (iw < ih && iw < 720);      // land: a phone held sideways (preview)
+  const iw = innerWidth, ih = innerHeight, land = iw > ih && ih < 500, phone = land || (iw < ih && iw < 720);      // land: a phone held sideways
   const W = land ? Math.max(900, Math.min(1100, Math.round(440 * iw / ih))) : phone ? 480 : 1280, H = land ? Math.max(440, Math.min(540, Math.round(W * ih / iw))) : phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
   const k = Math.min(iw / W, ih / H), w = document.getElementById('wrap'), st = document.getElementById('stage');
   w.style.width = st.style.width = W + 'px'; w.style.height = st.style.height = H + 'px';
