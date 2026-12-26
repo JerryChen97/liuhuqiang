@@ -37,6 +37,7 @@ function drawOpts(mode) {
   const o = { mode };
   for (const k of SW) if (rnd() < 0.6) o[k] = rnd() < 0.5;            // 40%: the rule set's own value
   if (mode === 'lengjiang' && rnd() < 0.4) o.huangPenalty = 10;
+  if (mode === 'lengjiang' && rnd() < 0.6) o.paoCap = rnd() < 0.5 ? 100 : 200;
   if (mode === 'qidong' && rnd() < 0.2) o.xing = false;
   return o;
 }
@@ -168,6 +169,12 @@ async function badData() {
   // written before a switch existed: the field is missing, the rule set's value is used; fields this engine does not know are not taken
   { const d = JSON.parse(good.json); delete d.flat.multiHu; d.flat.someLaterSwitch = true; d.flat.playRound = 'x'; const g2 = E.Game.load({}, d);
     if (g2.multiHu !== E.MODES.qidong.multiHu) fail('a save without multiHu does not load with the rule set\'s value'); if ('someLaterSwitch' in g2 || typeof g2.playRound !== 'function') fail('load took a field this engine does not have'); n++; }
+  // written before 放炮封顶 was a switch: such a match goes on with 100 on a discard and on 地胡, as it was played until then, whatever the rule set's value is now (and whatever dapao / loss the save has)
+  { const M = E.MODES.lengjiang, was = M.paoCap, lj = new E.Game({}, { mode: 'lengjiang', paoCap: 200 }), end = JSON.stringify(lj.save({ type: 'end' }));
+    if (JSON.parse(end).flat.paoCap !== 200 || E.Game.load({}, JSON.parse(end)).paoCap !== 200) fail('a save does not keep 放炮封顶 200');
+    for (const v of [100, 200]) { M.paoCap = v; const d = JSON.parse(end); delete d.flat.paoCap; d.flat.dapao = 100; d.flat.loss = 100; const g2 = E.Game.load({}, d);
+      if (g2.paoCap !== 100 || 'dapao' in g2 || 'loss' in g2) fail('a save without paoCap does not go on with 100 (the rule set has ' + v + '): ' + g2.paoCap); n++; }
+    M.paoCap = was; }
   // written before 放炮不胡罚: no fines, nobody fined
   { const d = JSON.parse(good.json); delete d.fines; const g2 = E.Game.load({}, d); if (JSON.stringify(g2.fines) !== JSON.stringify(Array(g2.n).fill(0))) fail('a save without fines does not load with nobody fined: ' + JSON.stringify(g2.fines)); n++; }
   // written before nFlips (地胡 is a win on the round's first card): 0 cards flipped, unless the table shows that a card has come out although nothing was discarded,

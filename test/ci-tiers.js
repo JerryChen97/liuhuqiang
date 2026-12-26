@@ -18,7 +18,7 @@ const NONE = { lint: 'false', parts: '[]', browsers: '[]', webkit_geom: 'false' 
 const ENGINE = { lint: 'true', parts: '["quick"]', browsers: '[]', webkit_geom: 'false' };
 const PAGE = { lint: 'true', parts: '[]', browsers: '["chromium"]', webkit_geom: 'true' };
 const BOTH = { lint: 'true', parts: '["quick"]', browsers: '["chromium"]', webkit_geom: 'true' };
-const FULL = { lint: 'true', parts: '["engine-1","engine-2"]', browsers: '["chromium","webkit"]', webkit_geom: 'false' };
+const FULL = { lint: 'true', parts: '["engine-1","engine-2","engine-3"]', browsers: '["chromium","webkit"]', webkit_geom: 'false' };
 // the full suite: main, nightly, manual, `full` label. WebKit runs whole there, so no extra WebKit job
 eq('full', tiers('full'), FULL);
 eq('the CI itself runs what main runs', tiers(['.github/workflows/ci.yml']), FULL);
