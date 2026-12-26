@@ -1698,6 +1698,8 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
   } else { await pg.evaluate((k) => localStorage.removeItem(k), SPD_KEY); await pg.reload(); await pg.waitForTimeout(250); }
   // the chip on the table: starts on what the start page said (中 for a new player), then 快 → 最快 → 慢 → 中
   spdCheck(tag, 'before starting', await read(), SPD_DEFAULT, null);
+  // 临时：让电脑坐庄并且起手就胡，看这项检查会不会和偶尔的红一样
+  await pg.evaluate('{const play=Game.prototype.playRound;Game.prototype.playRound=function(){this.dealer=1;this.rng=mulberry32(1242);return play.call(this)}}');
   await swPress(pg, isPhone, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(200);
   const chipCheck = async (where, speed, fast, stored) => {
     const c = await pg.evaluate(SPD_CHIP), word = fast ? '最快' : SPD_NAME[speed];
