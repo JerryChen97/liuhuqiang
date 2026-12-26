@@ -17,7 +17,7 @@ const LAND = [[844, 390], [932, 386], [740, 312], [640, 360]], LAND_TAP = 600;  
 function landTable(o) {
   const N = G.n, me = G.players[0], full = o.table === 'full', M = N === 3 ? 7 : 5;
   if (!window.__ting) window.__ting = G.ting;
-  delete G.ting; G.deck = Array.from({ length: 40 }, (_, i) => i % 20);
+  delete G.ting; G.round = 12; G.deck = Array.from({ length: 40 }, (_, i) => i % 20);
   Object.assign(U, { result: null, match: null, chooser: false, sel: null, lizhi: null, lzNote: 0, pending: null, lastDrop: null, lay: null, mv: null, auto: !o.manual, msg: '' });
   for (let i = 0; i < N; i++) {
     const pl = G.players[i], nm = i ? (full ? M : o.table === 'mid' ? 2 : 0) : o.own, nd = full ? 20 : o.table === 'mid' ? 7 : 0;
@@ -53,7 +53,7 @@ function landRead(tap) {
   const cards = q('.s.hl:not(button)'), c = cards[0]; if (c) put('card', box(c), c);
   q('.seal, .big, .arb button, button.chip').forEach((e) => put('button ' + (e.dataset.act || ''), box(e), e));
   const bar = q('[role=img]')[0].parentElement; put('胡息', uni([...bar.children]), bar);
-  put('title', uni([q('h1')[0], q('.dk')[0]]), q('h1')[0].parentElement);
+  put('title', uni([...q('h1')[0].parentElement.children]), q('h1')[0].parentElement);
   const bad = (m) => out.bad.push(m), say = (r) => [r.l, r.t, r.r, r.b].map(Math.round).join(',');
   for (const i of items) out.n[i.what.split(' ')[0]] = (out.n[i.what.split(' ')[0]] || 0) + 1;
   // two melds of one seat may lie up to 8 on each other, as in portrait: the cards of a full column move together

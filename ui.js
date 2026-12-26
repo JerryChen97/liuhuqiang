@@ -387,7 +387,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
-// A phone held sideways: a stage 440 high (900 to 1100 wide, see fit), the seats around the table: 上家 down the left side, 下家 down the right side, 对家 (four players)
+// A phone held sideways: a stage 900 to 1100 wide and 440 to 540 high (see fit), the seats around the table: 上家 down the left side, 下家 down the right side, 对家 (four players)
 // across the top, the player's hand at the foot in the middle, the player's melds in the left corner, discards and buttons in the right one. The card on the table lies beside its owner:
 // at the inner edge of 上家's or 下家's side, in the middle of 对家's, just above the player's hand; laneHtml draws the same gold shape as in portrait.
 function landHtml(P, me, t, hu, pct, hint) {
@@ -403,7 +403,7 @@ function landHtml(P, me, t, hu, pct, hint) {
   };
   const top = N === 4 ? P[2] : null, tl = top ? top.melds.slice(0, 3) : [], tr = top ? top.melds.slice(3) : [];
   const topY = top ? Math.max(130, 48 + 32 * tl.length, 38 + 32 * tr.length) : 40, boxY = topY + 8;
-  const topSeat = !top ? '' : '<div>' + '<div style="position:absolute;left:' + (cx - 36 - bw) + 'px;top:4px;width:' + bw + 'px">' + '</div>' + pill(2, 'left:' + (cx - 36 - bw) + 'px;top:4px') +
+  const topSeat = !top ? '' : '<div>' + pill(2, 'left:' + (cx - 36 - bw) + 'px;top:4px') +
     '<div style="position:absolute;left:' + (cx - 36 - bw) + 'px;top:46px">' + row(tl, 32) + '</div><div style="position:absolute;left:' + (cx + 36) + 'px;top:4px">' + discT(2, bw, false, tr.length ? 1 : 2) + row(tr, 32) + '</div></div>';
   const at = { left: [slot + 4, 104], right: [W - slot - 56, 104], top: [cx - 26, 6], me: [cx - 26, H - 304] }[side];
   let lane = null;
@@ -416,7 +416,7 @@ function landHtml(P, me, t, hu, pct, hint) {
   }
   const acts = phoneActs(t);
   const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 4) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
-  return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
+  return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut" style="font-size:12px;white-space:nowrap">第 ' + G.round + ' 局</span><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
     '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) +
     sideSeat(N - 1, false) + topSeat + sideSeat(1, true) +
     tingBox('left:' + (cx - 36 - bw) + 'px;top:' + boxY + 'px;width:' + bw + 'px', Math.max(2, Math.floor((bw - 12) / 45)), top ? deck : '') + (top ? '' : deck) +
