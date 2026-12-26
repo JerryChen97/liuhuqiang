@@ -8,9 +8,10 @@ const KIND = { ti: '提', pao: '跑', wei: '偎', peng: '碰', chi: '吃', kan: 
 // pick / fang: the rule set chosen on the start page and whether a discard may be won on (放炮)
 // match: the settlement of a finished 放炮罚 match, shown with the result of the hand that ended it
 const U = { msg: '', pending: null, sel: null, result: null, match: null, chooser: false, started: false, fast: false, pick: 'qidong', fang: true, menuArm: 0, lizhi: null, lzNote: 0, lzWhy: '' };
-// The start page's five switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself), 一炮多响 (multi: a discard that several
-// players can win on is won by all of them). Each starts at the value the chosen rule set has in MODES, and choosing a rule set puts all five back to that rule set's values.
-const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto, multi: !!MODES[id].multiHu });
+// The start page's switches: 放炮 (fang), 放炮必胡 (must), 打明跑 (ming), 跑牌自动进行 (pao: whether a 跑 happens by itself), 一炮多响 (multi: a discard that several
+// players can win on is won by all of them). Each starts at the value the chosen rule set has in MODES, and choosing a rule set puts all of them back to that rule set's values.
+// cap: 放炮封顶, 100 or 200 胡 (paoCap; only a rule set that has it, 冷江, shows the chip; 0 for the others).
+const swOf = (id) => ({ fang: !!MODES[id].huDiscard, must: !!MODES[id].mustHuDiscard, ming: !!MODES[id].mingPao, pao: !!MODES[id].paoAuto, multi: !!MODES[id].multiHu, cap: MODES[id].paoCap || 0 });
 Object.assign(U, swOf(U.pick));
 let G;
 // How long a computer's move stays on the table before the next one. The waits in io.event are written for 快 (800 ms after a flip, a discard or a meld, 450 ms after a card nobody
@@ -158,7 +159,7 @@ function fpPart(x, r) {
   const mt = x.mingtang, cn = ['', '', '两', '三'][G.n - 1];
   return '<div><div class="row" style="position:static;gap:18px">' + groupsHtml(x.h.groups, x.h.card) + '</div>' +
     '<div style="margin-top:18px;font-size:15px;line-height:2">合计 <b class="gold" style="font-size:26px">' + x.h.hu + '</b> 胡息' + (mt.names.length ? '　名堂 ' + mt.names.map((n) => '<span class="chip" style="white-space:nowrap;color:#E8B84A">' + n.name + (n.id === 'di' ? ' 大炮' : n.kind === 'x2' ? ' ×2' : ' 算 100') + '</span>').join(' ') : '') +
-    '　本局 <b class="gold" style="font-size:26px">' + x.unit + '</b> 胡' + (G.cap && x.unit >= G.cap && !mt.names.some((n) => n.id === 'di') ? '（封顶）' : '') + '</div>' +
+    '　本局 <b class="gold" style="font-size:26px">' + x.unit + '</b> 胡' + (mt.paoCapped ? '（放炮封顶）' : G.cap && x.unit >= G.cap && !mt.names.some((n) => n.id === 'di') ? '（封顶）' : '') + '</div>' +
     '<div class="mut" style="margin-top:4px;font-size:13px">' + (r.src === 'discard' ? NAMES[r.from] + ' 放炮，扣 ' + (-x.pays[r.from]) + ' 胡息' : '另外' + cn + '家不扣胡息') + '</div></div>';
 }
 // 祁东 囤 × 番, spelled out: 胡息 = 囤, the 醒 adds 囤, each 名堂 with its 番, then (囤 + 醒) × 番 = one share and who pays it.
@@ -234,7 +235,7 @@ const SCORE_VIEW = {
         '<div class="res" style="display:flex;gap:40px;align-items:flex-start">' + fpPart(r, r) + fpTable(r) + '</div>' + fpBanner();
     },
     chip: () => '<span class="chip">第 ' + (G.matches + 1) + ' 盘 · 满 ' + G.matchTarget + ' 胡结算</span>',
-    rules: (m) => '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算。' + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '')
+    rules: (m) => '放炮罚，胡息累计满 ' + m.matchTarget + ' 胡结算。' + (U.fang ? '放炮一手最多 ' + U.cap + ' 胡' + (U.cap > 100 ? '，地胡带名堂也算 ' + U.cap : '，地胡也是') + '。' : '') + (m.passPenalty ? (U.fang ? (U.must ? '底牌可不胡；' : '能胡不胡罚 ' + m.passPenalty + ' 胡（底牌免罚）；') : '') + '黄牌庄家罚 ' + m.huangPenalty + ' 胡。' : '')
   }
 };
 // ---- 本地存档: saves.js (loaded before this file). Its state on U is set up here, where U is ----
@@ -250,12 +251,14 @@ function startHtml() {
   // with 跑牌自动进行 off a 跑 is asked, so the third one moves 跑 from what happens by itself to what the player decides.
   return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' + svRow() +
     '<div class="modes">' + modes + '</div>' +
-    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + SCORE_VIEW[m.scoring].rules(m) + '</li></ul>' +
+    '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌' + (m.mingPaoOnDiscard ? '' : '（让对方成跑）') + '之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + SCORE_VIEW[m.scoring].rules(m) + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
     // 放炮必胡 means something only while 放炮 is on: with 放炮 off the switch is not drawn at all (it keeps its value for when 放炮 is turned on again)
     (U.fang ? '<button class="chip tog" data-act="must" role="switch" aria-checked="' + U.must + '">放炮必胡：' + (U.must ? '开' : '关') + '</button>' : '') +
     // 一炮多响 is about discards that are won on, so like 放炮必胡 it is drawn only while 放炮 is on (and keeps its value)
     (U.fang ? '<button class="chip tog" data-act="multi" role="switch" aria-checked="' + U.multi + '">一炮多响：' + (U.multi ? '开' : '关') + '</button>' : '') +
+    // 放炮封顶 (冷江): one of two numbers, so a chip that says which one is on and changes to the other when tapped; about discards too, so drawn only while 放炮 is on
+    (U.fang && U.cap ? '<button class="chip tog" data-act="cap" aria-label="放炮封顶 ' + U.cap + ' 胡，点一下换成 ' + (U.cap === 100 ? 200 : 100) + '">放炮封顶：' + U.cap + '</button>' : '') +
     '<button class="chip tog" data-act="ming" role="switch" aria-checked="' + U.ming + '">打明跑：' + (U.ming ? '开' : '关') + '</button>' +
     // 跑牌自动进行 does not depend on 放炮: it is on the page whatever the other switches say
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
@@ -476,6 +479,8 @@ const io = {
   askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
+    // the card the player drew (起手补张): the one the hand has more of than at the event before (U.hand0). The event does not say which card it was, so that no computer's card is ever told
+    const bu = type === 'buzhang' && d.p === 0 && U.hand0 ? G.players[0].hand.findIndex((k, t) => k > U.hand0[t]) : -1; U.hand0 = G.players[0].hand.slice();
     if (type === 'deal') { U.lastDrop = null; U.lay = null; U.mv = null; U.gone = null; }      // a new hand is laid out afresh (手动理牌)
     U.arrNote = ''; U.svNote = '';
     if (U.lzNote > 0) U.lzNote--;
@@ -484,7 +489,7 @@ const io = {
     else if (type === 'flip') U.msg = n + '从牌墩翻出 <b>' + dname(d.c) + '</b>';
     else if (type === 'discard') U.msg = n + '打出 <b>' + dname(d.c) + '</b>';
     else if (type === 'meld') U.msg = n + ' <b class="gold">' + KIND[d.kind] + '</b> ' + dname(d.c);
-    else if (type === 'buzhang') U.msg = n + '补张';
+    else if (type === 'buzhang') U.msg = n + '补张' + (bu < 0 ? '' : '：<b>' + dname(bu) + '</b>');
     else if (type === 'drop') { U.lastDrop = { p: d.p }; U.msg = '没人要 <b>' + dname(d.c) + '</b>，落到' + n + '的弃牌'; }
     else if (type === 'win') U.msg = (d.winners ? d.winners.map((x) => NAMES[x.winner]).join('、') : NAMES[d.winner]) + ' <b class="gold">胡</b> ' + (d.h.opening ? (d.h.opening === '3ti' ? '起手 3 提' : '起手 5 坎') : dname(d.h.card));
     else if (type === 'huang') U.msg = '牌墩摸完，黄牌' + (d.ting ? '，未听罚符' : G.scoring === 'fangpao' && d.pays[G.dealer] < 0 ? '，庄家' + NAMES[G.dealer] + '扣 ' + (-d.pays[G.dealer]) + ' 胡' : '');
@@ -582,7 +587,8 @@ document.addEventListener('click', (e) => {
   if (act === 'ming') { U.ming = !U.ming; render(); return; }
   if (act === 'paoauto') { U.pao = !U.pao; render(); return; }
   if (act === 'multi') { U.multi = !U.multi; render(); return; }
-  if (act === 'start') { U.svMsg = ''; U.over = false; setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, xingBonus: 1 }); loop(); return; }
+  if (act === 'cap') { U.cap = U.cap === 100 ? 200 : 100; render(); return; }
+  if (act === 'start') { U.svMsg = ''; U.over = false; setSeats(MODES[U.pick].n); U.started = true; U.gid = svGid(); G = new Game(io, { mode: U.pick, huDiscard: U.fang, mustHuDiscard: U.must, mingPao: U.ming, paoAuto: U.pao, multiHu: U.multi, paoCap: U.cap || null, xingBonus: 1 }); loop(); return; }
   if (act === 'menu') {
     if (Date.now() - U.menuArm < 3000) { location.reload(); return; }
     U.menuArm = Date.now(); render(); setTimeout(render, 3100); return;
