@@ -263,11 +263,29 @@ function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79
 const AI = {
   // rng: where a tie between equally good cards takes its number from (Math.random when not given). Give it a stream of the io's own, not the game's g.rng:
   // the choice is an answer, which Game.replay takes from the log without asking the computers, so a number taken from g.rng here would move every later shuffle.
-  discard(pl, opts, rng) {
+  // table: what the seat sees of the others (Game.tableFor); a card one of them may win on then counts for less. Without it, or with 放炮 off (null), only the hand counts.
+  discard(pl, opts, rng, table) {
     let best = -1e9, pick = [];
-    for (const t of opts) { pl.hand[t]--; const v = arrange(pl.hand).v; pl.hand[t]++; if (v > best + 1e-9) { best = v; pick = [t]; } else if (Math.abs(v - best) < 1e-9) pick.push(t); }
+    for (const t of opts) { pl.hand[t]--; let v = arrange(pl.hand).v; pl.hand[t]++; if (table) v -= AI.CARE * AI.danger(table, t); if (v > best + 1e-9) { best = v; pick = [t]; } else if (Math.abs(v - best) < 1e-9) pick.push(t); }
     return pick[Math.floor((rng || Math.random)() * pick.length)];
   },
+  // 防放炮: about how many of the other seats (0 to 3, mostly well below 1) win on card t if it is discarded now. The chance for one seat is a logistic curve through
+  // what can be seen of it: the 胡息 still missing on the table, how many cards it has discarded (the longer in the round, the closer to a win), whether it has
+  // discarded t itself, whether t is the fourth card of its 偎. A card that went by it since its hand last changed counts as safe:
+  // it cannot win on that one, unless it said no to a flipped card under flipPassFree (冷江), which the table does not show and a computer never does.
+  // The numbers are a fit over the discards of 6000 祁东 and 2000 冷江 rounds between computers, one curve for both rule sets.
+  danger(table, t) {
+    let sum = 0;
+    for (const s of table) {
+      if (s.past.indexOf(t) >= 0) continue;
+      const z = -4.5 - 1.4 * s.need + 0.6 * Math.min(s.played, 5) - (s.out.indexOf(t) >= 0 ? 2 : 0) + (s.wei.indexOf(t) >= 0 ? 1.2 : 0);
+      sum += 1 / (1 + Math.exp(-z));
+    }
+    return sum;
+  },
+  // what danger 1 is worth in arrange's points (3 = a complete 门子). Played out on the same deals: from 3 to 7 the points won hardly differ, from about 15 on
+  // the hands given up cost more than the 放炮 avoided.
+  CARE: 5,
   chi(pl, c, plans) {
     const before = arrange(pl.hand).v; let best = null, bv = before + 1;
     for (const plan of plans) {
@@ -384,6 +402,8 @@ class Game {
     this.players = Array.from({ length: this.n }, () => /** @type {Player} */ ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
     // nDiscards / nFlips: the cards discarded / flipped from the deck in this round so far (地胡 is won on the first of them, see diHu)
     this.dealer = Math.floor(this.rng() * this.n); this.round = 0; this.matches = 0; this.nDiscards = 0; this.nFlips = 0; this.deck = []; this.cur = null;
+    // for tableFor: per seat, the cards that went by it since its hand last changed. An array, so save() leaves it out: a game that comes back starts with none
+    this.past = this.players.map(() => ({ at: '', cards: [] }));
   }
   // every question to io goes through here: the answer is written down in this.log.answers as { q, p, c, a }: the question, the seat, the card asked about (null for
   // askDiscard and for a 起手 win) and the answer (copied, so that a later change to it is not in the log; a yes or no as true or false, which is how the game reads it)
@@ -395,6 +415,30 @@ class Game {
   }
   async emit(type, d) { if (this.io.event) await this.io.event(type, d || {}); }
   addMeld(p, kind, t, cards) { const m = { kind, t, cards, hu: kind === 'chi' ? comboHu(cards) : HU[kind][big(t)] }; this.players[p].melds.push(m); return m; }
+  // A card came out and nobody took it: every seat that could have won on it has let it go. P: who put it out; its own discard says nothing about its own hand.
+  // at: a hand changes only with a discard of its own or with a new or grown 门子 (补张 comes with one), so the same `at` means the same hand.
+  handMark(p) { const pl = this.players[p]; return pl.played + ' ' + pl.melds.map((m) => m.kind).join(); }
+  wentBy(P, c, src) {
+    for (let p = 0; p < this.n; p++) {
+      const at = this.handMark(p); if (this.past[p].at !== at) this.past[p] = { at, cards: [] };
+      if (p !== P || src === 'flip') this.past[p].cards.push(c);
+    }
+  }
+  // What seat p can see of the others when it has to discard, for AI.discard: one entry per seat that can still win on a discard, from the next seat on. Only what lies
+  // open on the table goes in, never a hand, the deck or a private mark (臭牌, 过胡). null when a discard cannot be won on (放炮 off).
+  //   need    the 胡息 its open 门子 are short of the 起胡 line, as a part of that line (0 .. 1)
+  //   played  how many cards it has discarded;  out  the cards lying in front of it;  wei  the cards of its 偎;  past  the cards that went by it (see wentBy)
+  tableFor(p) {
+    if (!this.huDiscard) return null;
+    const r = [];
+    for (let k = 1; k < this.n; k++) {
+      const q = (p + k) % this.n, pl = this.players[q]; if (pl.dead) continue;
+      const hu = pl.melds.reduce((a, m) => a + m.hu, 0);
+      r.push({ need: Math.max(this.minHu - hu, 0) / this.minHu, played: pl.played || 0, out: pl.discards.slice(), wei: pl.melds.filter((m) => m.kind === 'wei').map((m) => m.t),
+        past: this.past[q].at === this.handMark(q) ? this.past[q].cards.slice() : [] });
+    }
+    return r;
+  }
   // 听牌 hint for seat p: every card that would complete p's hand, and what tryHu would say to it right now.
   // drop: a hand card p is about to discard, to preview the hand without it. Returns null unless the hand (without
   // drop) is at its waiting size, [] for a 死手, otherwise one entry per card that completes the hand in some way:
@@ -638,7 +682,7 @@ class Game {
       }
       pl.noChi.add(c);
     }
-    P_[P].discards.push(c); P_[P].noChi.add(c); P_[P].noPeng.add(c); this.cur = null;
+    P_[P].discards.push(c); P_[P].noChi.add(c); P_[P].noPeng.add(c); this.cur = null; this.wentBy(P, c, src);
     await this.emit('drop', { p: P, c });
     return { type: 'draw', p: (P + 1) % N };
   }
@@ -646,7 +690,7 @@ class Game {
     this.round++; this.log.rounds++;
     const deck = []; for (let t = 0; t < 20; t++) for (let k = 0; k < 4; k++) deck.push(t);
     for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); const x = deck[i]; deck[i] = deck[j]; deck[j] = x; }
-    this.deck = deck; this.cur = null; this.nDiscards = 0; this.nFlips = 0; this.fines = Array(this.n).fill(0);
+    this.deck = deck; this.cur = null; this.nDiscards = 0; this.nFlips = 0; this.fines = Array(this.n).fill(0); this.past = this.players.map(() => ({ at: '', cards: [] }));
     const N = this.n;
     for (const pl of this.players) { pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false; pl.played = 0; pl.lzWait = -1; pl.lzOpen = true; }
     for (let k = 0; k < this.deal; k++) for (let i = 0; i < N; i++) this.players[i].hand[deck.pop()]++;
