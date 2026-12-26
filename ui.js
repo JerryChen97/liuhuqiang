@@ -359,7 +359,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
   // (上家's lies 3 higher than the others: at the left end a four-card meld of the player, which is taller than the rest, can stand right under it)
   const curTop = side === 'me' ? Math.max(cTop + 3, H - (me.melds.length < 6 ? 488 : 542)) : side === 'left' ? cTop : cTop + 3, curX = side === 'left' ? 10 : side === 'right' ? 418 : 206;
   const own = cols.find((c) => G.cur && c[0] === G.cur.p);
-  const lane = !G.cur ? null : own ? { x0: own[1] - 4, x1: own[1] + colW + 4, y0: 39, y1: cTop - 3, cx: curX + 26, ty: curTop + 126 } : { x0: 3, x1: 477, y0: H - 370, y1: H - 96, cx: curX + 26, ty: curTop - 7 };
+  const lane = !G.cur ? null : own ? { x0: own[1] - 4, x1: own[1] + colW + 4, y0: 39, y1: cTop - 3, cx: curX + 26, ty: curTop + 126 } : { x0: 3, x1: 477, y0: H - (me.melds.length ? 424 : 370), y1: H - 96, cx: curX + 26, ty: curTop - 7 };
   const opp = (i, left) => '<div style="position:absolute;left:' + left + 'px;top:40px;width:' + colW + 'px">' + pill(i, 'position:static;margin-bottom:6px') +
     '<div style="height:' + (maxRows * 32) + 'px">' + packed[i].map((row) => '<div style="display:flex;gap:8px;align-items:center;height:30px;margin-bottom:2px">' + row.map((m) => meldT(m, false, 'hz')).join('') + '</div>').join('') + '</div>' +
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
