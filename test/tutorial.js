@@ -1034,7 +1034,7 @@ Object.assign(CHECKS, {
       const rest = []; left.forEach((n, t) => { for (let k = 0; k < n; k++) rest.push(t); });
       hs.forEach((h) => { for (let k = 0; h.length < 20; k = (k + 7) % rest.length) if (h.filter((x) => x === rest[k]).length < 2) h.push(rest.splice(k, 1)[0]); });
       const order = [], ev = []; for (let k = 0; k < 20; k++) for (const h of hs) order.push(h[k]);
-      const STOP = new Error('stop'), g = new E.Game({ askHu: async () => hu, askPeng: async () => false, askChi: async () => null, askDiscard: async () => tl(out)[0], event: async (type, d) => { ev.push(type + (d.p == null ? '' : d.p)); if (type === 'drop') throw STOP; } }, { mode: 'lengjiang' });
+      const STOP = new Error('stop'), g = new E.Game({ askHu: async () => hu, askPeng: async () => false, askChi: async () => null, askDiscard: async () => tl(out)[0], event: async (type, d) => { ev.push(type + (d.p == null ? '' : d.p)); if (type === 'drop') throw STOP; } }, { mode: 'lengjiang', paoCap: 100 });
       g.dealer = 0; g.rng = stackedRandom(order.concat(tl(c0), rest, tl(last))); let r = null; try { r = await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
       return [ev.filter((x) => !/^(deal|meld)/.test(x)), r && r.winner, r && r.mingtang.names[0].name, r && r.pays]; };
     eq('ljbu: the dealer draws the last card of the deck and wins on it: 天胡 100', await play([TI, '', ''], '九', '九', true, '九'), [['buzhang0', 'win'], 0, '天胡', [100, 0, 0]]);
