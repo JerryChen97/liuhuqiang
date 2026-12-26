@@ -149,7 +149,7 @@ function landLesson() {
 }
 // a point where a tap really lands on the element (the cards of a hand lie on each other), after scrolling it into view
 function landPoint(sel) {
-  const e = document.querySelector(sel); if (!e) return null; if (e.closest('#tut')) (e.closest('.tfanbox') || e).scrollIntoView({ block: 'nearest' });
+  const e = document.querySelector(sel); if (!e) return null; if (e.closest('#tut, .ov')) (e.closest('.tfanbox') || e).scrollIntoView({ block: 'nearest' });
   const r = e.getBoundingClientRect(), on = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h)); };
   for (let y = r.top + 3; y < Math.min(r.bottom, innerHeight - 6); y += 3) for (let x = Math.max(3, r.left + 3); x < r.right; x += 3) if (on(x, y) && on(x + 5, y + 5)) return [x + 2, y + 2];
   return null;
@@ -224,7 +224,7 @@ async function land(browser, name, t) {
     // 6. the tutorial
     await tapAt('[data-act=tutorial]'); const look = async (what) => { for (const b of (await pg.evaluate(landLesson)).slice(0, 3)) fail(tag, 'tutorial, ' + what + ': ' + b); };
     await look('the list'); await shot('lessons');
-    const n = await pg.evaluate('TUT.lessons.map((l)=>l.steps.map((s)=>({type:s.type,confirm:!!s.confirm,answer:s.answer,target:(s.scene.find((x)=>x.target)||{}).target})))'); let steps = 0;
+    const n = await pg.evaluate('TUT.lessons.map((l)=>l.steps.map((s)=>({type:s.type,confirm:!!s.confirm,answer:s.answer,target:((s.scene||[]).find((x)=>x.target)||{}).target})))'); let steps = 0;
     const SN = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
     for (let i = 0; i < n.length; i++) {
       await tapAt('#tut [data-tact=lesson][data-i="' + i + '"]');
