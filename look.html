@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<meta charset="utf-8"><title>look</title>
+<!-- Not part of the game: lays the game out several times side by side, each with a hand-set table and a card on it for one seat, to look at a layout.
+     ?w=390&h=844&n=4&t=mid&p=3,2,1,0&at=<commit>,<commit>  (at: "." is this copy; one row per commit) -->
+<style>body{margin:0;background:#fff;font:14px sans-serif}.r{display:flex;gap:10px;margin:0 0 8px}iframe{border:0;display:block}</style>
+<body><script>
+const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) || d;
+const w = +g('w', 390), h = +g('h', 844), n = +g('n', 4), t = g('t', 'mid'), seats = g('p', n === 3 ? '2,1,0' : '3,2,1,0').split(',').map(Number), src = g('src', 'flip');
+function setup(table, p, src) {
+  const N = G.n, M = N === 3 ? 7 : 5, full = table === 'ask' || table === 'ting', me = G.players[0];
+  G.deck = Array.from({ length: 40 }, (_, i) => i % 20);
+  U.result = null; U.match = null; U.chooser = false; U.sel = null; U.lizhi = null; U.lzNote = 0; U.pending = null; U.lastDrop = null;
+  for (let i = 0; i < N; i++) {
+    const pl = G.players[i]; pl.hand = Array(20).fill(0); pl.melds = []; pl.discards = []; pl.noChi = new Set(); pl.noPeng = new Set(); pl.passedHu = 0; pl.dead = false; pl.mingpao = false;
+    if (i) for (let k = 0; k < (N === 3 ? 20 : 14); k++) pl.hand[k % 20]++;
+    if (table === 'bare') continue;
+    const nd = full ? 20 : 5, nm = full ? M : [2, 2, 1, 2][i];
+    for (let k = 0; k < nd; k++) if (table !== 'ting' || (k * 7 + i) % 20 !== 12) pl.discards.push((k * 7 + i) % 20);
+    for (let m = 0; m < nm; m++) pl.melds.push(m || !full ? { kind: m === 1 ? 'peng' : 'chi', t: m, cards: m === 1 ? [m, m, m] : [m, m + 1, m + 2], hu: m === 1 ? 3 : 0 } : { kind: 'pao', t: 0, cards: [0, 0, 0, 0], hu: 9 });
+  }
+  if (table === 'ting') { for (const c of [1, 1, 11, 11, 11, 13, 14, 15, 16, 17]) me.hand[c]++; me.melds = [me.melds[0]]; me.melds[0].hu = G.minHu; }
+  else [1, 1, 2, 3, 5, 5, 6, 8, 11, 12, 14, 15, 17, 18].concat(N === 3 ? [0, 4, 7, 9, 10] : []).forEach((x) => me.hand[x]++);
+  G.cur = p < 0 ? null : { p, c: 12, src };
+  U.msg = p < 0 ? '' : NAMES[p] + (src === 'flip' ? '从牌墩翻出 <b>叁</b>' : '打出 <b>叁</b>');
+  if (table === 'ask' && p >= 0) U.pending = p === 0 || p === N - 1 ? { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve() {} } : { type: 'peng', c: 12, resolve() {} };
+  render();
+}
+for (const at of g('at', '.').split(',')) {
+  const row = document.createElement('div'); row.className = 'r'; document.body.appendChild(row);
+  for (const p of seats) {
+    const f = document.createElement('iframe'); f.width = w; f.height = h; row.appendChild(f);
+    f.onload = () => setTimeout(() => { const W = f.contentWindow, D = f.contentDocument;
+      if (n === 3) D.querySelector('[data-mode=lengjiang]').click();
+      W.eval('io.event = () => new Promise(() => {})'); D.querySelector('[data-act=start]').click();
+      W.eval('(' + setup + ')(' + JSON.stringify(t) + ',' + p + ',' + JSON.stringify(src) + ')'); }, 600);
+    f.src = (at === '.' ? '' : location.pathname.replace(/[^/]+\/look\.html$/, at + '/')) + 'index.html?speed=fast&anim=off';
+  }
+}
+</script></body>
