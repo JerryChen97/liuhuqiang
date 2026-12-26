@@ -120,7 +120,7 @@ const io = {
     const yes = Math.random() > PASS;
     // a no to a discard is fined, unless this is the 底牌 moment
     if (!yes && g.cur && g.cur.src === 'discard') { if (VAR.fine && !lastCard()) { T.fine[p] += VAR.fine; inc('fine'); } else if (VAR.fine) inc('lastCardNoFine'); }
-    if (!yes && local() && g.cur && g.cur.src === 'flip') inc('flipPassedFree'); else if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
+    if (!yes && local() && (!g.cur || g.cur.src === 'flip')) inc(g.cur ? 'flipPassedFree' : 'openingPassedFree'); else if (!yes) T.passedHu[p] = h.hu; else { T.huTaken = true; if (T.huYes) T.huYes.push(p); } return yes;      // T.huYes: who said yes to the card on the table (not yet there for the dealer's opening hand)
   },
   // 跑牌自己决定: who may be asked, about what, and when. The answer is remembered with a copy of the whole table so that the next thing that
   // happens to the card can be compared with it (declinedCheck): a no must not have changed anything.
