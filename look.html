@@ -58,13 +58,14 @@ async function land(W, D, row, w, h, n0) {
   try { const r = await mod.exports.landTables(ev, fail, '', n0); out.textContent = w + 'x' + h + ' n' + n0 + ' ' + JSON.stringify(r) + ' ' + n + ' problems\n' + Object.values(kinds).sort((a, b) => b[0] - a[0]).slice(0, +g('max', 14)).map((k) => k[0] + '× ' + k[1]).join('\n'); }
   catch (e) { out.textContent = 'stopped: ' + e.stack; }
 }
+const runs = q.get('all') ? [3, 4].flatMap((m) => [[844, 390], [932, 386], [740, 312], [640, 360]].map((s) => [...s, m, 0])) : seats.map((p) => [w, h, n, p]);
 const label = g('label', '').split(','), one = q.get('one');      // label: a word over each version; one=1: all versions in one row
 let host = document.body; if (one) { host = document.createElement('div'); host.style.cssText = 'display:flex;gap:26px'; document.body.appendChild(host); }
 g('at', '.').split(',').forEach((at, ix) => {
   const box = document.createElement('div'), row = document.createElement('div'); row.className = 'r'; host.appendChild(box);
   if (label[ix]) { const l = document.createElement('div'); l.textContent = label[ix]; l.style.cssText = 'font:700 22px sans-serif;padding:6px 8px'; box.appendChild(l); }
   box.appendChild(row);
-  for (const [w, h, n, p] of q.get('all') ? [3, 4].flatMap((n) => [[844, 390], [932, 386], [740, 312], [640, 360]].map((s) => [...s, n, 0])) : seats.map((p) => [w, h, n, p])) {
+  for (const [w, h, n, p] of runs) {
     const f = document.createElement('iframe'); f.width = w; f.height = h; row.appendChild(f); if (q.get('all')) f.style.cssText = 'position:absolute;left:0;top:3000px';
     f.onload = () => setTimeout(() => { const W = f.contentWindow, D = f.contentDocument;
       if (n === 3) D.querySelector('[data-mode=lengjiang]').click();
