@@ -3,12 +3,13 @@
 // It runs every rule set listed in VARIANTS (player count, deal size, 起胡 line and the optional switches).
 // Under 放炮罚 (冷江) it also checks the 名堂 scoring (re-derived here from the winning hand), the dealer's loss for a drawn round
 // (`huang`, written out per variant), every match settlement (written out again in this file), and, in the variants that
-// switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with the three unconfirmed details switched
-// on (放炮必胡, 打明跑, 10 胡 for a drawn round): what the 娄底放炮罚 rule pages describe.
+// switch 放炮必胡 on, the forced win on a discard. 'lengjiang-strict' is 冷江 with 放炮必胡 switched on, and 打明跑 and
+// the 10 胡 for a drawn round (its defaults) written out: what the 娄底放炮罚 rule pages describe.
 // 未听罚符 (祁东, 囤 × 番): a drawn round costs every seat that is not waiting 1 for each seat that is; waiting is written out again here (see the 黄牌 check).
 // The '-pao-choice' variants play with paoAuto false (跑牌自己决定): the seat that can 跑 is asked (askPao answers yes or no at random)
 // after everybody who can win and before the 碰 and the 吃; a 死手 is not asked and 跑s anyway; a no leaves the whole game state as it was (no
-// 臭牌, no 过张, no 过胡 value, no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out.
+// 臭牌, no 过张, no 过胡 value, in 祁东 no 打明跑 mark) until the card is 吃'd or falls in front of whoever put it out. In 冷江 the discard of a 偎'd card bars the
+// discarder (打明跑) whether or not the 跑 is taken.
 // 一炮多响 (on by default in 祁东, off in 冷江): everybody who can win a discard is asked, the winners are exactly those who said yes (放炮必胡: all who can win), each is scored
 // on its own and the changes of the round are their sum. Off (the '-single' variants of 祁东, and 冷江 as it is played): one winner, the first who says yes, nobody asked
 // after him. 'lengjiang-multi' switches it on in 冷江.
@@ -40,7 +41,7 @@ const VARIANTS = [
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
   { name: 'lengjiang-paocap200', opts: { mode: 'lengjiang', paoCap: 200 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 10, fine: 30 },
-  { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 10, fine: 30 },
+  { name: 'lengjiang-no-mingpao', opts: { mode: 'lengjiang', mingPao: false }, huang: 10, fine: 30 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
   { name: 'lengjiang-strict-no-fangpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, huDiscard: false }, huang: 10, fine: 30 },
   // the start page has a switch for each of 放炮, 放炮必胡 and 打明跑 (放炮必胡 only while 放炮 is on): with the variants above, every combination of the
@@ -49,8 +50,8 @@ const VARIANTS = [
   { name: 'qidong-must', opts: { mode: 'qidong', mustHuDiscard: true } },
   { name: 'qidong-must-no-mingpao', opts: { mode: 'qidong', mustHuDiscard: true, mingPao: false } },
   { name: 'qidong-no-fangpao-no-mingpao', opts: { mode: 'qidong', huDiscard: false, mingPao: false } },
-  { name: 'lengjiang-must', opts: { mode: 'lengjiang', mustHuDiscard: true }, huang: 10, fine: 30 },
-  { name: 'lengjiang-no-fangpao-mingpao', opts: { mode: 'lengjiang', huDiscard: false, mingPao: true }, huang: 10, fine: 30 },
+  { name: 'lengjiang-must-no-mingpao', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: false }, huang: 10, fine: 30 },
+  { name: 'lengjiang-no-fangpao-no-mingpao', opts: { mode: 'lengjiang', huDiscard: false, mingPao: false }, huang: 10, fine: 30 },
   // three players under 几胡几分 with 打明跑 and 翻醒: nobody plays this now, but the engine still has the path and it stays checked
   { name: 'lengjiang-share-mingpao-xing', opts: { mode: 'lengjiang', scoring: 'share', mingPao: true, xing: true } }
 ];
@@ -135,7 +136,10 @@ const io = {
     if (!T.expPao) viol('paoNotExpected', { p, c, kind });
     else { if (T.expPao.p !== p) viol('paoWrongSeat', { got: p, exp: T.expPao.p }); if (T.expPao.kind !== kind) viol('paoWrongKind', { got: kind, exp: T.expPao.kind }); }
     const yes = Math.random() < 0.5; T.paoAnswer = yes ? 'yes' : 'no'; inc(yes ? 'paoYes' : 'paoNo');
-    if (!yes) T.declined = { p, c, P: g.cur.p, snap: tableSnap() };
+    if (!yes) {
+      T.declined = { p, c, P: g.cur.p, snap: tableSnap() };
+      if (local() && g.mingPao && kind === 'wei' && g.cur.src === 'discard') { T.mingpao[g.cur.p] = true; T.declined.snap[g.cur.p].mingpao = true; inc('mingpaoDeclined'); }
+    }
     return yes;
   },
   askPeng: async (p, c) => {
@@ -263,7 +267,7 @@ const io = {
       if (d.kind === 'chi') { const n = T.chiPlan ? T.chiPlan.length : 1, ms = g.players[d.p].melds.slice(-n); if (!T.chiPlan || ms.some((m, i) => m.kind !== 'chi' || m.t !== (i ? -1 : d.c) || m.cards.join() !== T.chiPlan[i].join())) viol('chiTakenCard', { d, ms, plan: T.chiPlan }); }
       if (d.p !== T.lastOut.P) T.everOut[T.lastOut.P].add(T.lastOut.c);
       if (g.mingPao && d.kind === 'pao' && T.lastOut.type === 'discard' && T.weiBefore) { T.mingpao[T.lastOut.P] = true; inc('mingpao'); }
-      // the 打明跑 mark is the engine's, the tracker above is written from the rule: only a 跑 that happened marks, and only the discarder
+      // the 打明跑 mark is the engine's, the tracker above is written from the rule: a 跑 that happened marks the discarder (and in 冷江 a declined one, see askPao), nothing else marks anybody
       for (let i = 0; i < N; i++) if (g.players[i].mingpao !== T.mingpao[i]) viol('mingpaoMark', { i, engine: g.players[i].mingpao, tracker: T.mingpao[i] });
       T.next = (d.p + 1) % N; T.expectHu = null;
     }
