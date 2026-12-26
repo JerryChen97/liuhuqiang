@@ -1698,8 +1698,9 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
   } else { await pg.evaluate((k) => localStorage.removeItem(k), SPD_KEY); await pg.reload(); await pg.waitForTimeout(250); }
   // the chip on the table: starts on what the start page said (中 for a new player), then 快 → 最快 → 慢 → 中
   spdCheck(tag, 'before starting', await read(), SPD_DEFAULT, null);
-  // 临时：让电脑坐庄并且起手就胡，看这项检查会不会和偶尔的红一样
-  await pg.evaluate('{const play=Game.prototype.playRound;Game.prototype.playRound=function(){this.dealer=1;this.rng=mulberry32(1242);return play.call(this)}}');
+  // the round is dealt the same every time and stands still from the start: the player is the dealer, has no opening win and owes the first card. Left to chance, a round that is
+  // over within the seconds below (a computer that wins as dealt) puts the result page over the chip, and the tap goes to that page
+  await pg.evaluate('{const play=Game.prototype.playRound;Game.prototype.playRound=function(){this.dealer=0;this.rng=mulberry32(1);return play.call(this)}}');
   await swPress(pg, isPhone, tag, 'start', '[data-act=start]'); await pg.waitForTimeout(200);
   const chipCheck = async (where, speed, fast, stored) => {
     const c = await pg.evaluate(SPD_CHIP), word = fast ? '最快' : SPD_NAME[speed];
@@ -1716,6 +1717,8 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
     return c;
   };
   const press = async () => { const c = await pg.evaluate(SPD_CHIP), x = c.me.l + c.me.w / 2, y = c.me.t + c.me.h / 2; if (isPhone) await pg.touchscreen.tap(x, y); else await pg.mouse.click(x, y); await pg.waitForTimeout(60); };
+  const still = await pg.waitForFunction("!!G&&!U.result&&!!U.pending&&U.pending.type==='discard'&&!document.querySelector('#stage .ov')", null, { timeout: 10000 }).then(() => true, () => false);
+  if (!still) fail(tag, 'the round does not come to the player\'s first card: the checks of the chip need a table that stands still');
   await chipCheck('the chip at the start', SPD_DEFAULT, false, null);
   const round = [['fast', false, 'fast', 400], ['fast', true, 'fast', 400 / 3], ['slow', false, 'slow', 1000], ['mid', false, 'mid', 640]];
   for (const [speed, fast, stored, ms] of round) {
