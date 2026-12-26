@@ -1027,6 +1027,19 @@ Object.assign(CHECKS, {
     for (const mode of ['lengjiang', 'qidong']) { const { g, asked } = rig([{}, { hand: '五五 一三七九 二四六八十' }], { mode }); g.deck = tl('五'); g.dealer = 0; g.nFlips = 3; const n = g.players[1].hand.reduce((a, b) => a + b, 0);
       const r = await g.turns({ type: 'draw', p: 1 }); eq('ljlast ' + mode + ': the flipper holds a pair of the last card, ' + n + ' cards', [r.type, asked.length, g.players[1].melds.map((m) => m.kind)], ['huang', 0, mode === 'lengjiang' ? [] : ['wei']]); }
   },
+  async ljbu() {          // 冷江起手两提：庄家也补牌墩里最后一张，补到就胡算天胡，不胡就打牌；闲家补了听牌，胡庄家打的第一张算地胡。庄家是座位 0（牌摆好，引擎真发一局；更细的局面在 test/mingtang.js）
+    const TI = '一一一一壹壹壹壹六七八陆柒捌三四五叁肆伍', TX = '二二二二贰贰贰贰三四五六七八叁肆伍陆柒捌', play = async (hands, c0, last, hu, out) => {
+      const left = Array(20).fill(4), hs = hands.map(tl); [].concat(...hs, tl(c0), tl(last)).forEach((t) => { left[t]--; });
+      const rest = []; left.forEach((n, t) => { for (let k = 0; k < n; k++) rest.push(t); });
+      hs.forEach((h) => { for (let k = 0; h.length < 20; k = (k + 7) % rest.length) if (h.filter((x) => x === rest[k]).length < 2) h.push(rest.splice(k, 1)[0]); });
+      const order = [], ev = []; for (let k = 0; k < 20; k++) for (const h of hs) order.push(h[k]);
+      const STOP = new Error('stop'), g = new E.Game({ askHu: async () => hu, askPeng: async () => false, askChi: async () => null, askDiscard: async () => tl(out)[0], event: async (type, d) => { ev.push(type + (d.p == null ? '' : d.p)); if (type === 'drop') throw STOP; } }, { mode: 'lengjiang' });
+      g.dealer = 0; g.rng = stackedRandom(order.concat(tl(c0), rest, tl(last))); let r = null; try { r = await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
+      return [ev.filter((x) => !/^(deal|meld)/.test(x)), r && r.winner, r && r.mingtang.names[0].name, r && r.pays]; };
+    eq('ljbu: the dealer draws the last card of the deck and wins on it: 天胡 100', await play([TI, '', ''], '九', '九', true, '九'), [['buzhang0', 'win'], 0, '天胡', [100, 0, 0]]);
+    eq('ljbu: the dealer does not win on it: it discards the first card', await play([TI, '', ''], '九', '玖', false, '玖'), [['buzhang0', 'discard0', 'drop0'], null, null, null]);
+    eq('ljbu: a non-dealer draws, waits, and wins on the dealer\'s first discard: 地胡 100', await play(['玖', TX, ''], '九', '玖', true, '玖'), [['buzhang1', 'discard0', 'win'], 1, '地胡', [-100, 100, 0]]);
+  },
   async ljpay() {          // 放炮的人扣的和胡牌的人得的一样；自摸或胡别人翻出的牌，别人不扣
     const one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 }, block = (hu) => ({ groups: [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), hu, card: 1 });
     const run = async (h, src, from) => { const g = new E.Game(noop, { mode: 'lengjiang' }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7; return g.win(1, h, src, from); };
