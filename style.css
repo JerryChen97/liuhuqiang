@@ -1,4 +1,5 @@
 html,body{margin:0;height:100%;background:#0F1815;overflow:hidden;overscroll-behavior:none}
+html,body{-webkit-text-size-adjust:100%!important;text-size-adjust:100%!important}      /* the table is laid out in fixed px and scaled as a whole: text enlarged on its own (the font size setting of 微信 on iPhone is put on body as this property, hence !important) would leave its boxes */
 body{font-family:'Noto Sans SC','PingFang SC','Microsoft YaHei',system-ui,sans-serif;color:#EFEADB}
 #wrap{position:fixed;left:50%;top:50%;width:1280px;height:800px;transform-origin:0 0}
 #stage{position:relative;width:1280px;height:800px;overflow:hidden;background:#1E3B35}
