@@ -366,7 +366,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   { const T = kit.cards, NINE = T('九')[0], NINEB = T('玖')[0];
     const DP = '一一一一壹壹壹壹六七八陆柒捌三四五叁肆伍', D1 = '一一一一壹壹壹壹六七八肆伍陆三四五叁肆伍', S = '二二二二贰贰贰贰三四五六七八叁肆伍陆柒捌';
     // seats: the hands dealt (20 cards; a shorter one is filled up with cards nobody else needs), shown: the dealer's 21st card, end: the far end of the deck, the last card first.
-    // Seat 0 is the dealer. o.hu(p, card): the answer to 胡; o.discard: what the dealer discards first; o.top: the cards flipped first; o.opts; o.empty: the deck is empty after the deal
+    // Seat 0 is the dealer. o.hu(p, card): the answer to 胡; o.discard: what the dealer discards first; o.top: the cards flipped first; o.on: play on after the first card (otherwise it stops there); o.opts; o.empty: the deck is empty after the deal
     const open = async (seats, shown, end, o) => {
       o = o || {};
       const left = Array(20).fill(4), hs = seats.map(T), tail = T(end), top = T(o.top || ''), take = (t) => { if (--left[t] < 0) throw new Error('more than four of card ' + t); return t; };
@@ -378,7 +378,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
       const STOP = new Error('stop'), ev = [], asked = []; let g, first = null, res = null;
       const io = { askHu: async (p, h, c) => { asked.push([p, h.hu, c]); return o.hu ? o.hu(p, c) : true; }, askPeng: async () => false, askChi: async () => null, askPao: async () => true,
         askDiscard: async (p, c) => { if (first === null) { first = { p, size: E.total(g.players[p]), deck: g.deck.slice(), hands: g.players.map((x) => x.hand.slice()), passed: g.players.map((x) => x.passedHu) }; if (o.discard) return T(o.discard)[0]; } return c[c.length - 1]; },
-        event: async (type, d) => { if (type === 'deal' && o.empty) g.deck.length = 0; ev.push(type + (d.p == null ? '' : d.p) + (d.kind ? ':' + d.kind : '')); if (type === 'flip' || type === 'drop') throw STOP; } };
+        event: async (type, d) => { if (type === 'deal' && o.empty) g.deck.length = 0; ev.push(type + (d.p == null ? '' : d.p) + (d.kind ? ':' + d.kind : '')); if (!o.on && (type === 'flip' || type === 'drop')) throw STOP; } };
       g = new E.Game(io, Object.assign({ mode: 'lengjiang' }, o.opts)); g.dealer = 0; g.rng = kit.stackedDeck(order);
       try { res = await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
       return { g, res, ev, asked, first, order };
@@ -411,6 +411,15 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq(n + 'dealer and non-dealer have two 提 each: the dealer draws first (the last card, 拾), then seat 1 (the one before it, 玖)', [t.ev.slice(0, 9), t.first.hands[0][T('拾')[0]], t.first.hands[1][NINEB], t.first.deck.length], [['deal', 'meld0:ti', 'meld0:ti', 'buzhang0', 'meld1:ti', 'meld1:ti', 'buzhang1', 'discard0', 'drop0'], 1, 1, 17]);
     t = await open([DP.replace('捌', '玖'), S, ''], '九', '拾玖', { discard: '玖' });
     eq(n + 'both drew, the dealer\'s first discard is the card seat 1 waits for: 地胡 100, the dealer loses 100', [won(t).slice(0, 5), t.res.mingtang.names[0].name, t.res.unit, t.res.pays], [['win', 1, 'discard', 0, 21], '地胡', 100, [-100, 100, 0]]);
+    // is the card the dealer draws the round's first card? No: it goes into the hand and nobody sees it. The first card is the dealer's first discard, and only that one is 地胡
+    // (our own reading, see docs/rules.md). A2 is a 15 胡 一点珠 hand that waits for 六 as dealt; the dealer has 十十十十 拾拾拾拾 and draws.
+    const D2 = '十十十十拾拾拾拾六六贰贰柒柒一三四五肆伍', A2 = '一二三壹壹壹叁叁叁四五肆伍陆八八捌九九玖';
+    t = await open([D2, A2, ''], '陆', '六', { discard: '六' });
+    eq(n + 'after the dealer\'s draw its first discard is still the round\'s first card: the next seat wins it as 地胡 100, the dealer loses 100', [t.ev, won(t)], [TI2.concat('discard0', 'win'), ['win', 1, 'discard', 0, 15, ['地胡', '一点珠'], 100, [-100, 100, 0]]]);
+    t = await open([D2, '', A2], '陆', '六', { discard: '六' });
+    eq(n + 'the same for the seat after that', won(t), ['win', 2, 'discard', 0, 15, ['地胡', '一点珠'], 100, [-100, 0, 100]]);
+    t = await open([D2, A2, ''], '陆', '玖', { discard: '玖', top: '六', on: true });
+    eq(n + 'nobody wants that discard, the next seat wins on its own flip, the second card: no 地胡, 15 × 2 × 2', [t.ev, won(t)], [TI2.concat('discard0', 'drop0', 'flip1', 'win'), ['win', 1, 'self', 1, 15, ['一点珠', '自摸'], 60, [0, 60, 0]]]);
     t = await open([DP, S, ''], '九', '九玖');
     eq(n + 'the dealer wins on its card before anybody else draws', [t.ev, t.res.winner, t.g.players[1].melds.length], [TI2.concat('win'), 0, 0]);
     t = await open([DP, '', ''], '九', '九', { empty: true });
@@ -418,7 +427,9 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     t = await open(['一一一一三四五六七八', '', ''], '九', '玖', { discard: '九' });
     eq(n + 'one 提: nobody draws', [t.ev.slice(0, 3), t.first.size, t.first.deck.length], [['deal', 'meld0:ti', 'discard0'], 21, 19]);
     t = await open([DP, '', ''], '九', '九', { opts: { openingBu: false } });
-    eq(n + 'switched off for a game: the dealer neither draws nor discards, seat 1 flips', [t.ev, t.asked], [['deal', 'meld0:ti', 'meld0:ti', 'flip1'], []]); }
+    eq(n + 'switched off for a game: the dealer neither draws nor discards, seat 1 flips', [t.ev, t.asked], [['deal', 'meld0:ti', 'meld0:ti', 'flip1'], []]);
+    { const old = new E.Game({}, { mode: 'lengjiang' }).save({ type: 'end' }); delete old.flat.openingBu; const oq = new E.Game({}, { mode: 'qidong' }).save({ type: 'end' }); delete oq.flat.openingBu;
+      eq(n + 'a save written before the rule existed takes it up in 冷江, and not in 祁东', [E.Game.load({}, old).openingBu, E.Game.load({}, oq).openingBu], [true, false]); } }
   // 谁的累计满或超过 100，这一局结算: the 胡息 add up over real rounds; 99 is not enough, 100 is, above 100 is
   { let t = await play('A', 'self', false, [0, 39, 0]);
     eq('冷江 累计: 39 + 60 = 99 does not end the match', [t.g.players.map((p) => p.score), t.g.matchOver()], [[0, 99, 0], false]);
