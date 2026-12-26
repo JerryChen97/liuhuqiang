@@ -12,7 +12,7 @@
 //  6. 放炮必胡 (the engine's mustHuDiscard, off in both rule sets as they are played, switched on per game below): a win on another
 //     seat's discard is then made without asking, and the hint must still name exactly those seats; without it the engine asks
 //     before every win on a discard. Checked on every win, so a hint that promised a win the engine does not make (or the other way round) is a violation.
-//  7. 打明跑 (the engine's mingPao, on in 祁东 and off in 冷江 as they are played, the other setting played per game below): a discard that turns
+//  7. 打明跑 (the engine's mingPao, on in both rule sets as they are played, off per game below): a discard that turns
 //     someone's 偎 into a 跑 bars the discarder from 吃/碰 for the rest of the round when the switch is on and bars nobody when it is off, and a
 //     barred seat is never asked. The bar changes who holds what, never who may win on a card, so every check above has to hold in both settings.
 //  8. 跑牌自己决定 (paoAuto false): the question whether to 跑 comes after every question about winning, so the hint is not
@@ -180,7 +180,7 @@ async function run(label, opts) {
       if (!e || T.card !== c) viol('offeredButNotInHint', { label, p, c, hu: h.hu, passed: T.passedHu[p] });
       else if (e.p !== p) viol('offerOrder', { label, got: p, exp: e.p, c });
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
-      const yes = Math.random() > PASS; if (!yes) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
+      const yes = Math.random() > PASS; if (!yes && !(g.mode.id === 'lengjiang' && (!g.cur || g.cur.src === 'flip'))) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
     },
     askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'peng' }); return Math.random() > PASS; },
     askPao: async (p) => { inc('askPao'); if (g.paoAuto) viol('askedPaoWhenAuto', { label, p }); if (T.flip) T.flip.asked.push({ q: 'pao', p }); return Math.random() > PASS; },
@@ -242,7 +242,7 @@ async function run(label, opts) {
           if (Math.random() < SAMPLE) checkSpec(p, hints[p], null, type);
           if (hints[p]) { inc('seatPositions'); if (hints[p].some((w) => w.ok.length)) inc('seatPositionsTing'); }
         }
-        const forcedSelf = type === 'flip' && (plP.hand[c] >= 2 || plP.melds.some((m) => m.kind === 'wei' && m.t === c));
+        const forcedSelf = type === 'flip' && !(g.mode.id === 'lengjiang' && !g.deck.length) && (plP.hand[c] >= 2 || plP.melds.some((m) => m.kind === 'wei' && m.t === c));
         const order = type === 'flip' ? (forcedSelf ? [P] : Array.from({ length: n }, (_, k) => (P + k) % n)) : Array.from({ length: n - 1 }, (_, k) => (P + k + 1) % n);
         expectOffers(order, c, (p) => (p === P ? 'self' : type), hints);
         return;
@@ -274,7 +274,7 @@ async function run(label, opts) {
     variants.push([(mode || 'default') + (huDiscard === false ? ' / no 放炮' : ''), opts]);
   }
   // 放炮必胡 and 打明跑 are game options (the start page switches them per game), so the rule sets are also played with them switched. 冷江 (放炮罚 scoring) as the
-  // pages that call it 放炮罚 describe it has a discard that can win must win. 打明跑 is played with the setting each rule set is not played with (祁东 on, 冷江 off),
+  // pages that call it 放炮罚 describe it has a discard that can win must win. 打明跑 is played with the setting each rule set is not played with (on in both, so off),
   // alone, with 放炮必胡 and without 放炮, so every rule set runs with it on and with it off.
   if (E.MODES) for (const mode of Object.keys(E.MODES)) {
     const ming = !E.MODES[mode].mingPao, name = ming ? '打明跑' : 'no 打明跑';

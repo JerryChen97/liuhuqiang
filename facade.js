@@ -10,8 +10,9 @@
 //   mode       the rule set: on the start page the one chosen there, at the table the one being played ('qidong', 'lengjiang', ...)
 //   seats      how many players (4 or 3)
 //   phone      true for the portrait phone layout, false for the 1280 x 800 table
-//   switches   the start page's switches: { fang, must, ming, pao, multi } (放炮, 放炮必胡, 打明跑, 跑牌自动进行, 一炮多响), true for on
-//   rules      at the table: what the game was started with, { huDiscard, mustHuDiscard, mingPao, paoAuto, multiHu, minHu }; null on the start page
+//   switches   the start page's switches: { fang, must, ming, pao, multi } (放炮, 放炮必胡, 打明跑, 跑牌自动进行, 一炮多响), true for on; and cap (放炮封顶), 100 or 200, 0 for a rule set
+//              without it
+//   rules      at the table: what the game was started with, { huDiscard, mustHuDiscard, mingPao, paoAuto, multiHu, paoCap, minHu }; null on the start page
 //   speed      'slow', 'mid' or 'fast' (慢 中 快); fastest: true when the table's 速度 chip is on 最快
 //   autoArrange  true when the hand is laid out automatically (自动理牌), false for 手动理牌
 //   round, dealer   the hand's number (第 N 局) and the dealer's seat; null on the start page
@@ -65,8 +66,8 @@
       mode: on ? G.mode.id : U.pick,
       seats: on ? G.n : MODES[U.pick].n,
       phone: !!U.phone,
-      switches: { fang: !!U.fang, must: !!U.must, ming: !!U.ming, pao: !!U.pao, multi: !!U.multi },
-      rules: on ? { huDiscard: !!G.huDiscard, mustHuDiscard: !!G.mustHuDiscard, mingPao: !!G.mingPao, paoAuto: !!G.paoAuto, multiHu: !!G.multiHu, minHu: G.minHu } : null,
+      switches: { fang: !!U.fang, must: !!U.must, ming: !!U.ming, pao: !!U.pao, multi: !!U.multi, cap: U.cap },
+      rules: on ? { huDiscard: !!G.huDiscard, mustHuDiscard: !!G.mustHuDiscard, mingPao: !!G.mingPao, paoAuto: !!G.paoAuto, multiHu: !!G.multiHu, paoCap: G.paoCap, minHu: G.minHu } : null,
       speed: U.speed,
       fastest: !!U.fast,
       autoArrange: !!U.auto,
