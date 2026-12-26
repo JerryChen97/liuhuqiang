@@ -209,8 +209,8 @@ const MAIN = {
 const SEEDED = {
   qidong: [{ mode: 'qidong' }, 3000], 'qidong-must-pao': [{ mode: 'qidong', mustHuDiscard: true, paoAuto: false }, 3000], 'qidong-single-nofang': [{ mode: 'qidong', multiHu: false, mingPao: false }, 3000],
   // 冷江 with the two numbers of 放炮不胡罚 taken out again is main's 冷江 (on main: huangPenalty 0 by default, no passPenalty at all, so main ignores that option;
-  // 一炮多响 on, which was 冷江's default then)
-  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, multiHu: true, lastTileHuOnly: false, flipPassFree: false, openingBu: false }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, multiHu: true, lastTileHuOnly: false, flipPassFree: false, openingBu: false }, 600]
+  // 一炮多响 on and 打明跑 off, which were 冷江's defaults then; openingBu off: the dealer did not draw)
+  'lengjiang-as-main': [{ mode: 'lengjiang', passPenalty: 0, huangPenalty: 0, multiHu: true, lastTileHuOnly: false, flipPassFree: false, openingBu: false, mingPao: false }, 600], 'lengjiang-strict-as-main': [{ mode: 'lengjiang', passPenalty: 0, mustHuDiscard: true, mingPao: true, huangPenalty: 10, multiHu: true, lastTileHuOnly: false, flipPassFree: false, openingBu: false }, 600]
 };
 async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
