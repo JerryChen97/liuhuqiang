@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, land, arrange, multi, saves, ring; any other name stops the run with exit code 1)
 //        ONLY=deep DEEP_MODE=lengjiang node test/ui.js  (the deep stack gates of one rule set only: qidong or lengjiang; without DEEP_MODE both, as always)
 //        ONLY=arrange ARR_MODE=qidong node test/ui.js   (the 理牌 checks of one rule set only, with the whole game played on that rule set: qidong or lengjiang; without ARR_MODE both, as always.
 //                                                        CI runs the two halves of deep and of arrange as separate jobs: test/ui-shards.js)
@@ -3762,7 +3762,7 @@ async function savesChecks(browser) {
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
   const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'facade', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], LAST = ['arrange', 'multi', 'ring', 'saves'],
-    shardOf = (k) => (LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js, ui-2.js, ui-3.js (CI jobs)      // ONLY=dealer,melds: just those parts
+    shardOf = (k) => (k === 'land' ? '4' : LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js to ui-4.js (CI jobs)      // ONLY=dealer,melds: just those parts
   { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
     const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
     const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
@@ -3797,6 +3797,7 @@ async function savesChecks(browser) {
     if (part('lizhi')) await lizhiChecks(browser);
     if (part('curside')) await cursideChecks(browser);
     if (part('fly')) await flyChecks(browser);
+    if (part('land')) await require('./ui-land.js').land(browser, name, { URL, OUT, fail, COLLECT_WINS, MH, MH_PLAY, RESULT_STRESS });      // a phone held sideways: test/ui-land.js
     if (part('arrange')) await arrangeChecks(browser);
     if (part('multi')) { for (const [w, h] of [[320, 568], [375, 620], [430, 932]]) await multiPages(browser, name, w, h, true); await multiPages(browser, name, 1280, 800, false); }
     if (part('saves')) await savesChecks(browser);
