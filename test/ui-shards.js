@@ -17,6 +17,7 @@ const SHARDS = {
   'arrange-lengjiang': [['ui.js', { ONLY: 'arrange', ARR_MODE: 'lengjiang' }]],
   'saves': [['ui.js', { ONLY: 'saves' }], ['ui-ting.js', { ONLY: 'play', TING_PLAY: 'plain' }]],
   'ting-switches': [['ui-ting.js', { ONLY: 'play', TING_PLAY: 'switches' }]],
+  'land': [['ui.js', { ONLY: 'land' }]],
   'tutorial': [['ui-tutorial.js', {}], ['ui-ting.js', { ONLY: 'position,forced,labels,layout' }], ['ui-notrim.js', {}]]
 };
 // What the environment of a command may hold, per script: ONLY (parts, read from the script's own `if (part('...'))` lines) and the switches that cut one part into

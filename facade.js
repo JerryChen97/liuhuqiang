@@ -9,7 +9,7 @@
 //              'tutorial' (the tutorial layer is open over the start page)
 //   mode       the rule set: on the start page the one chosen there, at the table the one being played ('qidong', 'lengjiang', ...)
 //   seats      how many players (4 or 3)
-//   phone      true for the portrait phone layout, false for the 1280 x 800 table
+//   phone      true for the two phone layouts (portrait, and held sideways), false for the 1280 x 800 table
 //   switches   the start page's switches: { fang, must, ming, pao, multi } (放炮, 放炮必胡, 打明跑, 跑牌自动进行, 一炮多响), true for on
 //   rules      at the table: what the game was started with, { huDiscard, mustHuDiscard, mingPao, paoAuto, multiHu, minHu }; null on the start page
 //   speed      'slow', 'mid' or 'fast' (慢 中 快); fastest: true when the table's 速度 chip is on 最快

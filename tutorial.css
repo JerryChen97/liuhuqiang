@@ -165,7 +165,8 @@
 .tut.ld .tscene{display:flex;flex-direction:column;margin:0 12px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 .tut.ld .tsc{position:static;flex:1 0 auto;padding:4px 0}
 .tut.ld .tsc.hasfan{flex-direction:row;flex-wrap:wrap;gap:12px 28px}
-.tut.ld .tfanbox{position:relative;flex:none;height:174px}
+.tut.ld .tfanbox{position:relative;flex:none;height:214px;margin-top:-40px;overflow:hidden;pointer-events:none}      /* 牌的下端在屏幕外，不算进要滚的高度；上面留 40 给选中时抬起的牌 */
+.tut.ld .tfanbox .fan{top:30px;pointer-events:none}.tut.ld .tfanbox .fan .s{pointer-events:auto}
 .tut.ld .tnav{right:auto;width:432px;height:84px}
 .tut.ld .ttitle span,.tut.ld .tcr p span,.tut.ld .tmr span{font-size:15px}      /* 横屏的舞台缩到 0.7，屏幕上不小于 10 px */
 .tut.ld .tdone{top:84px}

@@ -682,7 +682,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
   else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
-// Desktop and landscape: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen.
+// Desktop: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen. A phone held sideways: 900 to 1100 wide, 440 to 540 high (landHtml).
 // Selecting a hand card. On a phone the card is then played with the 打出 button or by swiping it up;
 // with a mouse or keyboard a second click on the same card plays it.
 function pickCard(b) {
