@@ -220,6 +220,11 @@ async function land(browser, name, t) {
     const panel = async (what, sel) => { for (const b of await pg.evaluate(landPanel, sel)) fail(tag, what + ': ' + b); };
     for (const mode of ['qidong', 'lengjiang']) { await tapAt('[data-mode=' + mode + ']'); await panel('the start page, ' + mode, '[data-act=start]'); await panel('the start page, ' + mode, '[data-act=tutorial]'); }
     await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0"); await shot('start');
+    // a new browser has no saved game: one is started and saved at the player's first turn, then the list is filled up with copies of it
+    await tapAt('[data-act=start]'); await pg.evaluate('U.fast = true');
+    for (let i = 0; i < 300 && !(await pg.evaluate('svRead().slots.length')); i++) { await pg.evaluate("(()=>{const a=__app.state().ask;if(a&&a.type!=='discard')__app.answer(a.type==='chi'?null:false)})()"); await pg.waitForTimeout(50); }
+    await pg.evaluate("(()=>{const s=svRead(),a=s.slots[0];if(a)for(let i=0;s.slots.length<SAVE_MAX;i++)s.slots.push({id:'c'+i,name:'第 '+(i+1)+' 份存档',t:a.t,data:a.data});svWrite(s)})()");
+    await pg.goto(t.URL); await pg.waitForTimeout(300); await panel('the start page with saved games', '[data-act=start]'); await panel('the start page with saved games', '[data-act=sv-cont]');
     await tapAt('[data-act=sv-open]'); await panel('存档', '[data-act=sv-close]'); await tapAt('[data-act=sv-close]');
     // 6. the tutorial
     await tapAt('[data-act=tutorial]'); const look = async (what) => { for (const b of (await pg.evaluate(landLesson)).slice(0, 3)) fail(tag, 'tutorial, ' + what + ': ' + b); };
