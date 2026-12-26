@@ -437,6 +437,12 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq(n + 'dealer and non-dealer have two 提 each: the dealer draws first (the last card, 拾), then seat 1 (the one before it, 玖)', [t.ev.slice(0, 9), t.first.hands[0][T('拾')[0]], t.first.hands[1][NINEB], t.first.deck.length], [['deal', 'meld0:ti', 'meld0:ti', 'buzhang0', 'meld1:ti', 'meld1:ti', 'buzhang1', 'discard0', 'drop0'], 1, 1, 17]);
     t = await open([DP.replace('捌', '玖'), S, ''], '九', '拾玖', { discard: '玖' });
     eq(n + 'both drew, the dealer\'s first discard is the card seat 1 waits for: 地胡 100, the dealer loses 100', [won(t).slice(0, 5), t.res.mingtang.names[0].name, t.res.unit, t.res.pays], [['win', 1, 'discard', 0, 21], '地胡', 100, [-100, 100, 0]]);
+    // the dealer's hand wins as dealt (15 胡) and the dealer says no: no discard was declined, so 冷江 leaves no 过胡 mark, and the dealer is asked again when it flips the same card later
+    { const WAIT9 = '一一一一壹壹壹二三四五六七叁肆伍陆柒捌九', later = (opts) => { let k = 0; return open([WAIT9, '', ''], '九', '玖', { hu: () => k++ > 0, discard: '九', top: '拾十九', on: true, opts }); };
+      t = await later();
+      eq(n + '天胡 declined, then the dealer flips the card it waits for at the same 15 胡: asked again, wins', [t.first.passed[0], t.asked, t.ev.filter((x) => /^(flip|win)/.test(x)), t.res.winner, t.res.src], [0, [[0, 15, NINE], [0, 15, NINE]], ['flip1', 'flip2', 'flip0', 'win'], 0, 'self']);
+      t = await later({ flipPassFree: false });
+      eq(n + 'with flipPassFree off (as in 祁东) a declined 天胡 is a 过胡: not asked at 15 胡 again', [t.first.passed[0], t.asked.filter((x) => x[1] === 15).length], [15, 1]); }
     // is the card the dealer draws the round's first card? No: it goes into the hand and nobody sees it. The first card is the dealer's first discard, and only that one is 地胡
     // (our own reading, see docs/rules.md). A2 is a 15 胡 一点珠 hand that waits for 六 as dealt; the dealer has 十十十十 拾拾拾拾 and draws.
     const D2 = '十十十十拾拾拾拾六六贰贰柒柒一三四五肆伍', A2 = '一二三壹壹壹叁叁叁四五肆伍陆八八捌九九玖';
