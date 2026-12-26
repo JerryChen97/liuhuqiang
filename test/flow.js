@@ -38,7 +38,7 @@ const VARIANTS = [
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang-strict-pao-choice', opts: { mode: 'lengjiang', paoAuto: false, mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang', opts: { mode: 'lengjiang' }, huang: 10, fine: 30 },
-  { name: 'lengjiang-dapao200', opts: { mode: 'lengjiang', dapao: 200 }, huang: 10, fine: 30, rounds: 1000 },
+  { name: 'lengjiang-paocap200', opts: { mode: 'lengjiang', paoCap: 200 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'lengjiang-no-fangpao', opts: { mode: 'lengjiang', huDiscard: false }, huang: 10, fine: 30 },
   { name: 'lengjiang-mingpao', opts: { mode: 'lengjiang', mingPao: true }, huang: 10, fine: 30 },
   { name: 'lengjiang-strict', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 }, huang: 10, fine: 30 },
@@ -354,7 +354,7 @@ async function run(variant, R) {
           for (const id of sq.ids) inc('qd:' + id);
         } else if (w.qd) viol('qidongScoreUnderFangpao', {});
         if (g.scoring === 'fangpao') {
-          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di, deckLeft: g.deck.length, dapao: g.dapao });
+          const sp = specFangpao({ h: w.h, src: r.src }, { tian: r.src === 'self' && !T.dealDone, di, deckLeft: g.deck.length, paoCap: g.paoCap });
           if (w.unit !== sp.units) viol('fangpaoUnit', { got: w.unit, want: sp.units, ids: sp.ids, got2: w.mingtang && w.mingtang.names.map((n) => n.id) });
           exp[w.winner] = sp.units; if (r.src === 'discard') exp[r.from] -= sp.units;
           for (const id of sp.ids) inc('mt:' + id);

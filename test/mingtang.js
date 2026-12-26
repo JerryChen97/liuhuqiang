@@ -188,13 +188,13 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
 
 // who pays what: Game.win on hand-built hands
 (async () => {
-  const w = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10 });
+  const w = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, paoCap: 200 });      // 放炮封顶 200; the two settings side by side are further down
   w.deck = [5, 6, 7]; w.dealer = 0; w.nDiscards = 7;
   // 11 red cards and exactly 30 胡: 红胡 ×2 on top of 大卡胡 = 200 (the cap)
   const big = pad([G('kan', [1, 1, 1], 3), G('kan', [6, 6, 6], 3), G('kan', [9, 9, 9], 3), G('seq', [0, 1, 2]), G('seq', [5, 6, 7]), G('seq', [2, 3, 4]), G('pair', [8, 8])], 30);
   const small = pad([G('kan', [0, 0, 0], 3), G('seq', [2, 3, 4]), G('seq', [4, 5, 6]), G('kan', [7, 7, 7], 3), G('seq', [12, 13, 14]), G('seq', [13, 14, 15]), G('pair', [8, 8])], 17); // 一点珠, 34
   let res = await w.win(1, big, 'discard', 2);
-  eq('放炮: the winner gets 200, the discarder loses all of it', [res.unit, res.pays, w.dealer], [200, [0, 200, -200], 1]);
+  eq('放炮, 放炮封顶 200: the winner gets 200, the discarder loses all of it', [res.unit, res.pays, w.dealer], [200, [0, 200, -200], 1]);
   res = await w.win(1, big, 'self', 1); eq('自摸: the others pay nothing', res.pays, [0, 200, 0]);
   res = await w.win(1, big, 'flip', 2); eq('堂出 (win on another player\'s flip): the others pay nothing', res.pays, [0, 200, 0]);
   res = await w.win(1, small, 'discard', 2); eq('放炮, a smaller win: the discarder loses what the winner gains', [res.unit, res.pays], [34, [0, 34, -34]]);
@@ -204,12 +204,13 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   w.dealer = 2; w.nDiscards = 2; res = await w.win(1, plain, 'discard', 2); eq('the second discard is no 地胡', res.unit, 17);
   w.dealer = 1; w.nDiscards = 1; res = await w.win(1, plain, 'discard', 2); eq('the dealer never has 地胡 (here the winner is the dealer)', res.unit, 17);
   w.nDiscards = 0; res = await w.win(0, plain, 'self', 0, { tian: true }); eq('天胡 = 100, paid by nobody', [res.unit, res.pays], [100, [100, 0, 0]]);
-  w.dealer = 2; w.nDiscards = 1; res = await w.win(1, small, 'discard', 2); eq('[LJ.di] 大炮: 地胡 with 一点珠 is still 100 on both sides (dapao 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
+  const w1 = new E.Game({}, { mode: 'lengjiang', paoCap: 100 }); w1.deck = [5, 6, 7];
+  w1.dealer = 2; w1.nDiscards = 1; res = await w1.win(1, small, 'discard', 2); eq('[LJ.di] 大炮: 地胡 with 一点珠 is still 100 on both sides (放炮封顶 100)', [res.unit, res.pays], [100, [0, 100, -100]]);
   // the dealer had two 提 and discarded nothing: the round's first card is flipped from the deck. Nobody discarded it, so the winner gains the fixed 100 and nobody loses
   w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(2, plain, 'flip', 1);
   eq('地胡 on the round\'s first card, which seat 1 flipped: 100, nobody pays', [res.unit, res.pays, res.mingtang.names.map((n) => n.id)], [100, [0, 0, 100], ['di']]);
-  w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(1, small, 'self', 1);
-  eq('地胡 on the own flip of the round\'s first card, 一点珠: 100, no 自摸 on top, nobody pays', [res.unit, res.pays, ids(res.mingtang)], [100, [0, 100, 0], ['di', 'yidianhong']]);
+  w1.dealer = 0; w1.nDiscards = 0; w1.nFlips = 1; res = await w1.win(1, small, 'self', 1);
+  eq('地胡 on the own flip of the round\'s first card, 一点珠, 放炮封顶 100: 100, no 自摸 on top, nobody pays', [res.unit, res.pays, ids(res.mingtang)], [100, [0, 100, 0], ['di', 'yidianhong']]);
   w.dealer = 0; w.nDiscards = 0; w.nFlips = 2; res = await w.win(2, small, 'flip', 1); eq('the second flipped card is no 地胡: 一点珠 34', res.unit, 34);
   w.dealer = 0; w.nDiscards = 0; w.nFlips = 1; res = await w.win(0, plain, 'flip', 1); eq('the dealer never has 地胡 (here: the round\'s first card, which seat 1 flipped)', res.unit, 17);
   w.nFlips = 0;
@@ -224,19 +225,44 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   res = await w.huang(); eq('黄庄: the dealer loses 10, nobody else', [res.pays, w.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
   const d = new E.Game({}, { mode: 'lengjiang' }); d.dealer = 1;
   res = await d.huang(); eq('黄庄 in 冷江 as it is played now: the dealer loses 10, nobody else', [res.pays, d.players.map((p) => p.score)], [[0, -10, 0], [0, -10, 0]]);
-  // 大炮, dapao 200: 地胡 on a hand with 红胡 / 十三红 / 一点珠 / 一块匾 / 乌胡 is 200 on both sides (the dealer loses all of it, not 100); any other hand 100
-  const d2 = new E.Game({}, { mode: 'lengjiang', dapao: 200 }); d2.deck = [5, 6, 7];
-  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, small, 'discard', 2); eq('dapao 200: 地胡 with 一点珠 is 200, the dealer loses 200', [res.unit, res.pays], [200, [0, 200, -200]]);
-  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, big, 'discard', 2); eq('dapao 200: 地胡 with 红胡 is 200', [res.unit, res.pays], [200, [0, 200, -200]]);
-  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, plain, 'discard', 2); eq('dapao 200: 地胡 with no such 名堂 is 100', [res.unit, res.pays], [100, [0, 100, -100]]);
-  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, blockRed(17), 'discard', 2); eq('dapao 200: 地胡 with 一块匾 is 200', res.unit, 200);
-  d2.dealer = 2; d2.nDiscards = 0; d2.nFlips = 1; res = await d2.win(1, small, 'flip', 0); eq('dapao 200: 地胡 with 一点珠 on a flipped first card is 200, nobody pays', [res.unit, res.pays], [200, [0, 200, 0]]);
-  // cap 0: no cap on what a winner gains, nor on what the discarder loses
-  const nc = new E.Game({}, { mode: 'lengjiang', cap: 0 }); nc.deck = [5, 6, 7]; nc.dealer = 0; nc.nDiscards = 7;
+  // 放炮封顶 (paoCap), the two settings of the start page side by side. [what, hand, src, from, dealer, [discarded, flipped], pays at 100, pays at 200]. Seat 1 wins, or seat 0 with 天胡.
+  // A win on a discard is worth at most paoCap, to the winner and to the discarder alike; 地胡 is a fixed 100, and 200 with any other 名堂 where paoCap is 200; wins on flipped cards and 天胡 know only the 200 of `cap`.
+  const kahu = pad(PLAIN6, 20), CAPS = [
+    ['放炮, 17 胡', plain, 'discard', 2, 0, [7, 7], [0, 17, -17], [0, 17, -17]],
+    ['放炮, 一点珠 17 × 2', small, 'discard', 2, 0, [7, 7], [0, 34, -34], [0, 34, -34]],
+    ['放炮, 大卡胡 30 胡 = exactly 100', pad(PLAIN6, 30), 'discard', 2, 0, [7, 7], [0, 100, -100], [0, 100, -100]],
+    ['放炮, 一块匾 51 × 2 = 102', pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), 51), 'discard', 2, 0, [7, 7], [0, 100, -100], [0, 102, -102]],
+    ['放炮, 大卡胡 and 红胡 = 200', big, 'discard', 2, 0, [7, 7], [0, 100, -100], [0, 200, -200]],
+    ['地胡, no other 名堂', plain, 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 100, -100]],
+    ['地胡 with 一点珠', small, 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 200, -200]],
+    ['地胡 with 红胡 and 大卡胡', big, 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 200, -200]],
+    ['地胡 with 一块匾', pad([G('kan', [1, 1, 1], 3)].concat(B3(6)), 17), 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 200, -200]],
+    ['地胡 with 乌胡', pad(BLACK(), 17), 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 200, -200]],
+    ['地胡 with 卡胡 only', kahu, 'discard', 2, 2, [1, 0], [0, 100, -100], [0, 200, -200]],
+    ['地胡 with 一点珠 on a flipped first card', small, 'flip', 2, 0, [0, 1], [0, 100, 0], [0, 200, 0]],
+    ['自摸, 大卡胡 and 红胡', big, 'self', 1, 0, [7, 7], [0, 200, 0], [0, 200, 0]],
+    ['another seat\'s flip, 大卡胡 and 红胡', big, 'flip', 2, 0, [7, 7], [0, 200, 0], [0, 200, 0]]
+  ];
+  for (const [what, hand, src, from, dealer, [nd, nf], at100, at200] of CAPS) for (const [cap, want] of [[100, at100], [200, at200]]) {
+    const g = new E.Game({}, { mode: 'lengjiang', paoCap: cap }); g.deck = [5, 6, 7]; g.dealer = dealer; g.nDiscards = nd; g.nFlips = nf;
+    res = await g.win(1, hand, src, from); eq('放炮封顶 ' + cap + ': ' + what, [res.pays, res.unit, g.players.map((p) => p.score)], [want, want[1], want]);
+    eq('放炮封顶 ' + cap + ': ' + what + ': the result says whether the 放炮 cap cut it', !!res.mingtang.paoCapped, what.indexOf('放炮') === 0 && at100[1] !== at200[1] && cap === 100);
+  }
+  for (const cap of [100, 200]) { const g = new E.Game({}, { mode: 'lengjiang', paoCap: cap }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 0;
+    res = await g.win(0, small, 'self', 0, { tian: true }); eq('放炮封顶 ' + cap + ': 天胡 with 一点珠 is 200, paid by nobody', res.pays, [200, 0, 0]); }
+  // 大炮, 放炮封顶 200: 地胡 on a hand with another 名堂 is 200 on both sides (the dealer loses all of it, not 100); any other hand 100
+  const d2 = new E.Game({}, { mode: 'lengjiang', paoCap: 200 }); d2.deck = [5, 6, 7];
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, small, 'discard', 2); eq('放炮封顶 200: 地胡 with 一点珠 is 200, the dealer loses 200', [res.unit, res.pays], [200, [0, 200, -200]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, big, 'discard', 2); eq('放炮封顶 200: 地胡 with 红胡 is 200', [res.unit, res.pays], [200, [0, 200, -200]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, plain, 'discard', 2); eq('放炮封顶 200: 地胡 with no such 名堂 is 100', [res.unit, res.pays], [100, [0, 100, -100]]);
+  d2.dealer = 2; d2.nDiscards = 1; res = await d2.win(1, blockRed(17), 'discard', 2); eq('放炮封顶 200: 地胡 with 一块匾 is 200', res.unit, 200);
+  d2.dealer = 2; d2.nDiscards = 0; d2.nFlips = 1; res = await d2.win(1, small, 'flip', 0); eq('放炮封顶 200: 地胡 with 一点珠 on a flipped first card is 200, nobody pays', [res.unit, res.pays], [200, [0, 200, 0]]);
+  // cap 0: no cap on what a winner gains from a flipped card; 放炮封顶 is a switch of its own and stays
+  const nc = new E.Game({}, { mode: 'lengjiang', cap: 0, paoCap: 200 }); nc.deck = [5, 6, 7]; nc.dealer = 0; nc.nDiscards = 7;
   res = await nc.win(1, big, 'self', 1); eq('cap 0: 30 胡 红胡 自摸 = 100 × 2 × 2 = 400', [res.unit, res.pays], [400, [0, 400, 0]]);
   res = await nc.win(1, big, 'discard', 2); eq('cap 0: 30 胡 红胡 on a discard = 200, the discarder loses 200', [res.unit, res.pays], [200, [0, 200, -200]]);
   nc.deck = []; res = await nc.win(1, pad(BLACK(), 30), 'self', 1); eq('cap 0: 30 胡 乌胡 海底自摸 = 100 × 2 × 2 = 400', res.unit, 400);
-  nc.deck = [5, 6, 7]; nc.dealer = 2; nc.nDiscards = 1; res = await nc.win(1, small, 'discard', 2); eq('cap 0: 大炮 stays 100', [res.unit, res.pays], [100, [0, 100, -100]]);
+  nc.deck = [5, 6, 7]; nc.dealer = 2; nc.nDiscards = 1; res = await nc.win(1, small, 'discard', 2); eq('cap 0: 大炮 with 一点珠 is 200 as with the cap (放炮封顶 200), not more', [res.unit, res.pays], [200, [0, 200, -200]]);
   // 天胡 through playRound, not just through Game.win: a stacked deck gives the dealer a winning opening hand (21 cards, all in
   // 门子, 27 胡, only 4 red cards, so no 名堂 of its own); when he says 胡 the round ends at once, as a 天胡 = 100 paid by nobody
   // (not as a 自摸, which would be 27 × 2 = 54). Without the `tian` flag at that call the test would see 54.
@@ -279,7 +305,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   }
   // how: 'discard' = seat 2 discards the card (放炮), 'flip' = seat 2 flips it from the deck, 'self' = seat 1 flips it; last = it was the last card of the deck
   const play = async (k, how, last, start) => {
-    const asked = [], g = new E.Game({ askHu: async (p, h) => { asked.push([p, h.hu]); return true; }, askPeng: async () => false, askChi: async () => null, askPao: async () => true, event: async () => {} }, { mode: 'lengjiang' });
+    const asked = [], g = new E.Game({ askHu: async (p, h) => { asked.push([p, h.hu]); return true; }, askPeng: async () => false, askChi: async () => null, askPao: async () => true, event: async () => {} }, { mode: 'lengjiang', paoCap: 100 });
     g.dealer = 0; g.nDiscards = 7; g.deck = last ? [] : [0, 0, 0, 0, 0];          // the deck as it is after the card has left it
     g.players.forEach((p, i) => { p.passedHu = 0; p.noChi = new Set(); p.noPeng = new Set(); p.score = start ? start[i] : 0; });
     const pl = g.players[1]; pl.hand = cnt(LJ[k].hand); pl.melds = LJ[k].melds.map(peng);
@@ -335,7 +361,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
     eq('冷江 放炮: the discarder loses what the winner gets (30, 40, 100)', got, [[30, -30], [40, -40], [100, -100]]);
     // above 100 on a discard: a discard is never 海底 nor 自摸, so none of the ten examples gets there; D0 (一块匾 with nothing on the table) on the dealer's first discard does
     // (大炮: 地胡 is fixed at 100 on both sides, the 一块匾 does not double it)
-    const g = new E.Game({ askHu: async () => true, askPeng: async () => false, askChi: async () => null, event: async () => {} }, { mode: 'lengjiang' });
+    const g = new E.Game({ askHu: async () => true, askPeng: async () => false, askChi: async () => null, event: async () => {} }, { mode: 'lengjiang', paoCap: 100 });
     g.dealer = 2; g.nDiscards = 1; g.deck = [0, 0, 0, 0, 0]; g.players.forEach((p) => { p.passedHu = 0; p.noChi = new Set(); p.noPeng = new Set(); p.score = 0; });
     g.players[1].hand = cnt(D0.hand); g.players[1].melds = [];
     const res = (await g.react(2, D0.card, 'discard')).win;
@@ -344,7 +370,7 @@ gl.newMatch(); eq('newMatch books the result and resets the match', [gl.players.
   // as seat 1 (its own flip) or as seat 2 (seat 1's flip): 地胡 (大炮) 100, no 自摸 on top, and nobody loses anything, since nobody discarded the card.
   { const TWO_TI = [9, 9, 9, 9, 19, 19, 19, 19, 6, 6, 11, 11, 16, 16, 0, 2, 3, 4, 13, 14], JUNK = [0, 0, 1, 1, 2, 2, 7, 7, 10, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 6];
     const diRound = async (seats, yes) => {
-      const discards = [], g = new E.Game({ askHu: async (p) => p === yes, askPeng: async () => false, askChi: async () => null, askPao: async () => true, askDiscard: async (p, o) => { discards.push(p); return o[0]; }, event: async () => {} }, { mode: 'lengjiang' });
+      const discards = [], g = new E.Game({ askHu: async (p) => p === yes, askPeng: async () => false, askChi: async () => null, askPao: async () => true, askDiscard: async (p, o) => { discards.push(p); return o[0]; }, event: async () => {} }, { mode: 'lengjiang', paoCap: 100 });
       const order = []; for (let k = 0; k < 20; k++) for (const h of seats) order.push(h[k]);
       order.push(15, 5);          // the dealer's 21st card (陆), then the 六 seat 1 flips
       g.dealer = 0; g.rng = kit.stackedDeck(order);
