@@ -93,6 +93,8 @@ th{font-size:12px;font-weight:500;color:#C9D3CB}
 @keyframes curin{from{opacity:.25;transform:translate(var(--cx,0),var(--cy,0)) rotate(-4deg)}}
 .s.cin{animation:curin .18s ease-out}.s.cin.q{animation-duration:.09s}
 @media (prefers-reduced-motion:reduce){.s.cin{animation:none}}
+/* phone: the gold shape behind the card on the table and its owner's part of the table (ui.js, laneHtml) */
+.ln{position:absolute;left:0;top:0;pointer-events:none}.ln path{fill:rgba(232,184,74,.2);stroke:#E8B84A;stroke-width:2}
 /* 翻醒: the 醒 card turns over, then 中 N 张 shows */
 .xf{display:inline-block;animation:xflip .5s ease-out .2s backwards}.xf2{animation:xshow .3s ease-out .7s backwards}
 @keyframes xflip{from{transform:rotateY(90deg);opacity:0}}@keyframes xshow{from{opacity:0}}
@@ -157,3 +159,7 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .g{display:block;width:1em;height:.94em;overflow:visible;fill:none;stroke:currentColor;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round}
 .t .g{display:inline-block;vertical-align:-.12em}
 .fsm{display:inline-flex;gap:2px;vertical-align:-.15em}.fsm .g{display:inline-block;width:.9em;height:.85em;stroke-width:3.6}
+/* a phone held sideways (landHtml in ui.js): a wide, low stage */
+.ld .modes,.ld .res{flex-direction:row}.ld .big{width:auto}
+.ld .panel:not(.sp):not(.mr){max-height:calc(100% - 24px);box-sizing:border-box;overflow-y:auto}
+.ld .arb{flex-direction:row}.ld .arb button{height:44px}

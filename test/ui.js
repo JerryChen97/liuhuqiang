@@ -7,7 +7,7 @@
 //        START_ONLY=1 node test/ui.js                   (only the start page: the 放炮 / 放炮必胡 / 打明跑 switches)
 //        HUWHY_ONLY=1 node test/ui.js                   (only the reason line under the 吃 / 碰 question when the card cannot be won)
 //        RING_ONLY=1 node test/ui.js                    (only the focus rings of the start page under Tab / Shift+Tab)
-//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, arrange, multi, saves, ring; any other name stops the run with exit code 1)
+//        ONLY=dealer,melds node test/ui.js              (only these parts of the full run, in their usual order: start, dealer, phone, deep, desktop, zimo, results, lengjiang, melds, pao, speed, huwhy, chi, facade, lizhi, curside, fly, land, arrange, multi, saves, ring; any other name stops the run with exit code 1)
 //        ONLY=deep DEEP_MODE=lengjiang node test/ui.js  (the deep stack gates of one rule set only: qidong or lengjiang; without DEEP_MODE both, as always)
 //        ONLY=arrange ARR_MODE=qidong node test/ui.js   (the 理牌 checks of one rule set only, with the whole game played on that rule set: qidong or lengjiang; without ARR_MODE both, as always.
 //                                                        CI runs the two halves of deep and of arrange as separate jobs: test/ui-shards.js)
@@ -2251,6 +2251,9 @@ async function chiChecks(browser) {
 // card, as written in ui.js), nothing in them is cut, and they overlap nothing either.
 // For every table, across the seats: 上家's card is left of everyone's and 下家's right of everyone's by at least CS_SIDE stage px, the player's own is the lowest, on the desktop
 // 对家's is the highest, on the phone each opponent's card lies under that opponent's column, and any two places are at least CS_APART apart.
+// On the phone the gold shape behind the card (.ln, laneHtml) says whose it is without reading a name: one shape, there only with a card on the table, inside the stage, and it holds
+// the whole card, its owner's name pill and discards (the player: the discards and the middle of the hand) and no pill, discards or hand of anybody else, nor the 听牌 box or the message
+// (their middles); and the player's own card lies nearer to the player's hand than to any opponent's name pill, below every opponent's card by CS_OWN where the table has the room.
 // The slide: the redraw of a real flip or discard event gives the card one animation of 180 ms (90 ms on 最快) that starts on the owner's side of the place the card rests at
 // (the phone: above it for an opponent, below it for the player) and ends exactly there; the next redraw has none; a table drawn without the event has none; and with
 // prefers-reduced-motion the event's redraw has none and the card is at rest at once.
@@ -2267,7 +2270,7 @@ const starts=[...st.querySelectorAll('.fly')].map((e)=>{const a=e.getAnimations(
 out.n=starts.length;out.fromDeck=!!deck&&starts.some((s)=>Math.hypot(s[0]-deck[0],s[1]-deck[1])<12);out.hidAfter=U.flipHid;
 pl.melds.pop();pl.hand[12]=had;render();return out})()`;
 const CS_HID_MS = 60;
-const CS_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], CS_SIDE = 120, CS_APART = { phone: 40, desktop: 100 }, CS_DROP = 40;
+const CS_PHONES = [[320, 568], [375, 620], [390, 844], [430, 932]], CS_SIDE = 120, CS_APART = { phone: 40, desktop: 100 }, CS_DROP = 40, CS_OWN = 118;
 function csSetup({ table, p, names, ting }) {
   const N = G.n, M = N === 3 ? 7 : 5, full = table !== 'bare', me = G.players[0];
   G.deck = Array.from({ length: 40 }, (_, i) => i % 20);
@@ -2302,6 +2305,11 @@ const out={n:cards.length,W:s0.width/k,H:s0.height/k,side:curSide(),myMelds:G.pl
 deck:deckEl.map((e)=>({w:e.offsetWidth,h:e.offsetHeight,in:inStage(e),over:over(e,'deck')})),
 msg:msgEl.map((e)=>({w:e.offsetWidth,text:e.textContent,in:inStage(e),cut:cut(e),over:over(e,'msg')})),
 ting:tingEl.map((e)=>({w:e.offsetWidth,in:inStage(e),cut:cut(e),over:over(e,'ting')})),
+lane:(()=>{const p=st.querySelector('.ln path'),n=q('.ln path').length;if(!p)return {n};
+const has=(x,y)=>p.isPointInFill(new DOMPoint(x,y)),mid=(r)=>has((r.l+r.r)/2,(r.t+r.b)/2),all=(r)=>[[r.l,r.t],[r.r,r.t],[r.l,r.b],[r.r,r.b]].every(([x,y])=>has(x,y)),pills=q('.pill').map(R),dis=q('[role=group]').map(R),fan=q('.fan .s').map(R),b=R(p);
+const hand={l:Math.min(...fan.map((r)=>r.l)),r:Math.max(...fan.map((r)=>r.r)),t:Math.min(...fan.map((r)=>r.t))};hand.b=hand.t+60;
+return {n,card:!!c&&all(R(c)),pills:pills.map(mid),discards:dis.map(mid),hand:mid(hand),boxes:msgEl.concat(tingEl).filter((e)=>mid(R(e))).length,in:b.l>=0&&b.t>=0&&b.r<=s0.width/k&&b.b<=s0.height/k,
+toHand:c?hand.t-R(c).b:0,toPill:c?R(c).t-Math.max(...pills.map((r)=>r.b)):0,taps:getComputedStyle(q('.ln')[0]).pointerEvents}})(),
 lz:q('[data-act=lizhi]').length,asked:U.pending?U.pending.type:null,plan:q('.cp .cpg').length,why:q('.why').length};
 if(c){const b=R(c),r=c.getBoundingClientRect(),cs=getComputedStyle(c),own=q('.pill.on')[0];
 const pts=[[.5,.5],[.5,.12],[.5,.88],[.3,.5],[.7,.5]].map(([fx,fy])=>{const h=document.elementFromPoint(r.left+r.width*fx,r.top+r.height*fy);return !!h&&(h===c||c.contains(h)||h.classList.contains('fan'))});
@@ -2334,6 +2342,7 @@ async function cursideStep(browser, w, h, isPhone, mode) {
     await set(table, null);
     const idle = await pg.evaluate(CS_READ), at = {};
     if (idle.n) fail(tag, table + ': a card is drawn with nothing on the table');
+    if (idle.lane.n) fail(tag, table + ': the shape that marks a card\'s owner is drawn with nothing on the table');
     for (const p of seats) {
       const what = table + ', the card of seat ' + p + ' (' + sideOf(p) + ')';
       await set(table, p);
@@ -2359,6 +2368,13 @@ async function cursideStep(browser, w, h, isPhone, mode) {
       if (table === 'ting' && (r.ting.length !== 1 || r.lz !== 1 || r.msg[0].text.indexOf('立直已取消') < 0)) fail(tag, what + ': the table should have the 听牌 box, the 立直中 button and both lines: ' + JSON.stringify([r.ting.length, r.lz, r.msg[0].text]));
       if (table !== 'bare' && r.myMelds !== (table === 'ting' ? 1 : N === 3 ? 7 : 5)) fail(tag, what + ': the player has ' + r.myMelds + ' melds');
       if (isPhone && p && (!c.col || c.cx < c.col.l || c.cx > c.col.r)) fail(tag, what + ': the card (middle at ' + c.cx.toFixed(1) + ') is not under its owner\'s column ' + JSON.stringify(c.col));
+      // the gold shape: the seats are drawn 上家 · (对家) · 下家, seat N - 1 first, the player's discards last
+      if (isPhone) {
+        const l = r.lane, mine = seats.slice(1).reverse().map((o) => o === p), want = { n: 1, card: true, pills: mine, discards: mine.concat(p === 0), hand: p === 0, boxes: 0, in: true, taps: 'none' };
+        const got = {}; for (const k of Object.keys(want)) got[k] = l[k];
+        if (JSON.stringify(got) !== JSON.stringify(want)) fail(tag, what + ': the shape behind the card holds ' + JSON.stringify(got) + ', want ' + JSON.stringify(want));
+        if (p === 0 && !(l.toHand < l.toPill || r.myMelds >= 6)) fail(tag, what + ': the player\'s own card is ' + l.toHand.toFixed(0) + ' above the hand and only ' + l.toPill.toFixed(0) + ' below the name pills');
+      } else if (r.lane.n) fail(tag, what + ': the desktop has the phone\'s shape');
     }
     if (Object.keys(at).length !== N) continue;
     const L = at[N - 1], Rt = at[1], me = at[0], T = N === 4 ? at[2] : null, others = seats.filter((p) => p);
@@ -2367,8 +2383,9 @@ async function cursideStep(browser, w, h, isPhone, mode) {
       if (p !== 1 && Rt.cx < at[p].cx + CS_SIDE) fail(tag, table + ': 下家\'s card (' + Rt.cx.toFixed(0) + ') is not ' + CS_SIDE + ' right of seat ' + p + '\'s (' + at[p].cx.toFixed(0) + ')');
       for (const o of seats) if (o > p && dist(at[p], at[o]) < CS_APART[isPhone ? 'phone' : 'desktop']) fail(tag, table + ': the cards of seats ' + p + ' and ' + o + ' lie ' + dist(at[p], at[o]).toFixed(0) + ' apart');
     }
-    // the player's own is the lowest: by CS_DROP on the phone unless six or seven melds of the player lie under it (three players only), by 20 on the desktop
-    const drop = !isPhone ? 20 : idleMelds(table, N) >= 6 ? 0 : CS_DROP;
+    // the player's own is the lowest: by CS_DROP on the phone (CS_OWN on the bare table) unless six or seven melds of the player lie under it (three players only), by 20 on the desktop
+    // on the bare table there is room for the player's own to leave the strip of the opponents' cards altogether
+    const drop = !isPhone ? 20 : table === 'bare' ? CS_OWN : idleMelds(table, N) >= 6 ? 0 : CS_DROP;
     for (const p of others) if (me.cy < at[p].cy + drop) fail(tag, table + ': the player\'s own card (' + me.cy.toFixed(0) + ') is not below seat ' + p + '\'s (' + at[p].cy.toFixed(0) + ')');
     if (T && !isPhone) for (const p of seats) if (p !== 2 && T.cy > at[p].cy - 60) fail(tag, table + ': 对家\'s card (' + T.cy.toFixed(0) + ') is not above seat ' + p + '\'s (' + at[p].cy.toFixed(0) + ')');
     spots[table] = seats.map((p) => sideOf(p) + ' ' + at[p].cx.toFixed(0) + ',' + at[p].cy.toFixed(0)).join(' · ');
@@ -3801,7 +3818,7 @@ async function savesChecks(browser) {
     console.log(fails.length ? '\n' + fails.length + ' failure(s):\n' + fails.join('\n') : '\ngeometry checks passed'); process.exit(fails.length ? 1 : 0);
   }
   const ONLY = (process.env.ONLY || '').split(',').filter(Boolean), SHARD = process.env.SHARD || '', LATE = ['pao', 'speed', 'huwhy', 'chi', 'facade', 'lizhi', 'curside', 'fly', 'arrange', 'multi', 'ring', 'saves'], LAST = ['arrange', 'multi', 'ring', 'saves'],
-    shardOf = (k) => (LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js, ui-2.js, ui-3.js (CI jobs)      // ONLY=dealer,melds: just those parts
+    shardOf = (k) => (k === 'land' ? '4' : LAST.indexOf(k) >= 0 ? '3' : LATE.indexOf(k) >= 0 ? '2' : '1'), part = (k) => (!ONLY.length || ONLY.indexOf(k) >= 0) && (!SHARD || SHARD === shardOf(k));      // SHARD: test/ui-1.js to ui-4.js (CI jobs)      // ONLY=dealer,melds: just those parts
   { // a name in ONLY that is no part of this run (a typo) would run nothing and still say "passed": stop instead. The names are read from the if (part('...')) lines below
     const PARTS = [], re = /^\s*if \(part\('([a-z]+)'\)\)/gm, src = fs.readFileSync(__filename, 'utf8'); let m; while ((m = re.exec(src))) PARTS.push(m[1]);
     const unknown = ONLY.filter((k) => PARTS.indexOf(k) < 0);
@@ -3837,6 +3854,7 @@ async function savesChecks(browser) {
     if (part('lizhi')) await lizhiChecks(browser);
     if (part('curside')) await cursideChecks(browser);
     if (part('fly')) await flyChecks(browser);
+    if (part('land')) await require('./ui-land.js').land(browser, name, { URL, OUT, fail, COLLECT_WINS, MH, MH_PLAY, RESULT_STRESS });      // a phone held sideways: test/ui-land.js
     if (part('arrange')) await arrangeChecks(browser);
     if (part('multi')) { for (const [w, h] of [[320, 568], [375, 620], [430, 932]]) await multiPages(browser, name, w, h, true); await multiPages(browser, name, 1280, 800, false); }
     if (part('saves')) await savesChecks(browser);

@@ -40,6 +40,7 @@
 //   is none. Returns true. __app.pick(id) clicks the start page's button for the rule set id.
 // __app.vm(): read-only results of the engine's own pure functions that the page draws: { ting } = Game.ting(0) (the waits of the player's hand) at the table,
 //   null elsewhere. Nothing else yet.
+// A phone held sideways has a layout of its own (landHtml in ui.js) and plays like the portrait one: `phone` is true for both.
 (function () {
   const plain = (x) => (x == null ? null : JSON.parse(JSON.stringify(x)));
   const text = (html) => { const d = document.createElement('div'); d.innerHTML = html || ''; return d.textContent; };
