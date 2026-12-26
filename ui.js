@@ -422,7 +422,7 @@ function landHtml(P, me, t, hu, pct, hint) {
     sideSeat(N - 1, false) + topSeat + sideSeat(1, true) +
     tingBox('left:' + (cx - 36 - bw) + 'px;top:' + boxY + 'px;width:' + bw + 'px', Math.max(2, Math.floor((bw - 12) / 45)), top ? deck : '') + (top ? '' : deck) +
     (at ? curHtml(at[0], at[1], 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
-    '<div style="position:absolute;left:' + (cx + 36) + 'px;top:' + boxY + 'px;width:' + bw + 'px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.5;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div style="position:absolute;left:' + (cx + 36) + 'px;top:' + boxY + 'px;width:' + bw + 'px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:6px 10px;font-size:13px;line-height:1.4;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div class="mine" style="position:absolute;left:8px;bottom:36px;width:290px">' + mine.map((ms) => '<div style="display:flex;align-items:center;height:' + mh + 'px">' + ms.map((m) => '<div style="width:145px">' + meldT(m, true, 'hz') + '</div>').join('') + '</div>').join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:96px">' + discT(0, 260, true, 1) + '</div>' +
     '<div class="fan" style="left:' + (cx - 300) + 'px;top:' + (H - 185) + 'px">' + fanHtml() + '</div>' + arrBar() +
