@@ -12,24 +12,33 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // the card as if that seat had not wanted it (the rule pages disagree on whether a 跑 is forced; Game's option of the same name overrides it).
 // scoring 'share': 囤 × 番 (see qidongScore below), every other player pays one share (the discarder pays all of them).
 // scoring 'fangpao': 放炮罚 — 胡息 accumulate over the rounds of a match (名堂 double or fix a win at 100, capped at
-// 200), the discarder loses what the winner gains (at most `loss`), a drawn round costs the dealer `huangPenalty`,
+// 200), the discarder loses what the winner gains, a drawn round costs the dealer `huangPenalty`,
 // and the match is settled once somebody reaches `matchTarget`.
 // 冷江 plays 放炮罚 as one local source describes it (名堂, 胡息 added up to 100, 剥皮 settlement; single source, provisional). What it does not mention
 // follows the 娄底放炮罚 rule pages (see docs/rules.md): 天胡, 地胡, 三十胡, 卡胡, the 200 cap.
 // multiHu = 一炮多响: a discard that several players can win on is won by every one of them who says yes (true); false: by the first in seat order only
 // (asked from the discarder's next seat on). 祁东 true; 冷江 false, since the local 冷江 rule has no 一炮多响. Game's option of the same name (the start page's switch) overrides it.
-// Two details nobody has confirmed keep the values 冷江 had on main: mustHuDiscard false (a discard that can win is offered,
-// not forced), mingPao false. Game's options of the same names override them per game.
+// mustHuDiscard false in 冷江: a discard that can win is offered, not forced (saying no is fined, see below). mingPao true in both, in 冷江 as the local rule has it.
+// Game's options of the same names override them per game.
+// mingPaoOnDiscard (冷江, no option): the local rule bars whoever puts out a card somebody has already 偎, so with 打明跑 on the discarder is barred also when the
+// owner says no to the 跑 (paoAuto false). 祁东 does not have it: there only a 跑 that happened bars.
 // 放炮不胡罚 (冷江 only, from the same local source; a provisional reading): passPenalty 30 = a seat that can win on a card somebody DISCARDED and says no
 // loses 30 胡息 of the running match at once (nobody gains them; a flipped card costs nothing), except while one card is left in the deck (底牌: no penalty, and
 // 放炮必胡 does not force the win then either); huangPenalty 10 = a drawn round costs the dealer 10. Both only under 放炮罚 scoring; 祁东 has neither.
-// 大炮 (冷江): a win on the first card of the round (地胡, see diHu) is settled at a fixed `dapao` on both sides, the winner gains it and the dealer, who discarded
+// paoCap (冷江, 放炮封顶, the start page's switch): 100 or 200, the most a win on a discard is worth, to the winner and to the discarder alike.
+// 大炮 (冷江): a win on the first card of the round (地胡, see diHu) is settled at a fixed amount on both sides, the winner gains it and the dealer, who discarded
 // that card, loses it (a first card flipped from the deck was nobody's discard: nobody loses anything), whatever else the hand has.
-// dapao 100 (default): always 100. dapao 200: 200 when the winning hand is 红胡 / 十三红 / 一点珠 / 一块匾 / 乌胡, else 100.
+// It follows the same switch. paoCap 100: always 100. paoCap 200: 200 when the winning hand has any other 名堂, else 100.
 // cap: the most one winner gains in a round (200; 0 = no cap). Game's options of the same names override them.
+// lastTileHuOnly (冷江): once the last card of the deck is out nobody takes it (no 偎, 提, 跑, 碰, 吃) and nobody discards any more: every seat that can win on it is
+// asked, and when nobody does the round is drawn. false (祁东): the last card is played like any other.
+// openingBu (冷江): a dealer dealt two or more 提 draws like the others do (one card for every 提 after the first), may win on the card it draws (天胡) and otherwise
+// discards the round's first card; every 补张 comes off the far end of the deck, the card that would have been flipped last. false (祁东): such a dealer neither draws nor
+// discards (see dealerDoubleTiDraw), and a 补张 is the next card of the deck.
+// flipPassFree (冷江): saying no to a flipped card, one's own or another player's, leaves no 过胡 mark, nor does the dealer's no to an opening hand that wins. false (祁东): it does, as saying no to a discard always does.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
-  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: false, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, loss: 100, huangPenalty: 10, passPenalty: 30, dapao: 100 }
+  lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: true, mingPaoOnDiscard: true, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, huangPenalty: 10, passPenalty: 30, paoCap: 100, lastTileHuOnly: true, flipPassFree: true, openingBu: true }
 };
 
 function comboHu(g) {
@@ -171,9 +180,9 @@ function arrange(hand) {
   return { v: r.v + base, groups: fixed.concat(r.g) };
 }
 // 名堂 of a winning hand h (as returned by checkHu) under 放炮罚. ctx: src of the winning card, deckLeft (cards left
-// in the deck after it), tian (the dealer's opening hand), di (地胡: the round's first card, see diHu), dapao (what 地胡 is fixed at, see MODES; 100 if not given).
-// 'x2' names double the 胡息; 'hundred' names make the win count as 100. cap 0 = no cap. Returns { names, reds, base, x }.
-const DAPAO_200 = ['honghu', 'shisanhong', 'yidianhong', 'yikuaibian', 'wuhu'];
+// in the deck after it), tian (the dealer's opening hand), di (地胡: the round's first card, see diHu), paoCap (放炮封顶, see MODES; not given: a discard has no cap of its own, 地胡 is 100).
+// 'x2' names double the 胡息; 'hundred' names make the win count as 100; 天胡 with any other name counts at least 200. cap 0 = no cap. Returns { names, reds, base, x },
+// and paoCapped: true when 放炮封顶 cut the win.
 function mingtang(h, ctx, cap) {
   const reds = h.groups.reduce((a, g) => a + g.cards.filter(red).length, 0), names = [];
   const add = (id, name, kind) => names.push({ id, name, kind });
@@ -190,10 +199,13 @@ function mingtang(h, ctx, cap) {
   if (ctx.src !== 'discard' && ctx.deckLeft === 0) add('haidi', '海底胡', 'x2');
   if (ctx.src === 'self' && !ctx.tian && !ctx.di) add('zimo', '自摸', 'x2');      // 天胡 and 地胡 do not stack 自摸
   // 大炮: 地胡 is a fixed amount, not 100 to be doubled
-  if (ctx.di) return { names, reds, base: h.hu, x: (ctx.dapao || 100) >= 200 && names.some((n) => DAPAO_200.indexOf(n.id) >= 0) ? 200 : 100 };
+  if (ctx.di) return { names, reds, base: h.hu, x: ctx.paoCap >= 200 && names.length > 1 ? 200 : 100 };
   let x = h.hu; if (names.some((n) => n.kind === 'hundred')) x = Math.max(x, 100);
   for (const n of names) if (n.kind === 'x2') x *= 2;
-  return { names, reds, base: h.hu, x: cap ? Math.min(x, cap) : x };
+  if (ctx.tian && names.length > 1) x = Math.max(x, 200);      // also with another 'hundred' name (乌胡, 十三红, 大卡胡), which would leave it at 100
+  if (cap) x = Math.min(x, cap);
+  if (ctx.src === 'discard' && ctx.paoCap && x > ctx.paoCap) return { names, reds, base: h.hu, x: ctx.paoCap, paoCapped: true };
+  return { names, reds, base: h.hu, x };
 }
 // 祁东 (scoring 'share') 名堂 and 囤 × 番. h: a winning hand as checkHu returns it. ctx: src of the winning card, tian (an opening
 // win: the dealer's opening hand, or 3 提 / 5 坎 dealt to anybody), di (地胡: the round's first card, see diHu),
@@ -271,7 +283,7 @@ const AI = {
 };
 
 // 地胡 (both rule sets): seat w is not the dealer and wins on the first card that came out in the round, which is the dealer's first discard, or, when the
-// dealer has nothing to discard at the start (two 提), the first card flipped from the deck. Only that card: the card on the table is the round's first one
+// dealer has nothing to discard at the start (祁东: two 提), the first card flipped from the deck. Only that card: the card on the table is the round's first one
 // while one card has been discarded or flipped. Several seats that win it at once (一炮多响) have 地胡 each; the dealer never has it.
 const diHu = (game, w) => w !== game.dealer && game.nDiscards + game.nFlips === 1;
 // How a game scores, one object per value of Game's `scoring` option (MODES.*.scoring; Game sets this.scorer = SCORERS[this.scoring]). Each has:
@@ -308,16 +320,16 @@ const SCORERS = {
     },
     matchOver() { return false; }
   },
-  // 放炮罚 (冷江): the winner gains its 胡息 with 名堂, the discarder loses it (at most `loss`; 大炮: the discarder loses what the winner gains),
+  // 放炮罚 (冷江): the winner gains its 胡息 with 名堂 (on a discard at most `paoCap`), the discarder loses the same,
   // a drawn round costs the dealer `huangPenalty`, and a match ends once somebody reaches `matchTarget`
   fangpao: {
     xing: false, passPenalty: true, openingHu: false,
     scoreWin(game, w, h, ctx) {
       const own = Array(game.n).fill(0), src = ctx.src, from = ctx.from;
       const di = diHu(game, w);
-      const mt = mingtang(h, { src, deckLeft: ctx.deckLeft, tian: ctx.tian, di, dapao: game.dapao }, game.cap);
+      const mt = mingtang(h, { src, deckLeft: ctx.deckLeft, tian: ctx.tian, di, paoCap: game.paoCap }, game.cap);
       const unit = mt.x; own[w] += unit;
-      if (src === 'discard') own[from] -= di ? unit : Math.min(unit, game.loss);
+      if (src === 'discard') own[from] -= unit;
       return { unit, own, mingtang: mt, qd: null };
     },
     huang(game, pays) { if (game.huangPenalty) { pays[game.dealer] -= game.huangPenalty; game.players[game.dealer].score += pays[game.dealer]; } },
@@ -333,7 +345,7 @@ const SCORERS = {
  * more: 地胡 looks at the first card of the round (diHu). It stays so the save format does not change.
  */
 class Game {
-  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty / passPenalty may be overridden per game.
+  // opts.mode: a key of MODES (default 'qidong'). huDiscard / mustHuDiscard / xing / mingPao / paoAuto / multiHu / scoring / huangPenalty / passPenalty / paoCap / lastTileHuOnly / flipPassFree / openingBu may be overridden per game.
   // opts.rng: where every random number of the game comes from (first dealer, every shuffle), a function like Math.random, which is the default; opts.seed (a number)
   // is short for rng: mulberry32(seed). Without either the game takes its numbers from Math.random (whatever Math.random is at the time) in the same order as it always has.
   // Every answer io gives the game is written down in this.log (see ask); Game.replay plays a game again from a log.
@@ -347,9 +359,9 @@ class Game {
     this.rng = typeof opts.rng === 'function' ? opts.rng : opts.seed != null ? mulberry32(opts.seed) : () => Math.random();
     const given = {}; for (const k of Object.keys(opts)) if (k !== 'rng' && k !== 'seed') given[k] = opts[k];
     this.log = { seed: opts.rng == null && opts.seed != null ? opts.seed : null, opts: given, answers: [], rounds: 0, newMatch: [] };
-    // dealer dealt two 提: false = no extra card and no discard (default); true = draw one, then discard
+    // dealer dealt two 提, in a game without openingBu: false = no extra card and no discard (default); true = draw one, then discard
     this.dealerDoubleTiDraw = !!pick('dealerDoubleTiDraw', false);
-    // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round
+    // 打明跑: discarding the fourth copy of a card someone has already 偎 bars the discarder from 吃/碰 for the round (mingPaoOnDiscard, see MODES: also when the 跑 is declined)
     this.mingPao = !!pick('mingPao', base.mingPao);
     // 跑: true = automatic (the way main has always played); false = ask the seat through io.askPao(p, c, kind), kind 'wei' | 'peng' | 'kan', true = 跑
     this.paoAuto = !!pick('paoAuto', base.paoAuto !== false);
@@ -363,9 +375,10 @@ class Game {
     this.xing = this.scorer.xing === false ? false : !!pick('xing', base.xing); // the 放炮罚 pages have no 翻醒
     this.mode = Object.assign({}, base, { mingPao: this.mingPao, paoAuto: this.paoAuto, huDiscard: this.huDiscard, xing: this.xing, mustHuDiscard: this.mustHuDiscard, multiHu: this.multiHu, scoring: this.scoring });
     this.n = base.n; this.deal = base.deal; this.minHu = base.minHu;
-    this.matchTarget = base.matchTarget || 100; this.cap = pick('cap', base.cap || 200); this.dapao = pick('dapao', base.dapao || 100); this.loss = base.loss || 100; this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
+    this.matchTarget = base.matchTarget || 100; this.cap = pick('cap', base.cap || 200); this.paoCap = pick('paoCap', base.paoCap || 100); this.huangPenalty = pick('huangPenalty', base.huangPenalty || 0);
     // what saying no to a discard that wins costs (0 = nothing, and no 底牌 exception to 放炮必胡). Only 放炮罚 keeps 胡息 to take it from.
     this.passPenalty = this.scorer.passPenalty ? pick('passPenalty', base.passPenalty || 0) : 0;
+    this.lastTileHuOnly = !!pick('lastTileHuOnly', base.lastTileHuOnly); this.flipPassFree = !!pick('flipPassFree', base.flipPassFree); this.openingBu = !!pick('openingBu', base.openingBu);      // see MODES
     this.fines = Array(base.n).fill(0);      // this round's penalties per seat (positive numbers); results carry them as `fines` when there are any
     // score: 胡息 of the running match under 'fangpao' (running points under 'share'); total: settled results of finished matches
     this.players = Array.from({ length: this.n }, () => /** @type {Player} */ ({ score: 0, total: 0, hand: Array(20).fill(0), melds: [], discards: [] }));
@@ -439,15 +452,38 @@ class Game {
   // lets p win on it by itself, otherwise takes it into p's own meld. Same condition as there: a pair or three of c in hand,
   // or a 偎 of c already on the table. Read-only, so the 听牌 hint can ask it before the flip is played out.
   flipForced(p, c) {
+    if (this.huOnly()) return false;      // the last card is only asked about, nobody takes it
     const pl = this.players[p];
     return pl.hand[c] >= 2 || pl.melds.some((m) => m.kind === 'wei' && m.t === c);
+  }
+  // lastTileHuOnly: the deck is empty, so the card that was just flipped is the last one: it can be won on, not taken, and the round is over after it
+  huOnly() { return this.lastTileHuOnly && !this.deck.length; }
+  // one 补张 for seat x; returns the card. See openingBu in MODES for the end of the deck it comes from
+  async drawBu(x) {
+    const c = this.openingBu ? this.deck.shift() : this.deck.pop();
+    this.players[x].hand[c]++; await this.emit('buzhang', { p: x }); return c;
   }
   async settle(x) {
     const pl = this.players[x];
     for (;;) {
       for (let t = 0; t < 20; t++) if (pl.hand[t] === 4) { pl.hand[t] = 0; this.addMeld(x, 'ti', t, [t, t, t, t]); await this.emit('meld', { p: x, kind: 'ti', c: t }); }
-      if (total(pl) < target(pl, this.deal)) { if (!this.deck.length) return 'huang'; pl.hand[this.deck.pop()]++; await this.emit('buzhang', { p: x }); continue; }
+      if (total(pl) < target(pl, this.deal)) { if (!this.deck.length) return 'huang'; await this.drawBu(x); continue; }
       return null;
+    }
+  }
+  // openingBu: dealer D has its cards, nothing has been discarded or flipped. With two or more 提 it draws until it owes a discard again, and is asked about every card
+  // that wins. (settle has already drawn for a third and fourth 提; the hand can only be complete once the last card is there.) A card that is the fourth of a 坎 makes
+  // one more 提, so one more card is drawn. Returns the round's result when the round ends here, otherwise null.
+  async dealerBu(D) {
+    const pl = this.players[D];
+    for (;;) {
+      if (await this.settle(D) === 'huang') return this.huang();
+      if (quads(pl) < 2 || total(pl) > target(pl, this.deal)) return null;
+      if (!this.deck.length) return this.huang();
+      const c = await this.drawBu(D); pl.hand[c]--; const h = checkHu(pl, c, 'self'); pl.hand[c]++;
+      if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) continue;
+      if (await this.ask('askHu', D, h, c)) return this.win(D, h, 'self', D, { tian: true });
+      if (!this.flipPassFree) pl.passedHu = h.hu;
     }
   }
   async after(x) {
@@ -458,7 +494,7 @@ class Game {
   win(w, h, src, from, extra) { return this.winAll([{ p: w, h }], src, from, extra); }
   // ws: [{ p, h }], the winners of one card. More than one only for 一炮多响 (a discard, multiHu on), in seat order from the discarder's next seat on.
   // Every winner is scored on its own hand: its own 名堂, 囤 and 番, its own count of the one 醒 card that is turned. Under 囤 × 番 the discarder pays each winner
-  // all N - 1 shares of that winner's win; under 放炮罚 each winner gains its own 胡息 and the discarder loses each of them (each at most `loss`).
+  // all N - 1 shares of that winner's win; under 放炮罚 each winner gains its own 胡息 and the discarder loses each of them.
   // The next dealer is the first of them. The result of one winner is what it always was; with several, winner / h / xing / unit / mingtang / qd are the first
   // winner's, pays is everybody's change added up, and winners lists each one: { winner, h, xing, unit, pays (that win's own payments), mingtang, qd }.
   async winAll(ws, src, from, extra) {
@@ -520,7 +556,8 @@ class Game {
     if (!h || h.hu < this.minHu || h.hu <= pl.passedHu) return null;
     if (src === 'discard' && this.forcedHu()) return { win: await this.win(p, h, src, from) };
     if (await this.ask('askHu', p, h, c)) return { win: await this.win(p, h, src, from) };
-    pl.passedHu = h.hu; if (src === 'discard') await this.fine(p, c); return null;
+    if (src === 'discard' || !this.flipPassFree) pl.passedHu = h.hu;
+    if (src === 'discard') await this.fine(p, c); return null;
   }
   // 一炮多响: does seat p win on the discard c? The same conditions and the same 过胡 mark as tryHu, but the win is not played here: react collects every yes.
   // also: the seats that have already said yes to this card (io.askHu's fourth argument; a page may tell the player).
@@ -540,7 +577,8 @@ class Game {
     // front of its owner (the end of react). In play the 碰 cannot come up anyway: the owner holds at most one more of the card (two in hand make its own
     // flip a 偎, three cannot be discarded), and once the opening 补张 is over no hand gains a card
     const stink = (p) => { if (p !== P) { P_[P].noChi.add(c); P_[P].noPeng.add(c); } };
-    if (src === 'flip') {
+    const last = src === 'flip' && this.huOnly();
+    if (src === 'flip' && !last) {
       const pl = P_[P], wei = pl.melds.find((m) => m.kind === 'wei' && m.t === c);
       if (pl.hand[c] >= 2 || wei) {
         const r = await this.tryHu(P, c, 'self', P); if (r) return r;
@@ -558,14 +596,17 @@ class Game {
       for (const p of order) { const h = await this.wantsHu(p, c, ws.map((x) => x.p)); if (h) ws.push({ p, h }); }
       if (ws.length) return { win: await this.winAll(ws, src, P) };
     } else if (src !== 'discard' || this.huDiscard) for (const p of order) { const r = await this.tryHu(p, c, p === P ? 'self' : src, P); if (r) return r; }
+    // the last card of the deck, and nobody won: it falls in front of whoever flipped it and the round is drawn (turns)
+    if (last) { P_[P].discards.push(c); this.cur = null; await this.emit('drop', { p: P, c }); return { huang: true }; }
     for (const p of order) {
       const pl = P_[p];
       const m = pl.melds.find((m) => m.t === c && (m.kind === 'wei' || (m.kind === 'peng' && src === 'flip')));
       if (!m && !(p !== P && pl.hand[c] === 3)) continue;
-      // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark, and the
-      // card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
-      if (!this.paoAuto && !pl.dead && !(await this.ask('askPao', p, c, m ? m.kind : 'kan'))) continue;
-      if (m) { if (m.kind === 'wei' && src === 'discard' && this.mingPao) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
+      // paoAuto false: the seat is asked first (a 死手 is not: its 跑 stays automatic). A no changes nothing: no 臭牌, no 过张, no 打明跑 mark (冷江 has
+      // one, mingPaoOnDiscard), and the card goes on as if this seat had not wanted it (nobody can 碰 it, the 吃 is still asked, and unclaimed it lands in front of whoever put it out)
+      const bars = !!m && m.kind === 'wei' && src === 'discard' && this.mingPao;
+      if (!this.paoAuto && !pl.dead && !(await this.ask('askPao', p, c, m ? m.kind : 'kan'))) { if (bars && this.mode.mingPaoOnDiscard) P_[P].mingpao = true; continue; }
+      if (m) { if (bars) P_[P].mingpao = true; m.kind = 'pao'; m.cards.push(c); m.hu = HU.pao[big(c)]; }
       else { pl.hand[c] = 0; this.addMeld(p, 'pao', c, [c, c, c, c]); }
       stink(p); this.cur = null; await this.emit('meld', { p, kind: 'pao', c });
       return this.after(p);
@@ -612,17 +653,18 @@ class Game {
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
+      if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); if (!this.flipPassFree) pl.passedHu = h.hu; }
       // 祁东 only: 3 提 or 5 坎 as dealt wins at once as 天胡, for any seat, asked in turn from the dealer on (the dealer only when the
       // opening hand was not a win anyway: then the question above was the one question). Paid like a win on a flipped card. Saying no costs nothing: no 过胡 mark.
       if (this.scorer.openingHu) for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
         if (oh && oh.hu >= this.minHu && await this.ask('askHu', p, oh, null)) return this.win(p, oh, 'self', p, { tian: true }); } }
+    if (this.openingBu) { const r = await this.dealerBu(D); if (r) return r; }
     for (let k = 0; k < N; k++) if (await this.settle((D + k) % N) === 'huang') return this.huang();
     // 两立直: a seat dealt a waiting hand is waiting before its first discard. The dealer too, when two 提 leave it at its waiting size with no first card to play
     // (a dealer that owes a card is not at that size: lzTrack takes nothing, and its first discard takes the wait)
     for (let k = 0; k < N; k++) this.lzTrack((D + k) % N);
     const dp = this.players[D];
-    if (this.dealerDoubleTiDraw && quads(dp) >= 2 && this.deck.length) { dp.hand[this.deck.pop()]++; await this.emit('buzhang', { p: D }); if (await this.settle(D) === 'huang') return this.huang(); }
+    if (this.dealerDoubleTiDraw && !this.openingBu && quads(dp) >= 2 && this.deck.length) { await this.drawBu(D); if (await this.settle(D) === 'huang') return this.huang(); }
     let turn = total(dp) > target(dp, this.deal) ? { type: 'discard', p: D } : { type: 'draw', p: (D + 1) % N };
     return this.turns(turn);
   }
@@ -674,6 +716,8 @@ class Game {
     const g0 = new Game(io, { mode: data.mode, rng: own.rng || own.seed != null ? () => 0 : undefined }), keys = Object.keys(g0).filter((k) => ['number', 'string', 'boolean'].indexOf(typeof g0[k]) >= 0);
     // only the fields this engine has, each of the type it has here; a field the save does not have (it was written before the field existed) keeps the rule set's value
     for (const k of keys) if (Object.prototype.hasOwnProperty.call(flat, k)) { if (typeof flat[k] !== typeof g0[k] || (typeof flat[k] === 'number' && !Number.isFinite(flat[k]))) bad(k); opts[k] = flat[k]; }
+    // written before 放炮封顶 was a switch: the match goes on with 100, which is how it was played until then, whatever the rule set's value is now
+    if (!('paoCap' in opts)) opts.paoCap = 100;
     if (flat.n !== g0.n || flat.deal !== g0.deal || flat.minHu !== g0.minHu) bad('玩法的人数或张数变了');
     if (typeof opts.scoring !== 'string' || !Object.prototype.hasOwnProperty.call(SCORERS, opts.scoring)) bad('scoring');
     const g = new Game(io, Object.assign({}, opts, own));            // the constructor reads the switches as options, so g.mode is put together as it was

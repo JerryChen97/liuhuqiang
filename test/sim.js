@@ -1,8 +1,8 @@
 // All-computer simulation for every rule set: each step checks 80-card conservation, each win checks the
 // card count, the 胡息 sum, the 起胡 line and the payments (under 囤 × 番 they cancel out and are worked out again here from the hand; under 放炮罚 the winner gains,
 // only the discarder pays, and every finished match settles to a total of zero).
-// RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
-// the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
+// RUNS: the two rule sets as they are played, and 冷江 with 放炮必胡 switched on (打明跑 and
+// the 10 胡 the dealer pays for a drawn round, its defaults, are written out), which is the old 娄底放炮罚 as a game option.
 // The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
 // 一炮多响 (on by default in 祁东, off in 冷江): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds,
 // multi3: with three winners). A run whose game has it off must have no round of two winners ('qidong-single' switches it off; 冷江 as it is played has it off);
@@ -28,6 +28,8 @@ const RUNS = [
   // 一炮多响 switched off in 祁东: no round may have two winners; switched on in 冷江 (off there by default): 3000 rounds, so that rounds of two winners come up
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-multi', opts: { mode: 'lengjiang', multiHu: true }, huang: 10, fine: 30 },
+  // 放炮封顶 200 (one of the two settings of the start page; the runs above and below play the rule set's own)
+  { name: 'lengjiang-paocap200', opts: { mode: 'lengjiang', paoCap: 200 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
   // every seat declines a win now and then (pass: how often). 冷江 fines the declined discards, 祁东 never does; 放炮必胡 leaves a choice at the 底牌 only
@@ -137,8 +139,9 @@ async function run(variant) {
           for (const id of q.ids) names[id] = (names[id] || 0) + 1;
         }
         else {
-          const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -Math.min(w.unit, 100);
-          if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < w.h.hu || w.unit > 200) fail('unit', w.unit, w.h.hu);
+          const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -w.unit;
+          const top = r.src === 'discard' ? g.paoCap : 200;      // 放炮封顶: a win on a discard is worth at most g.paoCap
+          if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < Math.min(w.h.hu, top) || w.unit > top) fail('unit', w.unit, w.h.hu);
           if (w.pays.join() !== e.join()) fail('fangpao payments', w.pays, e);
           for (const n of w.mingtang.names) names[n.id] = (names[n.id] || 0) + 1;
         }

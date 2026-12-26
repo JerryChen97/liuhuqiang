@@ -3,11 +3,13 @@
 // and settleMatch / newMatch where a match ends. The end of each run also digests g.log and g.save({ type: 'end' }), so the log and save formats are pinned too.
 // The fixture was written by this script on the engine before scoring became a table of strategy objects (SCORERS), and written again when 冷江's default of
 // 一炮多响 became off (only the 冷江 runs changed), and when 祁东's 未听罚符 came in (a drawn round under 囤 × 番 moves points now: the runs scored that
-// way changed), and when 祁东's 碰碰胡 (3 番) came in (only the runs scored by 囤 × 番 changed); a run must also meet every situation it
+// way changed), and when 祁东's 碰碰胡 (3 番) came in (only the runs scored by 囤 × 番 changed), and when 冷江's rules on the last card of the deck, on declined flips, on
+// what a discarder loses and on 天胡 came in (only the 冷江 runs changed, and the settings g.save() writes), and when 冷江 got 打明跑 by default (only the 冷江 runs
+// that do not set it changed; with it off again they are what they were), and when 冷江's openingBu came in (the same: only the 冷江 runs, and the settings g.save() writes); a run must also meet every situation it
 // is there for (一炮多响, 黄牌, 黄牌罚, 放炮不胡罚, 满 100 结算, ...) at least once, so a batch that stopped reaching one of them does not pass quietly.
 // A deliberate change of scoring changes the digests: write the fixture again with UPDATE=1 node test/scorer-same.js and say so where the change is described.
 // The digests cover whole games, so a change that leaves scoring alone can still fail this check: the computers' play (AI.discard, AI.chi), dealing and flipping,
-// g.log or the save format. The batch never reaches a 起手胡 (3 提 or 5 坎 as dealt) or a 放炮罚 discard win whose discarder's loss is cut to g.loss (capped
+// g.log or the save format. The batch never reaches a 起手胡 (3 提 or 5 坎 as dealt) or a 放炮罚 win on a discard worth more than 100, or a 天胡 with another 名堂 under 放炮罚 (capped
 // counts wins cut to g.cap); those are left to test/qidong-mingtang.js and test/mingtang.js.
 // ENGINE=<path> runs another engine.js (as test/kit.js does), e.g. to compare two checkouts directly.
 'use strict';
@@ -17,15 +19,15 @@ const crypto = require('crypto');
 const E = require(process.env.ENGINE ? path.resolve(process.env.ENGINE) : '../engine.js');
 const FIX = path.join(__dirname, 'fixtures', 'scorer-same.json');
 
-// pass: how often a seat says no to a win it is offered (the computers never do); dapao / multiHu / scoring: per-game options, as the start page or a test may give them
+// pass: how often a seat says no to a win it is offered (the computers never do); paoCap / multiHu / scoring: per-game options (放炮封顶 is written out for every 冷江 run, so that a change of its default leaves the fixture alone), as the start page or a test may give them
 const RUNS = [
   { name: 'qidong', opts: { mode: 'qidong' }, rounds: 300, seed: 352 },
   { name: 'qidong-decline', opts: { mode: 'qidong' }, pass: 0.3, rounds: 200, seed: 12 },
   { name: 'qidong-xing2-single', opts: { mode: 'qidong', xingBonus: 2, multiHu: false }, rounds: 150, seed: 13 },
-  { name: 'lengjiang', opts: { mode: 'lengjiang' }, rounds: 300, seed: 106 },
-  { name: 'lengjiang-decline', opts: { mode: 'lengjiang' }, pass: 0.3, rounds: 300, seed: 22 },
-  { name: 'lengjiang-strict-dapao200', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, dapao: 200 }, pass: 0.3, rounds: 200, seed: 23 },
-  { name: 'lengjiang-share', opts: { mode: 'lengjiang', scoring: 'share', xing: true }, pass: 0.2, rounds: 150, seed: 24 },
+  { name: 'lengjiang', opts: { mode: 'lengjiang', paoCap: 100 }, rounds: 300, seed: 106 },
+  { name: 'lengjiang-decline', opts: { mode: 'lengjiang', paoCap: 100 }, pass: 0.3, rounds: 300, seed: 22 },
+  { name: 'lengjiang-strict-paocap200', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, paoCap: 200 }, pass: 0.3, rounds: 200, seed: 23 },
+  { name: 'lengjiang-share', opts: { mode: 'lengjiang', scoring: 'share', xing: true, paoCap: 100 }, pass: 0.2, rounds: 150, seed: 24 },
   { name: 'qidong-fangpao', opts: { mode: 'qidong', scoring: 'fangpao' }, pass: 0.2, rounds: 150, seed: 25 }
 ];
 const KEYS = ['multi', 'multi3', 'huang', 'huangPaid', 'fines', 'matchOver', 'tian', 'di', 'dapao', 'hundred', 'capped', 'selfWin', 'flipWin', 'discardWin', 'xing', 'lianglizhi'];
