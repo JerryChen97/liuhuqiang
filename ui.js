@@ -289,7 +289,7 @@ function chooserHtml() {
 const curSide = () => { const c = G.cur; return !c ? '' : c.p === 0 ? 'me' : c.p === 1 ? 'right' : c.p === G.n - 1 ? 'left' : 'top'; };
 const CUR_FROM = { left: [-44, 0], right: [44, 0], top: [0, -40], me: [0, 40] };
 function curHtml(x, y, size) {
-  const side = curSide(), slide = U.curIn === G.cur, f = U.phone ? [0, side === 'me' ? 40 : -40] : CUR_FROM[side];
+  const side = curSide(), slide = U.curIn === G.cur, f = U.phone && !U.land ? [0, side === 'me' ? 40 : -40] : CUR_FROM[side];
   return S(G.cur.c, { two: true, cls: 'hl cur' + (slide ? ' cin' + (U.fast ? ' q' : '') : ''), style: 'left:' + x + 'px;top:' + y + 'px;' + size + 'transform:rotate(-4deg)' + (slide ? ';--cx:' + f[0] + 'px;--cy:' + f[1] + 'px' : '') });
 }
 // ---- 飞牌: fly.js (loaded before this file) ----
@@ -334,19 +334,27 @@ const PAO_SEALS = '<button class="seal" data-act="chi" disabled>吃</button><but
 // svg stays, so a redraw (morph.js) finds every other node where it was.
 const LANE_HALF = 32;
 function laneHtml(l) {
-  let d = '';
-  if (l) {
+  let d = '', pts = l && l.pts;
+  if (l && !pts) {
     const up = l.ty < l.y0, a = up ? l.y1 : l.y0, b = up ? l.y0 : l.y1;      // a: the far edge of the part, b: the edge the tongue leaves
-    const L = Math.max(l.x0, l.cx - LANE_HALF), R = Math.min(l.x1, l.cx + LANE_HALF), pts = [[l.x0, a], [l.x1, a]];
+    const L = Math.max(l.x0, l.cx - LANE_HALF), R = Math.min(l.x1, l.cx + LANE_HALF);
+    pts = [[l.x0, a], [l.x1, a]];
     if (R < l.x1) pts.push([l.x1, b], [R, b]);
     pts.push([R, l.ty], [L, l.ty]);
     if (L > l.x0) pts.push([L, b], [l.x0, b]);
+  }
+  if (pts) {
     // each corner is cut 12 short on both sides and rounded over it (less where a side is short)
     const n = pts.length, at = (p, q) => { const w = Math.hypot(q[0] - p[0], q[1] - p[1]), c = Math.min(12, w / 2) / w; return (p[0] + (q[0] - p[0]) * c).toFixed(1) + ' ' + (p[1] + (q[1] - p[1]) * c).toFixed(1); };
     d = pts.map((p, i) => (i ? 'L' : 'M') + at(p, pts[(i + n - 1) % n]) + 'Q' + p[0] + ' ' + p[1] + ' ' + at(p, pts[(i + 1) % n])).join('') + 'Z';
   }
-  return '<svg class="ln" aria-hidden="true" width="480" height="' + U.H + '">' + (d ? '<path d="' + d + '"/>' : '') + '</svg>';
+  return '<svg class="ln" aria-hidden="true" width="' + (U.land ? U.W : 480) + '" height="' + U.H + '">' + (d ? '<path d="' + d + '"/>' : '') + '</svg>';
 }
+// what the player can press at the foot of the table, on the phone either way up: 打出 on the player's turn, else 吃 碰 过 胡 (or 跑, 立直)
+const phoneActs = (t) => t === 'discard'
+    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
+    : t === 'pao' ? PAO_SEALS
+    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
 // The opponents sit side by side across the top: 上家 · 对家 · 下家 with four players, 上家 · 下家 with three
 // (wider columns, so two melds fit on a row). The lower half is the player's own hand.
 function phoneHtml(P, me, t, hu, pct, hint) {
@@ -364,10 +372,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
   const opp = (i, left) => '<div style="position:absolute;left:' + left + 'px;top:40px;width:' + colW + 'px">' + pill(i, 'position:static;margin-bottom:6px') +
     '<div style="height:' + (maxRows * 32) + 'px">' + packed[i].map((row) => '<div style="display:flex;gap:8px;align-items:center;height:30px;margin-bottom:2px">' + row.map((m) => meldT(m, false, 'hz')).join('') + '</div>').join('') + '</div>' +
     '<div style="margin-top:6px">' + discT(i, colW, false, dRows) + '</div></div>';
-  const acts = t === 'discard'
-    ? '<button class="big" data-act="play" style="width:230px;height:68px"' + (U.sel ? '' : ' disabled') + '>' + (U.sel ? '打出 ' + dname(U.sel.t) : '先点一张牌') + '</button>'
-    : t === 'pao' ? PAO_SEALS
-    : lzSeals(t) || '<button class="seal" data-act="chi"' + (t === 'chi' ? '' : ' disabled') + '>吃</button><button class="seal" data-act="peng"' + (t === 'peng' ? '' : ' disabled') + '>碰</button><button class="seal" data-act="pass"' + (t === 'hu' || t === 'peng' || t === 'chi' ? '' : ' disabled') + '>过</button><button class="seal hu" data-act="hu" aria-label="胡"' + (t === 'hu' ? '' : ' disabled') + '>胡</button>';
+  const acts = phoneActs(t);
   return '<div style="position:absolute;left:0;top:0;width:480px;height:38px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:0 10px"><h1 style="margin:0;font:900 16px \'Noto Serif SC\',\'Songti SC\',serif;letter-spacing:1px">' + G.mode.name + '</h1><span class="chip">第 ' + G.round + ' 局</span><div style="flex-grow:1"></div><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span>' + arrChip(34) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:34px">速度：' + speedLabel() + '</button>' + menuChip(34) + '</div>' + menuDrop(42, 10, 34) + laneHtml(lane) +
     cols.map((c) => opp(c[0], c[1])).join('') +
     tingBox('left:' + (side === 'left' ? 72 : 8) + 'px;top:' + (cTop + 3) + 'px;width:192px', 4, '<div class="dkp" aria-hidden="true" style="position:absolute;left:70px;top:' + (cTop + 44) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>') +
@@ -381,6 +386,49 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
     '<div class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, true) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</div></div>' +
     '<div style="position:absolute;right:8px;bottom:12px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
+}
+// A phone held sideways: a stage 900 to 1100 wide and 440 to 540 high (see fit), the seats around the table: 上家 down the left side, 下家 down the right side, 对家 (four players)
+// across the top, the player's hand at the foot in the middle, the player's melds in the left corner, discards and buttons in the right one. The card on the table lies beside its owner:
+// at the inner edge of 上家's or 下家's side, in the middle of 对家's, just above the player's hand; laneHtml draws the same gold shape as in portrait.
+function landHtml(P, me, t, hu, pct, hint) {
+  const H = U.H, W = U.W, N = G.n, side = curSide(), cx = W / 2, sw = 156, slot = 6 + sw + 8, mid = slot + 60 + 6, mw = cx - 36 - mid, bw = Math.min(200, mw);
+  const row = (ms, h) => ms.map((m) => '<div style="display:flex;gap:8px;align-items:center;height:' + h + 'px">' + meldT(m, false, 'hz') + '</div>').join('');
+  // the player's melds: two a row, upward from the 胡息 line; up to three rows lie 31 apart, the four rows of seven melds move together (28)
+  const mr = Math.ceil(me.melds.length / 2), mh = Math.min(31, 112 / Math.max(1, mr)), mine = Array.from({ length: mr }, (_, i) => me.melds.slice(i * 2, i * 2 + 2));
+  // a side seat's column ends above the player's melds (left) and discards (right); its rows of melds move together when they are many
+  const foot = (right) => right ? H - 134 : H - 46 - Math.max(93, mr * mh), rowH = (i, right) => Math.min(32, (foot(right) - 38 - 44 - 42) / Math.max(1, P[i].melds.length));
+  const sideSeat = (i, right) => {
+    const ms = P[i].melds, h = rowH(i, right);
+    return '<div style="position:absolute;' + (right ? 'right' : 'left') + ':6px;top:38px;width:' + sw + 'px">' + pill(i, 'position:static;margin-bottom:5px') + row(ms, h) + '<div style="margin-top:' + (4 + Math.max(0, 30 - h) / 2).toFixed(1) + 'px">' + discT(i, sw, false, ms.length > 3 ? 1 : 2) + '</div></div>';
+  };
+  const top = N === 4 ? P[2] : null, tl = top ? top.melds.slice(0, 3) : [], tr = top ? top.melds.slice(3) : [];
+  const topY = top ? Math.max(130, 48 + 32 * tl.length, 38 + 32 * tr.length) : 40, boxY = topY + 8;
+  const topSeat = !top ? '' : '<div>' + pill(2, 'left:' + (cx - 36 - bw) + 'px;top:4px') +
+    '<div style="position:absolute;left:' + (cx - 36 - bw) + 'px;top:46px">' + row(tl, 32) + '</div><div style="position:absolute;left:' + (cx + 36) + 'px;top:4px">' + discT(2, bw, false, tr.length ? 1 : 2) + row(tr, 32) + '</div></div>';
+  const at = { left: [slot + 4, 104], right: [W - slot - 56, 104], top: [cx - 26, 6], me: [cx - 26, H - 304] }[side];
+  let lane = null;
+  if (at) {
+    const i = G.cur.p, ml = H - 41 - Math.max(93, mr * mh), y0 = 36, y1 = Math.max(242, Math.min(foot(side === 'right'), 38 + 49 + P[i].melds.length * rowH(i, side === 'right') + (P[i].melds.length > 3 ? 34 : 68) + 8)), a = at[1] - 7, b = at[1] + 126, x = 6 + sw + 5;
+    lane = { pts: side === 'left' ? [[2, y0], [x, y0], [x, a], [at[0] + 58, a], [at[0] + 58, b], [x, b], [x, y1], [2, y1]]
+      : side === 'right' ? [[W - 2, y0], [W - x, y0], [W - x, a], [at[0] - 6, a], [at[0] - 6, b], [W - x, b], [W - x, y1], [W - 2, y1]]
+      : side === 'top' ? [[cx - 42 - bw, 2], [cx + 42 + bw, 2], [cx + 42 + bw, topY + 3], [cx - 42 - bw, topY + 3]]
+      : [[3, H + 9], [3, ml], [cx - 200, ml], [cx - 200, H - 184], [cx - 32, H - 184], [cx - 32, a], [cx + 32, a], [cx + 32, H - 184], [cx + 200, H - 184], [cx + 200, H - 131], [W - 3, H - 131], [W - 3, H + 9]] };
+  }
+  const acts = phoneActs(t);
+  const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 4) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
+  return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut" style="font-size:12px;white-space:nowrap">第 ' + G.round + ' 局</span><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
+    '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) +
+    sideSeat(N - 1, false) + topSeat + sideSeat(1, true) +
+    tingBox('left:' + (cx - 36 - bw) + 'px;top:' + boxY + 'px;width:' + bw + 'px', Math.max(2, Math.floor((bw - 12) / 45)), top ? deck : '') + (top ? '' : deck) +
+    (at ? curHtml(at[0], at[1], 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
+    '<div style="position:absolute;left:' + (cx + 36) + 'px;top:' + boxY + 'px;width:' + bw + 'px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:6px 10px;font-size:13px;line-height:1.4;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
+    '<div class="mine" style="position:absolute;left:8px;bottom:36px;width:290px">' + mine.map((ms) => '<div style="display:flex;align-items:center;height:' + mh + 'px">' + ms.map((m) => '<div style="width:145px">' + meldT(m, true, 'hz') + '</div>').join('') + '</div>').join('') + '</div>' +
+    '<div style="position:absolute;right:8px;bottom:96px">' + discT(0, 260, true, 1) + '</div>' +
+    '<div class="fan" style="left:' + (cx - 300) + 'px;top:' + (H - 185) + 'px">' + fanHtml() + '</div>' + arrBar() +
+    '<div style="position:absolute;left:10px;bottom:6px;width:260px;z-index:6;font-size:13px;display:flex;align-items:center;gap:8px;white-space:nowrap"><span>胡息 <b class="gold" style="font-size:18px">' + hu + '</b></span>' + (lzAuto('position:relative') || '<span class="mut">/ 起胡 ' + G.minHu + '</span>') +
+    '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;flex:1;height:6px;border-radius:3px;background:rgba(239,234,219,.15)"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
+    '<span class="mut">' + dealerTag(0).trim() + ' ' + scoreText(me, false) + (me.dead ? ' · 死手' : '') + (me.mingpao ? ' · 明跑' : '') + lzTag() + '</span></div>' +
+    '<div style="position:absolute;right:8px;bottom:6px;height:84px;display:flex;align-items:center;gap:8px;z-index:6">' + acts + '</div>';
 }
 // Switching rule set restarts the page (scores start from zero again), so the chip needs a second tap within 3 s.
 // 换玩法 takes two taps within 3 s. After the first the chip turns red and keeps its place and size, so that nothing else in the top bar moves; the line under the bar says so and
@@ -459,6 +507,7 @@ function stageHtml() {
   if (t === 'peng' || t === 'pao' || t === 'chi') hint += huWhy(p);
   if (t === 'chi' && p.plans.length === 1) hint += chiPlanHtml(p);
   else if (t === 'discard') hint = U.phone ? '轮到你打牌：点牌再按「打出」，或把牌往上划' : U.sel ? '再点一次打出 <b class="gold">' + dname(U.sel.t) + '</b>' : '轮到你打牌：点一张牌选中';
+  if (U.land) return landHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml();
   if (U.phone) return phoneHtml(P, me, t, hu, pct, hint) + chooserHtml() + resultHtml();
   return (
     '<div aria-hidden="true" style="position:absolute;left:230px;top:150px;width:820px;height:400px;border-radius:50%;border:1px solid rgba(239,234,219,.12)"></div>' +
@@ -632,7 +681,7 @@ document.addEventListener('click', (e) => {
   else if (act === 'chi' && p.type === 'chi') { if (p.plans.length === 1) p.resolve(p.plans[0]); else { U.chooser = true; render(); } }
   else if (act === 'pass' && p.type !== 'discard') p.resolve(p.type === 'chi' ? null : false);
 });
-// Desktop and landscape: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen.
+// Desktop: 1280x800 stage. Portrait phone: 480 wide stage whose height follows the screen. A phone held sideways: 900 to 1100 wide, 440 to 540 high (landHtml).
 // Selecting a hand card. On a phone the card is then played with the 打出 button or by swiping it up;
 // with a mouse or keyboard a second click on the same card plays it.
 function pickCard(b) {
@@ -685,13 +734,13 @@ const endDrag = (e) => {
 };
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 function fit() {
-  const iw = innerWidth, ih = innerHeight, phone = iw < ih && iw < 720;
-  const W = phone ? 480 : 1280, H = phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
+  const iw = innerWidth, ih = innerHeight, land = iw > ih && ih < 500, phone = land || (iw < ih && iw < 720);      // land: a phone held sideways
+  const W = land ? Math.max(900, Math.min(1100, Math.round(440 * iw / ih))) : phone ? 480 : 1280, H = land ? Math.max(440, Math.min(540, Math.round(W * ih / iw))) : phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
   const k = Math.min(iw / W, ih / H), w = document.getElementById('wrap'), st = document.getElementById('stage');
   w.style.width = st.style.width = W + 'px'; w.style.height = st.style.height = H + 'px';
   w.style.transform = 'translate(' + (-W / 2 * k) + 'px,' + (-H / 2 * k) + 'px) scale(' + k + ')';
-  const changed = U.phone !== phone || U.H !== H;
-  U.k = k; U.phone = phone; U.H = H; st.className = phone ? 'ph' : '';
+  const changed = U.phone !== phone || U.H !== H || U.land !== land || U.W !== W;
+  U.k = k; U.phone = phone; U.land = land; U.W = W; U.H = H; st.className = land ? 'ph ld' : phone ? 'ph' : '';
   if (changed && U.fitted) render();
   U.fitted = true;
 }

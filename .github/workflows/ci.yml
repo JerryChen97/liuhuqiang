@@ -91,9 +91,9 @@ jobs:
           node-version: 22
       - run: ${{ matrix.part == 'quick' && 'node test/quick.js --jobs 4' || format('npm run test:{0}', matrix.part) }}
   # The browser checks run as several jobs, so a run waits for the longest job instead of all of them one after another.
-  # Chromium: the ten jobs of test/ui-shards.js, which together run exactly what `npm run test:ui` runs (test/ui-shards.js checks that, and that the names here are its jobs).
+  # Chromium: the eleven jobs of test/ui-shards.js, which together run exactly what `npm run test:ui` runs (test/ui-shards.js checks that, and that the names here are its jobs).
   # WebKit (never on a pull request without the `full` label): the scripts themselves, test/ui.js as three jobs (ui-1 to ui-3: see test/ui-1.js).
-  # A full run has 21 jobs: changes, then up to 19 in parallel (lint, 3 engine and 15 browser jobs), then ci.
+  # A full run has 22 jobs: changes, then up to 20 in parallel (lint, 3 engine and 16 browser jobs), then ci.
   # The jobs run inside the official Playwright image (browsers, system libraries and fonts included), so nothing is installed from apt while the job runs:
   # on the runner, `npx playwright install --with-deps` sometimes found no Ubuntu package index at all (the install then failed) or stalled for 20 to 45 minutes on a slow mirror.
   ui:
@@ -109,8 +109,8 @@ jobs:
       fail-fast: false
       matrix:
         browser: ${{ fromJSON(needs.changes.outputs.browsers) }}
-        script: [start, deep-qidong, deep-lengjiang, pao, fly, arrange-qidong, arrange-lengjiang, saves, ting-switches, tutorial, ui-1, ui-2, ui-3, ui-ting, ui-tutorial]
-        # the first ten are Chromium's, the ui-... five are WebKit's (test/ui-notrim.js, in Chromium's `tutorial`, does nothing for WebKit: only Chromium squeezes punctuation)
+        script: [start, deep-qidong, deep-lengjiang, pao, fly, arrange-qidong, arrange-lengjiang, saves, ting-switches, land, tutorial, ui-1, ui-2, ui-3, ui-ting, ui-tutorial]
+        # the first eleven are Chromium's, the ui-... five are WebKit's (test/ui-notrim.js, in Chromium's `tutorial`, does nothing for WebKit: only Chromium squeezes punctuation)
         exclude:
           - browser: webkit
             script: start
@@ -130,6 +130,8 @@ jobs:
             script: saves
           - browser: webkit
             script: ting-switches
+          - browser: webkit
+            script: land
           - browser: webkit
             script: tutorial
           - browser: chromium
