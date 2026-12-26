@@ -27,6 +27,7 @@ const CHECKS = [
   ['faces.js'],
   ['saves.js', '200'],           // rounds per rule set; `npm test`: 2000
   ['replay.js', '200'],          // rounds; `npm test`: 2000
+  ['defend.js', '0.1'],          // share of its seeded deals; `npm test`: 1 (2000 and 400, each played twice)
   ['scorer-same.js'],
   ['tutorial.js'],
   ['ui-shards.js'],          // no browser: every browser check is in exactly one CI job
