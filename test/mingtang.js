@@ -99,11 +99,11 @@ eq('卡胡 ×2 · 自摸 ×2 = 4 times 20', r.x, 80);
 eq('the rule sets are 祁东 and 冷江 only (放炮罚 is a way of scoring, not a third rule set)', Object.keys(E.MODES), ['qidong', 'lengjiang']);
 const gl = new E.Game({}, { mode: 'lengjiang' });
 eq('冷江 settings', [gl.n, gl.deal, gl.minHu, gl.huDiscard, gl.mustHuDiscard, gl.mingPao, gl.xing, gl.scoring, gl.matchTarget, gl.cap, gl.huangPenalty, gl.passPenalty],
-  [3, 20, 15, true, false, false, false, 'fangpao', 100, 200, 10, 30]);      // 黄牌 10, 放炮不胡 30
-// the three unconfirmed details can be switched per game (the old 娄底放炮罚 was exactly these three on 冷江)
+  [3, 20, 15, true, false, true, false, 'fangpao', 100, 200, 10, 30]);      // 黄牌 10, 放炮不胡 30
+// 放炮必胡, 打明跑 and the penalty for a drawn round can be set per game (the old 娄底放炮罚 was exactly these three on 冷江)
 const g3 = new E.Game({}, { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, huangPenalty: 10, xing: true });
-eq('冷江 with the three details switched (and xing asked for, which 放炮罚 ignores)', [g3.n, g3.deal, g3.minHu, g3.huDiscard, g3.mustHuDiscard, g3.mingPao, g3.xing, g3.scoring, g3.huangPenalty], [3, 20, 15, true, true, true, false, 'fangpao', 10]);
-eq('the switches of one game do not touch MODES', [E.MODES.lengjiang.mustHuDiscard, E.MODES.lengjiang.mingPao, E.MODES.lengjiang.huangPenalty], [false, false, 10]);
+eq('冷江 with the three set by the game (and xing asked for, which 放炮罚 ignores)', [g3.n, g3.deal, g3.minHu, g3.huDiscard, g3.mustHuDiscard, g3.mingPao, g3.xing, g3.scoring, g3.huangPenalty], [3, 20, 15, true, true, true, false, 'fangpao', 10]);
+eq('the switches of one game do not touch MODES', [E.MODES.lengjiang.mustHuDiscard, E.MODES.lengjiang.mingPao, E.MODES.lengjiang.huangPenalty], [false, true, 10]);
 const gq = new E.Game({}, { mode: 'qidong' });
 eq('qidong is unchanged', [gq.n, gq.deal, gq.minHu, gq.scoring, gq.mustHuDiscard, gq.mingPao, gq.xing, gq.huangPenalty], [4, 14, 6, 'share', false, true, true, 0]);
 gq.players[0].score = 500; eq('only 放炮罚 ends a match on 100', gq.matchOver(), false);

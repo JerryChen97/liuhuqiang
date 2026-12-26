@@ -1,8 +1,8 @@
 // All-computer simulation for every rule set: each step checks 80-card conservation, each win checks the
 // card count, the 胡息 sum, the 起胡 line and the payments (under 囤 × 番 they cancel out and are worked out again here from the hand; under 放炮罚 the winner gains,
 // only the discarder pays, and every finished match settles to a total of zero).
-// RUNS: the two rule sets as they are played, and 冷江 with its three unconfirmed details switched on (放炮必胡, 打明跑,
-// the dealer pays 10 胡 for a drawn round), which is the old 娄底放炮罚 as a game option.
+// RUNS: the two rule sets as they are played, and 冷江 with 放炮必胡 switched on (打明跑 and
+// the 10 胡 the dealer pays for a drawn round, its defaults, are written out), which is the old 娄底放炮罚 as a game option.
 // The two '-pao-choice' runs play with paoAuto false (the computers answer yes to the question whether to 跑, as they always do); 1000 rounds each.
 // 一炮多响 (on by default in 祁东, off in 冷江): a discard may have several winners; each is checked as a win of its own and the payments must add up (multi: such rounds,
 // multi3: with three winners). A run whose game has it off must have no round of two winners ('qidong-single' switches it off; 冷江 as it is played has it off);
