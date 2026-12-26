@@ -210,6 +210,7 @@ async function land(browser, name, t) {
     await shot(mode + '-result');
     if (N === 3) { await pg.evaluate("setSeats(3);G=new Game(io,{mode:'lengjiang',xingBonus:1})"); await pg.evaluate(t.RESULT_STRESS); await panel('the fullest 冷江 result', '[data-act=next]'); await shot('lengjiang-settle'); }
     await pg.evaluate("U.match=null;U.result={type:'huang',pays:Array(G.n).fill(0)};render()"); await panel('黄牌', '[data-act=next]');
+    await pg.evaluate('io.event = window.__ev');      // the engine plays this one
     await pg.evaluate(t.MH_PLAY, N === 4 ? { mode, hands: [t.MH.X, t.MH.A, t.MH.K, t.MH.B], from: 0 } : { mode, hands: [t.MH.X3, t.MH.L, t.MH.R], melds: { 2: [3, 4] }, from: 0, opts: { multiHu: true } }); await pg.evaluate('window.__mh'); await panel('一炮多响', '[data-act=next]');
     await ctx.close();
     console.log(tag, JSON.stringify(sum));
