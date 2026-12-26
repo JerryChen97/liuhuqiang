@@ -21,7 +21,7 @@ function pickOpts(r) {
   if (r() < 0.3) o.multiHu = false;
   if (r() < 0.3) o.paoAuto = false;
   if (r() < 0.3) o.mustHuDiscard = true;
-  if (r() < 0.3) o.mingPao = mode !== 'qidong';
+  if (r() < 0.3) o.mingPao = false;
   if (r() < 0.15) o.huDiscard = false;
   if (r() < 0.2) o.dealerDoubleTiDraw = true;
   if (mode === 'lengjiang' && r() < 0.3) o.huangPenalty = 10;
