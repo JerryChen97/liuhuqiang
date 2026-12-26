@@ -192,7 +192,10 @@ async function games(opts, rounds, seed) {
   const rnd = kit.seeded(seed), H = crypto.createHash('sha256');
   let g, multi = 0, paoWins = 0, wins = 0;
   await kit.withRandom(kit.noRandom('Math.random was called: the game and the computers take their numbers from rnd'), async () => {
-    const io = kit.scriptedIo({      // 吃 and the card to discard: the computers (AI.chi, AI.discard with its ties from rnd)
+    // 吃 and the card to discard: the computers (AI.chi, AI.discard with its ties from rnd). Without the table (no 防放炮), as they played when the hashes were taken: the hashes
+    // are about the rules, so a change of how the computers defend must not move them
+    const io = kit.scriptedIo({
+      askDiscard: (p, opts) => E.AI.discard(g.players[p], opts, rnd),
       askHu: (p, h, c) => { H.update('?hu' + p + ',' + h.hu + ',' + c); return rnd() > 0.15; }, askPeng: (p, c) => { H.update('?peng' + p + ',' + c); return rnd() > 0.15; },
       askPao: (p, c, kind) => { H.update('?pao' + p + ',' + c + kind); return rnd() > 0.3; },
       event: (type, d) => { H.update(type + JSON.stringify(d)); }
