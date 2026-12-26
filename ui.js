@@ -516,7 +516,7 @@ async function loop(at) {
       U.result = at ? await G.resumeRound() : await G.playRound();
       U.match = G.matchOver() ? G.settleMatch() : null;
       svAuto({ type: 'end' });
-      render();
+      U.endAt = performance.now(); render();      // when the result page came: a press that began before it does not press 下一局 (the click handler below)
     }
     at = null;
     await new Promise((r) => { U.next = r; });
@@ -576,6 +576,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   if (rescue && e.isTrusted && (rescue.any || rescue.key === pressKey(b)) && Date.now() - rescue.at < 600) { rescue = null; return; }
   if (e.isTrusted && e.detail > 0 && tap && tap.at <= (U.askAt || 0) && U.pending && askBtn(b)) { const t = tap; tap = null; if (t.lz && !t.done) lzPress(true); return; }      // a press that began before the question
+  if (e.isTrusted && e.detail > 0 && tap && b.dataset.act === 'next' && tap.at <= (U.endAt || 0)) { tap = null; return; }      // the same for the result page: a finger that came down on the table (胡 pressed twice, 过, a card) and lifts on 下一局 would skip the page unseen
   const act = b.dataset.act, p = U.pending;
   if (act && act.slice(0, 3) === 'sv-' && !U.started) { if (svClick(act)) return; }
   if (act === 'svquit') { svQuit(); return; }
