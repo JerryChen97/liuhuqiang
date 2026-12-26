@@ -34,7 +34,7 @@ const HU = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // openingBu (冷江): a dealer dealt two or more 提 draws like the others do (one card for every 提 after the first), may win on the card it draws (天胡) and otherwise
 // discards the round's first card; every 补张 comes off the far end of the deck, the card that would have been flipped last. false (祁东): such a dealer neither draws nor
 // discards (see dealerDoubleTiDraw), and a 补张 is the next card of the deck.
-// flipPassFree (冷江): saying no to a flipped card, one's own or another player's, leaves no 过胡 mark. false (祁东): it does, as saying no to a discard always does.
+// flipPassFree (冷江): saying no to a flipped card, one's own or another player's, leaves no 过胡 mark, nor does the dealer's no to an opening hand that wins. false (祁东): it does, as saying no to a discard always does.
 const MODES = {
   qidong: { id: 'qidong', name: '祁东六胡抢', n: 4, deal: 14, minHu: 6, huDiscard: true, mustHuDiscard: false, xing: true, mingPao: true, paoAuto: true, multiHu: true, scoring: 'share' },
   lengjiang: { id: 'lengjiang', name: '冷江字牌', n: 3, deal: 20, minHu: 15, huDiscard: true, mustHuDiscard: false, xing: false, mingPao: true, mingPaoOnDiscard: true, paoAuto: true, multiHu: false, scoring: 'fangpao', matchTarget: 100, cap: 200, huangPenalty: 10, passPenalty: 30, dapao: 100, lastTileHuOnly: true, flipPassFree: true, openingBu: true }
@@ -650,7 +650,7 @@ class Game {
     const D = this.dealer, c0 = deck.pop(); this.players[D].hand[c0]++;
     await this.emit('deal', { dealer: D, shown: c0 });
     { const pl = this.players[D]; pl.hand[c0]--; const h = checkHu(pl, c0, 'self'); pl.hand[c0]++;
-      if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); pl.passedHu = h.hu; }
+      if (h && h.hu >= this.minHu) { if (await this.ask('askHu', D, h, c0)) return this.win(D, h, 'self', D, { tian: true }); if (!this.flipPassFree) pl.passedHu = h.hu; }
       // 祁东 only: 3 提 or 5 坎 as dealt wins at once as 天胡, for any seat, asked in turn from the dealer on (the dealer only when the
       // opening hand was not a win anyway: then the question above was the one question). Paid like a win on a flipped card. Saying no costs nothing: no 过胡 mark.
       if (this.scorer.openingHu) for (let k = h && h.hu >= this.minHu ? 1 : 0; k < N; k++) { const p = (D + k) % N, oh = openingHu(this.players[p]);
