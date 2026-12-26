@@ -33,7 +33,7 @@ function landTable(o) {
   const res = (v) => { window.__got = v; };
   if (o.ask === 'chi') U.pending = { type: 'chi', c: 12, plans: [[[11, 12, 13], [11, 12, 13], [12, 13, 14]]], resolve: res };
   else if (o.ask === 'discard') U.pending = { type: 'discard', opts: discardable(me), resolve: res };
-  else if (o.ask) U.pending = { type: o.ask, c: 12, resolve: res };
+  else if (o.ask) U.pending = { type: o.ask, c: 12, h: { hu: 21, card: 12, groups: [] }, resolve: res };
   if (o.hint) { const w = [3, 4, 7, 8, 12, 13, 16, 19].map((c, i) => ({ c, left: 1 + i % 3, ways: { self: 9, flip: 9 }, ok: ['self', 'flip'], all: false, hu: 9, lack: 0, passed: false })); G.ting = () => w; }
   if (o.lizhi) { U.lizhi = { sig: '12' }; U.msg = '立直中，不碰 <b>叁</b>，自动过'; U.lzNote = 3; U.lzWhy = '听的牌变了，立直已取消'; }
   render();

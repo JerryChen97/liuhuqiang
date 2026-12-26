@@ -77,10 +77,33 @@ async function lessons(W, D, row, w, h, ix) {
   } catch (e) { kinds.stop = [1, 'stopped: ' + e.stack]; }
   out.textContent = w + 'x' + h + ' steps ' + steps + ', kinds of problems ' + Object.keys(kinds).length + '\n' + Object.values(kinds).slice(0, +g('max', 14)).map((k) => k[0] + '× ' + k[1]).join('\n');
 }
+// ?whole=1: all of land() of test/ui-land.js, with a stand-in for Playwright: a context is a frame, taps and drags are pointer events made here
+async function whole() {
+  const out = document.createElement('pre'); out.style.cssText = 'white-space:pre-wrap;font:12px monospace;margin:4px'; document.body.appendChild(out);
+  const lines = [], say = (x) => { lines.push(x); out.textContent = lines.slice(-60).join('\n'); }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const mod = { exports: {} }; new Function('module', 'require', await (await fetch('test/ui-land.js')).text())(mod, () => ({}));
+  const T = await (await fetch('test/ui.js')).text(), cut = (n, end) => { const i = T.indexOf('const ' + n + ' = ') + 9 + n.length; return (0, eval)('(' + T.slice(i, T.indexOf(end, i)) + ')'); };
+  const newPage = (o) => async () => {
+    const f = document.createElement('iframe'); f.width = o.viewport.width; f.height = o.viewport.height; document.body.appendChild(f); let W, D, down = false; const errs = [];
+    const fire = (type, x, y, kind) => { const e = D.elementFromPoint(x, y); if (e) e.dispatchEvent(new W[type === 'click' ? 'MouseEvent' : 'PointerEvent'](type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerId: 1, pointerType: kind || 'touch', detail: 1 })); };
+    let at = [0, 0];
+    return { f, on: (_, fn) => errs.push(fn), addInitScript: async () => {}, setViewportSize: async (v) => { f.width = v.width; f.height = v.height; }, waitForTimeout: wait, screenshot: async () => {},
+      goto: async () => { await new Promise((r) => { f.onload = r; f.src = 'index.html?speed=fast'; }); W = f.contentWindow; D = f.contentDocument; W.addEventListener('error', (e) => errs.forEach((g) => g(e.error || { message: e.message }))); },
+      evaluate: async (g, a) => W.eval(typeof g === 'string' ? g : '(' + g + ')(' + JSON.stringify(a) + ')'),
+      touchscreen: { tap: async (x, y) => { fire('pointerdown', x, y); fire('pointerup', x, y); fire('click', x, y); } },
+      mouse: { move: async (x, y) => { at = [x, y]; if (down) fire('pointermove', x, y, 'mouse'); }, down: async () => { down = true; fire('pointerdown', ...at, 'mouse'); }, up: async () => { down = false; fire('pointerup', ...at, 'mouse'); } } };
+  };
+  const browser = { newContext: async (o) => { let pg; return { newPage: async () => (pg = await newPage(o)()), close: async () => pg.f.remove() }; } }, log = console.log; console.log = (...a) => say(a.join(' ').slice(0, 300));
+  let n = 0; const fail = (t, m) => { n++; say('FAIL ' + t + ': ' + String(m).slice(0, 420)); }, part = g('part', '').split(',').map(Number);
+  if (part[0] || part.length > 1) { const L = mod.exports.LAND; const keep = part.map((i) => L[i]); L.splice(0, 9, ...keep); }
+  try { await mod.exports.land(browser, 'frame', { URL: '', OUT: '', fail, COLLECT_WINS: cut('COLLECT_WINS', ';\nasync function'), MH: cut('MH', ';\n// sets'), MH_PLAY: cut('MH_PLAY', ';\nconst MH_READ'), RESULT_STRESS: cut('RESULT_STRESS', ';\n//') }); say('done, ' + n + ' failures'); }
+  catch (e) { say('stopped: ' + e.stack); }
+  console.log = log;
+}
 const runs = q.get('all') ? [3, 4].flatMap((m) => [[844, 390], [932, 386], [740, 312], [640, 360]].map((s) => [...s, m, 0])) : q.get('shot') ? q.get('shot').split(';').map((_, i) => [w, h, n, i]) : seats.map((p) => [w, h, n, p]);
 const label = g('label', '').split(','), one = q.get('one');      // label: a word over each version; one=1: all versions in one row
 let host = document.body; if (one) { host = document.createElement('div'); host.style.cssText = 'display:flex;gap:26px'; document.body.appendChild(host); }
-g('at', '.').split(',').forEach((at, ix) => {
+if (q.get('whole')) whole(); else g('at', '.').split(',').forEach((at, ix) => {
   const box = document.createElement('div'), row = document.createElement('div'); row.className = 'r'; host.appendChild(box);
   if (label[ix]) { const l = document.createElement('div'); l.textContent = label[ix]; l.style.cssText = 'font:700 22px sans-serif;padding:6px 8px'; box.appendChild(l); }
   box.appendChild(row);
