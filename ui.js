@@ -547,7 +547,7 @@ const io = {
   lz2: (p) => p !== 0 || !!(U.lizhi && U.lizhi.early),      // 两立直 (engine.js Game.lz2): the computers have it by their wait alone, the player also needs 立直 said in time and kept
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
   askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
-  askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts)) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
+  askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts, null, G.tableFor(p))) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
     // the card the player drew (起手补张): the one the hand has more of than at the event before (U.hand0). The event does not say which card it was, so that no computer's card is ever told

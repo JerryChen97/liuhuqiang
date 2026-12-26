@@ -108,7 +108,7 @@ async function scripted() {
   eq('scriptedIo: a constant', await io.askPao(3, 4, 'wei'), false);
   g.players[2].hand = kit.hand('一二三三四五五七八九十 壹壹贰');
   const opts = [0, 6, 7, 8, 9];
-  eq('scriptedIo: no script: the card is AI.discard\'s, its ties from o.rng', await io.askDiscard(2, opts), E.AI.discard(g.players[2], opts, kit.seeded(3)));
+  eq('scriptedIo: no script: the card is AI.discard\'s, its ties from o.rng', await io.askDiscard(2, opts), E.AI.discard(g.players[2], opts, kit.seeded(3), g.tableFor(2)));
   const plans = E.chiPlans(g.players[2], 3);
   ok('scriptedIo: the position has a 吃 to choose from', plans.length > 0, plans);
   eq('scriptedIo: no script: 吃 is AI.chi\'s', await io.askChi(2, 3, plans), E.AI.chi(g.players[2], 3, plans));
