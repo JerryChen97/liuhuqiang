@@ -180,7 +180,7 @@ async function run(label, opts) {
       if (!e || T.card !== c) viol('offeredButNotInHint', { label, p, c, hu: h.hu, passed: T.passedHu[p] });
       else if (e.p !== p) viol('offerOrder', { label, got: p, exp: e.p, c });
       else if (e.hu !== h.hu) viol('offerHu', { label, p, c, hint: e.hu, engine: h.hu });
-      const yes = Math.random() > PASS; if (!yes && !(g.mode.id === 'lengjiang' && g.cur && g.cur.src === 'flip')) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
+      const yes = Math.random() > PASS; if (!yes && !(g.mode.id === 'lengjiang' && (!g.cur || g.cur.src === 'flip'))) T.passedHu[p] = h.hu; T.asked = { p, yes }; if (yes && T.said) T.said.push(p); return yes;
     },
     askPeng: async (p) => { if (T.flip) T.flip.asked.push({ q: 'peng', p }); if (g.players[p].mingpao) viol('barredSeatAsked', { label, p, q: 'peng' }); return Math.random() > PASS; },
     askPao: async (p) => { inc('askPao'); if (g.paoAuto) viol('askedPaoWhenAuto', { label, p }); if (T.flip) T.flip.asked.push({ q: 'pao', p }); return Math.random() > PASS; },
