@@ -7,7 +7,8 @@
 //   * Order: everybody who can win first, then the 跑, then the 吃. (The 碰 question sits between the two in the engine, but it is never asked for such a
 //     card: a 碰 needs exactly two of it in a hand, and the other three are with the seat that can 跑.) A "yes" ends the card; a "no" changes nothing at
 //     all (no 臭牌, no 过张, no 过胡 value, no 打明跑 mark) and the card goes on to the 吃 question, or falls in front of whoever put it out.
-//   * 打明跑 (the discarder of a 偎'd card may not 吃 or 碰 any more) is for a 跑 that happened only.
+//   * 打明跑 (the discarder of a 偎'd card may not 吃 or 碰 any more): in 祁东 for a 跑 that happened only; in 冷江 (on there by default) the discard is what bars,
+//     so the owner's no to the 跑 leaves the mark all the same (the one thing a "no" does there).
 //   * A 死手 is not asked: its 跑 stays automatic. The computers are not asked either way (they always say yes, in ui.js).
 //   * paoAuto true (the default of both rule sets) never calls askPao.
 // Usage: node test/pao.js. Exits 1 on any failure.
@@ -86,6 +87,25 @@ const one = (seat, v, n) => { const a = Array(n || 4).fill(null).map(() => []); 
       r.g.io = io; r.g.deck = Array(20).fill(0); await r.g.react(1, 7, 'flip'); return asked;
     })();
     eq(name + ': then seat 2 is asked to 吃 八 (with 九十) unless 打明跑 barred it', again, yes && ming ? [] : [2]);
+  }
+  // ---- the same in 冷江: the local rule is about the card that was put out, so the discarder is barred whether or not the owner 跑s; 打明跑 is on unless the game says otherwise ----
+  for (const yes of [true, false]) for (const ming of [null, true, false]) {
+    const name = '冷江 偎 + seat 2 discards 五, ' + (yes ? '跑' : '不跑') + ', 打明跑 ' + (ming == null ? 'as the rule set has it' : ming ? '开' : '关'), barred = ming !== false;
+    const seats = { 0: { hand: junk(17), melds: [meld('wei', '五')] }, 1: { hand: junk(17, '八九十') }, 2: { hand: '九十' + junk(15, '八九十') } };
+    const r = await play({ name, opts: Object.assign({ mode: 'lengjiang', paoAuto: false }, ming == null ? {} : { mingPao: ming }), seats, act: [2, C, 'discard'], say: { pao: { 0: yes } } });
+    eq(name + ': the only question', r.asked, [['pao', 0, C, 'wei']]);
+    eq(name + ': 打明跑 mark on the discarder only', r.mingpao, [false, false, barred]);
+    if (yes) eq(name + ': 跑', [r.melds[0], r.res.type, r.res.p, r.discards], [[PAO4], 'discard', 0, [[], [], []]]);
+    else eq(name + ': 不跑', [r.melds[0], r.res.type, r.res.p, r.discards], [[WEI3], 'draw', 0, [[], [], [C]]]);
+    eq(name + ': nobody loses 胡息 for it (不受罚)', r.g.players.map((pl) => pl.score), [0, 0, 0]);
+    const asked = []; r.g.io = { askHu: async () => false, askPeng: async () => false, askChi: async (p) => { asked.push(p); return null; }, askPao: async () => false, askDiscard: async (p, o) => o[0], event: async () => {} };
+    r.g.deck = Array(20).fill(0); await r.g.react(1, 7, 'flip');
+    eq(name + ': then seat 2 is asked to 吃 八 (with 九十) unless 打明跑 barred it', asked, barred ? [] : [2]);
+  }
+  for (const src of ['flip', 'discard']) {          // not a 打明跑: the fourth card was flipped, or the other three are in a hand (nobody could see them)
+    const name = '冷江 ' + (src === 'flip' ? '偎 + seat 2 flips 五' : 'three 五 in hand + seat 2 discards 五') + ', 不跑: nobody is barred';
+    const r = await play({ name, opts: { mode: 'lengjiang', paoAuto: false }, seats: { 0: src === 'flip' ? { hand: junk(17), melds: [meld('wei', '五')] } : { hand: '五五五' + junk(17) } }, act: [2, C, src] });
+    eq(name, [r.asked, r.mingpao], [[['pao', 0, C, src === 'flip' ? 'wei' : 'kan']], [false, false, false]]);
   }
   // ---- 碰 on the table ----
   for (const yes of [true, false]) {
