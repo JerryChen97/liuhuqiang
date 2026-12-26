@@ -19,15 +19,15 @@ const crypto = require('crypto');
 const E = require(process.env.ENGINE ? path.resolve(process.env.ENGINE) : '../engine.js');
 const FIX = path.join(__dirname, 'fixtures', 'scorer-same.json');
 
-// pass: how often a seat says no to a win it is offered (the computers never do); dapao / multiHu / scoring: per-game options, as the start page or a test may give them
+// pass: how often a seat says no to a win it is offered (the computers never do); paoCap / multiHu / scoring: per-game options (放炮封顶 is written out for every 冷江 run, so that a change of its default leaves the fixture alone), as the start page or a test may give them
 const RUNS = [
   { name: 'qidong', opts: { mode: 'qidong' }, rounds: 300, seed: 352 },
   { name: 'qidong-decline', opts: { mode: 'qidong' }, pass: 0.3, rounds: 200, seed: 12 },
   { name: 'qidong-xing2-single', opts: { mode: 'qidong', xingBonus: 2, multiHu: false }, rounds: 150, seed: 13 },
-  { name: 'lengjiang', opts: { mode: 'lengjiang' }, rounds: 300, seed: 106 },
-  { name: 'lengjiang-decline', opts: { mode: 'lengjiang' }, pass: 0.3, rounds: 300, seed: 22 },
-  { name: 'lengjiang-strict-dapao200', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, dapao: 200 }, pass: 0.3, rounds: 200, seed: 23 },
-  { name: 'lengjiang-share', opts: { mode: 'lengjiang', scoring: 'share', xing: true }, pass: 0.2, rounds: 150, seed: 24 },
+  { name: 'lengjiang', opts: { mode: 'lengjiang', paoCap: 100 }, rounds: 300, seed: 106 },
+  { name: 'lengjiang-decline', opts: { mode: 'lengjiang', paoCap: 100 }, pass: 0.3, rounds: 300, seed: 22 },
+  { name: 'lengjiang-strict-paocap200', opts: { mode: 'lengjiang', mustHuDiscard: true, mingPao: true, paoCap: 200 }, pass: 0.3, rounds: 200, seed: 23 },
+  { name: 'lengjiang-share', opts: { mode: 'lengjiang', scoring: 'share', xing: true, paoCap: 100 }, pass: 0.2, rounds: 150, seed: 24 },
   { name: 'qidong-fangpao', opts: { mode: 'qidong', scoring: 'fangpao' }, pass: 0.2, rounds: 150, seed: 25 }
 ];
 const KEYS = ['multi', 'multi3', 'huang', 'huangPaid', 'fines', 'matchOver', 'tian', 'di', 'dapao', 'hundred', 'capped', 'selfWin', 'flipWin', 'discardWin', 'xing', 'lianglizhi'];

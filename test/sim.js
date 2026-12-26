@@ -28,6 +28,8 @@ const RUNS = [
   // 一炮多响 switched off in 祁东: no round may have two winners; switched on in 冷江 (off there by default): 3000 rounds, so that rounds of two winners come up
   { name: 'qidong-single', opts: { mode: 'qidong', multiHu: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-multi', opts: { mode: 'lengjiang', multiHu: true }, huang: 10, fine: 30 },
+  // 放炮封顶 200 (one of the two settings of the start page; the runs above and below play the rule set's own)
+  { name: 'lengjiang-paocap200', opts: { mode: 'lengjiang', paoCap: 200 }, huang: 10, fine: 30, rounds: 1000 },
   { name: 'qidong-pao-choice', opts: { mode: 'qidong', paoAuto: false }, huang: 0, rounds: 1000 },
   { name: 'lengjiang-pao-choice', opts: { mode: 'lengjiang', paoAuto: false }, huang: 10, fine: 30, rounds: 1000 },
   // every seat declines a win now and then (pass: how often). 冷江 fines the declined discards, 祁东 never does; 放炮必胡 leaves a choice at the 底牌 only
@@ -138,7 +140,8 @@ async function run(variant) {
         }
         else {
           const e = Array(g.n).fill(0); e[w.winner] = w.unit; if (r.src === 'discard') e[r.from] = -w.unit;
-          if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < w.h.hu || w.unit > 200) fail('unit', w.unit, w.h.hu);
+          const top = r.src === 'discard' ? g.paoCap : 200;      // 放炮封顶: a win on a discard is worth at most g.paoCap
+          if (!w.mingtang || w.unit !== w.mingtang.x || w.unit < Math.min(w.h.hu, top) || w.unit > top) fail('unit', w.unit, w.h.hu);
           if (w.pays.join() !== e.join()) fail('fangpao payments', w.pays, e);
           for (const n of w.mingtang.names) names[n.id] = (names[n.id] || 0) + 1;
         }

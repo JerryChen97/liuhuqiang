@@ -137,7 +137,7 @@ async function positions() {
   eq(n + ': 名堂 are each winner\'s own; no 醒', [r.w.winners.map((x) => x.mingtang.names.map((y) => y.id)), r.w.xing, r.w.qd, r.g.deck.length], [[[], ['honghu', 'kahu']], null, null, 20]);
   eq(n + ': the discarder loses 15 + 80 = 95; nobody has 100 yet', [r.pays, r.scores, r.g.matchOver(), r.dealer], [[-95, 15, 80], [-95, 15, 80], false, 1]);
   n = '冷江 with 一炮多响 on, the dealer (seat 0) discards the first card of the round, seats 1 (L) and 2 (R) can win';
-  r = await lj({ o: { multiHu: true }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
+  r = await lj({ o: { multiHu: true, paoCap: 100 }, seats: [LJ.X, LJ.L, LJ.R], act: [0, 'discard'], dealer: 0, nDiscards: 1 });
   eq(n + ': 地胡 (大炮) for both: 100 each, the 红胡 and 卡胡 of seat 2 do not double it', [r.parts, r.w.winners.map((x) => x.mingtang.names.map((y) => y.id))], [[[1, 15, 100, [-100, 100, 0], null], [2, 20, 100, [-100, 0, 100], null]], [['di'], ['di', 'honghu', 'kahu']]]);
   eq(n + ': the discarder loses 100 to each winner: 200 in all', [r.pays, r.dealer], [[-200, 100, 100], 1]);
   eq(n + ': both winners are on 100: the match is over and settles by the formula it always had (tens, less the lowest, 3 × own − everybody\'s sum)', [r.g.matchOver(), r.g.settleMatch()], [true, { hu: [-200, 100, 100], a: [0, 300, 300], final: [-600, 300, 300] }]);

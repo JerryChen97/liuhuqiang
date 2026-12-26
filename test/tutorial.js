@@ -236,14 +236,14 @@ const TERMS = [
   { term: '闲家', at: 'priority#6', def: /闲家（不是庄家的人）/ }
 ];
 // 开局页（ui.js startHtml）上的开关，按画的顺序：[data-act, 短名]。短名取标签里括号中的（“别人打出的牌也能胡（放炮）：开”→ 放炮），没有括号取冒号前面的
-const SW_WANT = [['fang', '放炮'], ['must', '放炮必胡'], ['multi', '一炮多响'], ['ming', '打明跑'], ['paoauto', '跑牌自动进行']];
+const SW_WANT = [['fang', '放炮'], ['must', '放炮必胡'], ['multi', '一炮多响'], ['cap', '放炮封顶'], ['ming', '打明跑'], ['paoauto', '跑牌自动进行']];
 const MULTI_ONLY_WITH_FANG = /\(U\.fang \? '<button class="chip tog" data-act="multi"[^\n]*?<\/button>' : ''\)/.test(UI);          // 一炮多响开关也写在 (U.fang ? '<button …>' : '') 里
 const MUST_ONLY_WITH_FANG = /\(U\.fang \? '<button class="chip tog" data-act="must"[^\n]*?<\/button>' : ''\)/.test(UI);          // 必胡开关写在 (U.fang ? '<button …>' : '') 里：放炮关着不画
 const PIT_THINGS = [['自己打出或翻出的牌', '臭牌'], ['放过的牌（这两种叫臭牌）', '臭牌'], ['吃牌时手里有同一张（比牌）', '比牌'], ['放过的胡（过胡）', '过胡'], ['没牌可打（死手）', '死手']];          // 第 6 课第 1 步列的五件事，和它对应的练习步标题冒号前面的词
-const START_SW = Array.from(UI.matchAll(/data-act="(\w+)" role="switch" aria-checked="' \+ U\.\w+ \+ '">([^：']+)：/g)).map((m) => [m[1], (m[2].match(/（([^）]+)）/) || [0, m[2]])[1]]);
+const START_SW = Array.from(UI.matchAll(/data-act="(\w+)" (?:role="switch" aria-checked="' \+ U\.\w+ \+ '"|aria-label="放炮封顶 [^>]*)>([^：']+)：/g)).map((m) => [m[1], (m[2].match(/（([^）]+)）/) || [0, m[2]])[1]]);
 // FACT 自己的 text（课里不显示，是“这条断言说什么”的记录，出处的核对按它来）：关键的短语要钉住。例如把 startsw 的 text 里“放炮必胡”改成“翻醒”，以前没有任何检查读它
 const FACT_TEXT = {
-  startsw: { must: [new RegExp(SW_WANT.map((x) => x[1]).join('、') + '五项'), /放炮必胡只在放炮开着时才有，一炮多响也是/, /跑牌自动进行和放炮无关/, /选玩法时五项回到该玩法的默认值/], not: [/三项|四项|六项/, /翻醒/] },
+  startsw: { must: [new RegExp(SW_WANT.map((x) => x[1]).join('、') + '六项'), /放炮必胡只在放炮开着时才有，一炮多响也是/, /放炮封顶也是而且只有冷江有，在 100 和 200 之间换/, /跑牌自动进行和放炮无关/, /选玩法时六项回到该玩法的默认值/], not: [/三项|四项|五项/, /翻醒/] },
   ownfirst: { must: [/翻牌的人自己必须偎或提（手里有一对或三张，或桌上已经偎着）/, /他先看自己胡不胡，不胡就马上偎、提/, /别人哪怕能胡这张牌，也不被问胡（碰、吃也不问）/], not: [] },
   duijia: { must: [/四人局里坐在你对面的人（座位隔一个）/, /三人局没有对家/], not: [] },
   musthu: { must: [/开着时，别人打出的牌你能胡就直接胡，不问你/, /牌墩翻出的牌还是问/], not: [] },
@@ -979,6 +979,7 @@ Object.assign(CHECKS, {
       ['卡胡: exactly 20 胡 counts double', mtOf('卡胡', PLAIN6, 20, null, 6), ['kahu'], ['卡胡'], 40]
     ];
     for (const [what, got, ids, shown, x] of cases) eq('ljmtnet ' + what, [got.ids, got.shown, got.x], [ids, shown, x]);
+    eq('ljmtnet 地胡 with 乌胡: 100 with 放炮封顶 100, 200 with 200', [100, 200].map((paoCap) => mtOf('地胡', BLK, 17, { src: 'discard', di: true, paoCap }, 0).x), [100, 200]);
   },
   async ljmatch() {          // 胡息一局一局累计；有人满 100 胡就结算（99 还不结算）
     eq('ljmatch: the match target of 冷江 is 100', E.MODES.lengjiang.matchTarget, 100);
@@ -1033,19 +1034,19 @@ Object.assign(CHECKS, {
       const rest = []; left.forEach((n, t) => { for (let k = 0; k < n; k++) rest.push(t); });
       hs.forEach((h) => { for (let k = 0; h.length < 20; k = (k + 7) % rest.length) if (h.filter((x) => x === rest[k]).length < 2) h.push(rest.splice(k, 1)[0]); });
       const order = [], ev = []; for (let k = 0; k < 20; k++) for (const h of hs) order.push(h[k]);
-      const STOP = new Error('stop'), g = new E.Game({ askHu: async () => hu, askPeng: async () => false, askChi: async () => null, askDiscard: async () => tl(out)[0], event: async (type, d) => { ev.push(type + (d.p == null ? '' : d.p)); if (type === 'drop') throw STOP; } }, { mode: 'lengjiang' });
+      const STOP = new Error('stop'), g = new E.Game({ askHu: async () => hu, askPeng: async () => false, askChi: async () => null, askDiscard: async () => tl(out)[0], event: async (type, d) => { ev.push(type + (d.p == null ? '' : d.p)); if (type === 'drop') throw STOP; } }, { mode: 'lengjiang', paoCap: 100 });
       g.dealer = 0; g.rng = stackedRandom(order.concat(tl(c0), rest, tl(last))); let r = null; try { r = await g.playRound(); } catch (e) { if (e !== STOP) throw e; }
       return [ev.filter((x) => !/^(deal|meld)/.test(x)), r && r.winner, r && r.mingtang.names[0].name, r && r.pays]; };
     eq('ljbu: the dealer draws the last card of the deck and wins on it: 天胡 100', await play([TI, '', ''], '九', '九', true, '九'), [['buzhang0', 'win'], 0, '天胡', [100, 0, 0]]);
     eq('ljbu: the dealer does not win on it: it discards the first card', await play([TI, '', ''], '九', '玖', false, '玖'), [['buzhang0', 'discard0', 'drop0'], null, null, null]);
     eq('ljbu: a non-dealer draws, waits, and wins on the dealer\'s first discard: 地胡 100', await play(['玖', TX, ''], '九', '玖', true, '玖'), [['buzhang1', 'discard0', 'win'], 1, '地胡', [-100, 100, 0]]);
   },
-  async ljpay() {          // 放炮的人扣的和胡牌的人得的一样；自摸或胡别人翻出的牌，别人不扣
+  async ljpay() {          // 放炮的人扣的和胡牌的人得的一样，最多到放炮封顶（100 或 200，局里选）；自摸或胡别人翻出的牌，别人不扣
     const one = { groups: [Gp('seq', '一二三', 3)].concat(BLK.slice(0, 6)), hu: 17, card: 0 }, block = (hu) => ({ groups: [Gp('kan', '二二二', 3)].concat(BLK.slice(0, 6)), hu, card: 1 });
-    const run = async (h, src, from) => { const g = new E.Game(noop, { mode: 'lengjiang' }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7; return g.win(1, h, src, from); };
+    const run = async (h, src, from, paoCap) => { const g = new E.Game(noop, { mode: 'lengjiang', paoCap: paoCap || 100 }); g.deck = [5, 6, 7]; g.dealer = 0; g.nDiscards = 7; return g.win(1, h, src, from); };
     eq('ljpay: a win on a discard, 一点珠 17 × 2 = 34: the winner gets 34, the discarder loses 34, the third seat nothing', (await run(one, 'discard', 2)).pays, [0, 34, -34]);
     eq('ljpay: 一块匾 on a discard, 17 胡: the discarder loses the doubled number', (await run(block(17), 'discard', 2)).pays, [0, 34, -34]);
-    eq('ljpay: 一块匾 on a discard, 51 胡: the winner gets 102, the discarder loses 102', (await run(block(51), 'discard', 2)).pays, [0, 102, -102]);
+    eq('ljpay: 一块匾 on a discard, 51 胡 = 102: 放炮封顶 200 leaves it, 100 cuts it to 100 for both', [(await run(block(51), 'discard', 2, 200)).pays, (await run(block(51), 'discard', 2, 100)).pays], [[0, 102, -102], [0, 100, -100]]);
     eq('ljpay: 自摸 (17 × 2 × 2 = 68): nobody pays', (await run(one, 'self', 1)).pays, [0, 68, 0]);
     eq('ljpay: a win on another player\'s flip (17 × 2 = 34): nobody pays', (await run(one, 'flip', 2)).pays, [0, 34, 0]);
   }
@@ -1172,6 +1173,9 @@ Object.assign(CHECKS, {
     // 一炮多响：开关画在放炮必胡后面、也只在放炮开着时画；初值取 MODES（祁东开、冷江关），点一下翻自己的值，开始时传给引擎；引擎按局收这一项
     eq('startswitches: the 一炮多响 switch: drawn only while 放炮 is on, starts at MODES, flips its own value, is handed to the engine', [/\(U\.fang \? '<button class="chip tog" data-act="multi" role="switch" aria-checked="' \+ U\.multi \+ '">一炮多响：' \+ \(U\.multi \? '开' : '关'\) \+ '<\/button>' : ''\)/, /const swOf = \(id\) => \(\{[^}]*\bmulti: !!MODES\[id\]\.multiHu\b[^}]*\}\)/, /act === 'multi'\) \{ U\.multi = !U\.multi;/, /new Game\(io, \{[^}]*\bmultiHu: U\.multi\b[^}]*\}\)/].map((re) => re.test(UI)), [true, true, true, true]);
     eq('startswitches: 一炮多响 is on in 祁东 and off in 冷江, and a game takes the option', [E.MODES.qidong.multiHu, E.MODES.lengjiang.multiHu, new E.Game({}, { mode: 'qidong' }).multiHu, new E.Game({}, { mode: 'lengjiang' }).multiHu, new E.Game({}, { mode: 'lengjiang', multiHu: true }).multiHu, new E.Game({}, { mode: 'qidong', multiHu: false }).multiHu], [true, false, true, false, true, false]);
+    // 放炮封顶：画在一炮多响后面，放炮开着、玩法有这一项（冷江）时才画；初值取 MODES，点一下在 100 和 200 之间换，开始时传给引擎
+    eq('startswitches: the 放炮封顶 chip: drawn only while 放炮 is on and the rule set has it, starts at MODES, changes between 100 and 200, is handed to the engine', [/\(U\.fang && U\.cap \? '<button class="chip tog" data-act="cap" [^\n]*>放炮封顶：' \+ U\.cap \+ '<\/button>' : ''\)/, /const swOf = \(id\) => \(\{[^}]*\bcap: MODES\[id\]\.paoCap \|\| 0 \}\)/, /act === 'cap'\) \{ U\.cap = U\.cap === 100 \? 200 : 100;/, /new Game\(io, \{[^}]*\bpaoCap: U\.cap \|\| null\b[^}]*\}\)/].map((re) => re.test(UI)), [true, true, true, true]);
+    eq('startswitches: 放炮封顶 is 冷江\'s alone, and a game takes the option', ['paoCap' in E.MODES.qidong, [100, 200].indexOf(E.MODES.lengjiang.paoCap) >= 0, [100, 200].map((v) => new E.Game({}, { mode: 'lengjiang', paoCap: v }).paoCap)], [false, true, [100, 200]]);
     eq('startswitches: starting hands all three to the engine', /new Game\(io, \{[^}]*\bhuDiscard: U\.fang\b[^}]*\bmustHuDiscard: U\.must\b[^}]*\bmingPao: U\.ming\b[^}]*\}\)/.test(UI), true);
     // 第四个开关（FACT startsw 的文字说“跑牌自动进行和放炮无关”）：它接在打明跑后面，是页面里的一段普通字符串，不在放炮必胡那样的 (U.fang ? … : '') 里面
     eq('startswitches: the 跑牌自动进行 switch is drawn whatever 放炮 says (a plain piece of the page after 打明跑, not inside a (U.fang ? … : \'\'))', /data-act="ming" role="switch"[^\n]*<\/button>' \+\s*(?:\/\/[^\n]*\s*)*'<button class="chip tog" data-act="paoauto"/.test(UI), true);
@@ -1328,7 +1332,7 @@ function checkSceneWords() {
 // 开局页的四个开关（ui.js）、FACT startsw 的文字、第二层“放炮、翻醒、打明跑”那一步列的开关、冷江课指向的开关：不多不少，顺序也一样
 function checkSwitchText() {
   const names = SW_WANT.map((x) => x[1]);
-  eq('start page: the switches drawn in ui.js (data-act, short name), in the order they are drawn: exactly these five, not more and not fewer', START_SW, SW_WANT);
+  eq('start page: the switches drawn in ui.js (data-act, short name), in the order they are drawn: exactly these six, not more and not fewer', START_SW, SW_WANT);
   eq('start page: 翻醒 is not one of the switches', names.indexOf('翻醒'), -1);
   const modes = TU.LESSONS2.find((x) => x.id === 'modes'), body = TU.fmt(modes.steps[2].text.join('')), m = body.match(new RegExp('开局页能改的开关(?:有(' + NUM_RE + ')个)?：([^；。]*)；翻醒不能改'));
   if (!m) fail('modes#3', 'it must say what the start page lets you change: "开局页能改的开关：…；翻醒不能改"');
@@ -1369,7 +1373,7 @@ function checkFactText() {
   const NEW_LEN = ['melds', 'priority', 'pitfalls'];          // 第 4 课起：标题加正文（不含空白）不超过 150（第 3 课有一步是 152，老的那一步按正文 150 量）
   const FACT_NUMS = { xing: ['1'], weiting: ['1'], score: ['6', '8', '1', '3', '5', '2'],          // 祁东的囤 × 番：每醒 1 囤；6 到 8 胡 1 囤、每多 3 胡、5 / 3 / 2 番
     deck80: ['80', '20', '10', '4'], win15: ['5'], hutable: ['3', '6', '0'], mj13: ['13', '14'],
-    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_mt_net: ['200'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、当地打法的算例
+    lj_mt2: ['10', '12'], lj_mt100: ['13', '100'], lj_mt_net: ['200'], lj_pay: ['100', '200'], lj_match: ['100'], lj_peel: ['100', '30', '40', '130', '80', '50'], lj_fine: ['30', '10'] };      // 冷江的名堂和结算：红字 10 到 12 张、13 张起、算 100、当地打法的算例
   for (const l of L.concat(TU.LESSONS2)) {
     if (!l.title || !l.blurb || !Array.isArray(l.steps) || l.steps.length < 3) fail('lesson ' + l.id, 'title/blurb/steps');
     if (l.layer === 2 && l.steps.length > 6) fail('lesson ' + l.id, 'a layer-2 lesson has at most 6 steps, this one has ' + l.steps.length);

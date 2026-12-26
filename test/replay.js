@@ -24,7 +24,7 @@ function pickOpts(r) {
   if (r() < 0.3) o.mingPao = false;
   if (r() < 0.15) o.huDiscard = false;
   if (r() < 0.2) o.dealerDoubleTiDraw = true;
-  if (mode === 'lengjiang' && r() < 0.3) o.huangPenalty = 10;
+  if (mode === 'lengjiang') { const x = r(); if (x < 0.3) o.huangPenalty = 10; if (x * 10 % 1 < 0.5) o.paoCap = 200; }      // one number for both: the games before 放炮封顶 came in stay the ones picked
   return o;
 }
 // what the game looks like after an event: every hand, meld, discard and score, the deck and the card on the table
