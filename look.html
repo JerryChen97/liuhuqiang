@@ -2,7 +2,7 @@
 <meta charset="utf-8"><title>look</title>
 <!-- Not part of the game: lays the game out several times side by side, each with a hand-set table and a card on it for one seat, to look at a layout.
      ?w=390&h=844&n=4&t=mid&p=3,2,1,0&at=<commit>,<commit>  (at: "." is this copy; one row per commit) -->
-<style>body{margin:0;background:#fff;font:14px sans-serif}.r{display:flex;gap:10px;margin:0 0 8px}iframe{border:0;display:block}</style>
+<style>body{margin:0;background:#fff;font:14px sans-serif}.r{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 8px}iframe{border:0;display:block}</style>
 <body><script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.get(k) || d;
 const w = +g('w', 390), h = +g('h', 844), n = +g('n', 4), t = g('t', 'mid'), seats = g('p', n === 3 ? '2,1,0' : '3,2,1,0').split(',').map(Number), src = g('src', 'flip');
