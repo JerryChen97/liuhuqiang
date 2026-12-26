@@ -12,7 +12,7 @@
 //  6. The tutorial (lessons): every step of every lesson: the text and the scene can be read whole (each scrolls by itself when it is too tall), the buttons never move out of view.
 //  7. Whole rounds through real taps (rounds).
 'use strict';
-const LAND = [[844, 390], [932, 386], [740, 312], [640, 360]], LAND_TAP = 420;
+const LAND = [[844, 390], [932, 386], [740, 312], [640, 360]], LAND_TAP = 600;          // LAND_TAP: the bar of the deep stack gate (DEEP_MIN in test/ui.js)
 // ---- in the page ----
 function landTable(o) {
   const N = G.n, me = G.players[0], full = o.table === 'full', M = N === 3 ? 7 : 5;
@@ -80,17 +80,17 @@ function landRead(tap) {
   if (pills.length !== N - 1) bad(pills.length + ' names');
   if (mid(L)[0] > W * 0.2 || mid(R)[0] < W * 0.8) bad('上家 and 下家 do not sit left and right: ' + say(L) + ' / ' + say(R));
   if (N === 4 && (Math.abs(mid(pills[1])[0] - W / 2) > W * 0.25 || pills[1].t > 40)) bad('对家 does not sit at the top: ' + say(pills[1]));
-  const path = q('.ln path'), p = G.cur ? G.cur.p : -1;
+  const path = q('.ln path'), p = G.cur && !U.flipHid ? G.cur.p : -1;
   if (cards.length !== (p < 0 ? 0 : 1) || path.length !== cards.length) bad(cards.length + ' cards and ' + path.length + ' gold shapes on the table');
   if (c) {
     const b = box(c), [x, y] = mid(b), has = (a) => path[0].isPointInFill(new DOMPoint(a[0], a[1])), side = curSide(); out.at = [side, Math.round(x), Math.round(y)];
     if (side === 'left' ? x > W / 3 : side === 'right' ? x < W * 2 / 3 : Math.abs(x - W / 2) > 30 || (side === 'top' ? y > H / 4 : y < H * 0.4)) bad('the card of ' + side + ' lies at ' + out.at);
     if ([[b.l, b.t], [b.r, b.t], [b.l, b.b], [b.r, b.b]].some((a) => !has(a))) bad('the gold shape does not hold the card');
-    const order = N === 3 ? [2, 1] : [3, 2, 1], hand = uni(q('.fan .s')); hand.b = hand.t + 60;
+    const order = N === 3 ? [2, 1] : [3, 2, 1], fan = q('.fan .s'), hand = fan.length ? uni(fan) : null; if (hand) hand.b = hand.t + 60;
     order.forEach((o, i) => { if (has(mid(pills[i])) !== (o === p)) bad('the gold shape of seat ' + p + ' and the name of seat ' + o); });
     order.concat(0).forEach((o, i) => { if (G.players[o].discards.length && has(mid(uni(q('.t', discs[i])))) !== (o === p)) bad('the gold shape of seat ' + p + ' and the discards of seat ' + o); });
     let at = 0; for (const o of N === 3 ? [2, 1, 0] : [3, 2, 1, 0]) for (let m = 0; m < G.players[o].melds.length; m++) if (has(mid(uni([...melds[at++].children]))) !== (o === p)) bad('the gold shape of seat ' + p + ' and meld ' + m + ' of seat ' + o);
-    if (has(mid(hand)) !== (p === 0)) bad('the gold shape of seat ' + p + ' and the hand');
+    if (hand && has(mid(hand)) !== (p === 0)) bad('the gold shape of seat ' + p + ' and the hand');
     if (msg.concat(ting).some((e) => has(mid(box(e))))) bad('the gold shape holds the message');
   }
   return out;
@@ -115,4 +115,150 @@ async function landTables(ev, fail, tag, N) {
   await ev(function () { U.auto = true; delete G.ting; });
   return sum;
 }
-module.exports = { LAND, LAND_TAP, landTable, landRead, landTables };
+// ---- in the page: a page over the table (start page, 存档, result) ----
+function landPanel(sel) {
+  const p = document.querySelector('#stage .ov .panel'), out = []; if (!p) return ['there is no page'];
+  const R = (e) => e.getBoundingClientRect(), r = R(p), sb = p.querySelector('.spb, .mrb') || p, btn = p.querySelector(sel);
+  if (r.left < 4 || r.top < 4 || r.right > innerWidth - 4 || r.bottom > innerHeight - 4) out.push('the page leaves the screen: ' + [r.left, r.top, r.right, r.bottom].map(Math.round));
+  if (p.scrollWidth > p.clientWidth + 1 || sb.scrollWidth > sb.clientWidth + 1) out.push('the page scrolls sideways');
+  for (const e of p.querySelectorAll('*')) { const a = R(e); if (a.width && (a.left < r.left - 1 || a.right > r.right + 1)) { out.push('"' + e.textContent.slice(0, 10) + '" is wider than the page'); break; } }
+  sb.scrollTop = 0; if (R(sb.firstElementChild).top < R(sb).top - 1) out.push('the top of the page cannot be reached');
+  sb.scrollTop = 1e5; if (R(sb.lastElementChild).bottom > R(sb).bottom + 1) out.push('the foot of the page cannot be reached');
+  if (!btn) out.push('no button ' + sel); else { btn.scrollIntoView({ block: 'nearest' }); const b = R(btn), h = document.elementFromPoint((b.left + b.right) / 2, (b.top + b.bottom) / 2); if (b.top < r.top || b.bottom > r.bottom + 1 || !h || !(h === btn || btn.contains(h))) out.push('the button ' + sel + ' cannot be reached'); }
+  return out;
+}
+// ---- in the page: one step of a lesson, or the list of lessons ----
+function landLesson() {
+  const tut = document.getElementById('tut'), out = [], R = (e) => e.getBoundingClientRect(), q = (s) => [...tut.querySelectorAll(s)].filter((e) => R(e).width), hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+  if (tut.className !== 'tut ph ld') out.push('the layer is "' + tut.className + '"');
+  // text and buttons in screen pixels, the limits of test/ui-tutorial.js
+  for (const e of q('*')) { if (e.closest('.tz, .fan, .s, .t')) continue; const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('').replace(/\s/g, ''); if (!own) continue; const px = parseFloat(getComputedStyle(e).fontSize) * U.k; if (px < (own.length >= 8 ? 12 : 10) - 0.05) out.push('"' + own.slice(0, 8) + '" is only ' + px.toFixed(1) + ' px'); }
+  for (const b of q('button:not(.s)')) { const r = R(b); if (Math.min(r.width, r.height) < 40) out.push('the button ' + b.textContent + ' is only ' + Math.round(r.width) + 'x' + Math.round(r.height)); }
+  const seen = (e, box, what) => { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = R(e), b = R(box); if (r.left < b.left - 1 || r.right > b.right + 1 || (r.height <= b.height && (r.top < b.top - 1 || r.bottom > b.bottom + 1))) out.push(what + ' cannot be brought into view: ' + [r.left, r.top, r.right, r.bottom].map(Math.round) + ' in ' + [b.left, b.top, b.right, b.bottom].map(Math.round)); };
+  const whole = (box, what) => { const k = [...box.children].filter((e) => R(e).width); box.scrollTop = 0; if (k.length && R(k[0]).top < R(box).top - 1) out.push('the top of the ' + what + ' cannot be reached'); box.scrollTop = 1e5; if (k.length && R(k[k.length - 1]).bottom > R(box).bottom + 1) out.push('the foot of the ' + what + ' cannot be reached'); if (box.scrollWidth > box.clientWidth + 1 && what !== 'scene') out.push('the ' + what + ' scrolls sideways'); box.scrollTop = 0; };
+  const list = q('.tlist')[0]; if (list) { whole(list, 'list'); for (const e of list.children) seen(e, list, 'the row "' + e.textContent.slice(0, 8) + '"'); list.scrollTop = 0; return out; }
+  const card = q('.tcard')[0], scene = q('.tscene')[0], bars = q('.tbar').concat(q('.tnav'), q('.tnh'));
+  [card, scene].concat(bars).forEach((a, i, all) => { const r = R(a); if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) out.push(a.className + ' leaves the screen'); all.slice(i + 1).forEach((b) => { if (hit(r, R(b))) out.push(a.className + ' lies on ' + b.className); }); });
+  for (const b of q('.tbar button, .tnav button')) { const r = R(b), h = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); if (!b.disabled && !(h && (h === b || b.contains(h)))) out.push('the button ' + b.textContent + ' is covered'); }
+  whole(card, 'text'); whole(scene, 'scene');
+  const items = q('.tsc > *'), parts = items.concat(q('.tacts button, .tplay, .tg, .tcr, .tmc, .ttab td, .ttab th'));
+  parts.forEach((e) => seen(e, scene, 'the part "' + (e.textContent.slice(0, 8) || e.className) + '" of the scene'));
+  items.concat(q('.fan .s')).forEach((a, i, all) => { if (i < items.length) all.slice(i + 1).forEach((b) => { if (hit(R(a), R(b)) && !(b.matches('.s') && R(b).top + 8 > R(a).bottom)) out.push('"' + a.textContent.slice(0, 8) + '" lies on "' + b.textContent.slice(0, 8) + '"'); }); });
+  for (const e of q('.fan .s')) { const r = R(e), b = R(scene); if (r.left < b.left - 1 || r.right > b.right + 1) out.push('a card of the hand is cut at the side'); }
+  scene.scrollTop = 0; return out;
+}
+// a point where a tap really lands on the element (the cards of a hand lie on each other), after scrolling it into view
+function landPoint(sel) {
+  const e = document.querySelector(sel); if (!e) return null; if (e.closest('#tut')) (e.closest('.tfanbox') || e).scrollIntoView({ block: 'nearest' });
+  const r = e.getBoundingClientRect(), on = (x, y) => { const h = document.elementFromPoint(x, y); return h && (h === e || e.contains(h)); };
+  for (let y = r.top + 3; y < Math.min(r.bottom, innerHeight - 6); y += 3) for (let x = Math.max(3, r.left + 3); x < r.right; x += 3) if (on(x, y) && on(x + 5, y + 5)) return [x + 2, y + 2];
+  return null;
+}
+const SEED = '(()=>{let s=20261226;Math.random=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}})()';
+// t: { URL, OUT, fail, COLLECT_WINS, MH, MH_PLAY, RESULT_STRESS } of test/ui.js
+async function land(browser, name, t) {
+  const { fail } = t, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const open = async (w, h, tag, mode, frozen) => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 }), pg = await ctx.newPage();
+    pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message)); await pg.addInitScript(SEED); await pg.goto(t.URL); await pg.waitForTimeout(300);
+    const tapAt = async (sel) => { const at = await pg.evaluate(landPoint, sel); if (!at) return fail(tag, 'nothing to tap at ' + sel); await pg.touchscreen.tap(at[0], at[1]); await pg.waitForTimeout(40); };
+    if (mode) { await tapAt('[data-mode=' + mode + ']'); if (frozen) await pg.evaluate('window.__ev = io.event; io.event = () => new Promise(() => {})'); await tapAt('[data-act=start]'); }
+    return { ctx, pg, tapAt, shot: (what) => pg.screenshot({ path: t.OUT + '/' + name + '-land-' + w + 'x' + h + '-' + what + '.png' }) };
+  };
+  for (const [w, h] of LAND) for (const mode of ['qidong', 'lengjiang']) {
+    const N = mode === 'qidong' ? 4 : 3, tag = name + ' landscape ' + w + 'x' + h + ' ' + mode, { ctx, pg, tapAt, shot } = await open(w, h, tag, mode, true);
+    // 1. the table
+    const sum = await landTables((f, a) => pg.evaluate(f, a), fail, tag, N);
+    await pg.evaluate(landTable, { table: 'mid', own: 2, p: N - 1, hint: true }); await shot(mode + '-table');
+    // 4. the flights
+    for (let p = 0; p < N; p++) {
+      await pg.evaluate(landTable, { table: 'mid', own: 2, p: (p + 1) % N });
+      const f = await pg.evaluate((p) => { const pl = G.players[p], st = document.getElementById('stage'); pl.hand[12] = 2; render(); U.mc = G.players.map((x) => x.melds.length); pl.hand[12] = 0; pl.melds.push({ kind: 'peng', t: 12, cards: [12, 12, 12], hu: 3 }); G.cur = null; window.__ev('meld', { p, kind: 'peng', c: 12 });
+        const order = G.n === 3 ? [2, 1, 0] : [3, 2, 1, 0]; let at = -1; for (const o of order) { at += G.players[o].melds.length; if (o === p) break; }
+        const want = [...st.querySelectorAll('.mt')].filter((m) => m.children.length)[at], fly = [...st.querySelectorAll('.t')].filter((e) => e.getAnimations().length), box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top].map(Math.round); };
+        const own = fly.every((e) => want.contains(e)); fly.forEach((e) => e.getAnimations().forEach((a) => a.finish())); const end = fly.map(box); render(); const rest = [...st.querySelectorAll('.mt')].filter((m) => m.children.length)[at]; return { n: fly.length, own, end, rest: [...rest.querySelectorAll('.t')].map(box) }; }, p);
+      if (f.n !== 3 || !f.own || !same(f.end, f.rest)) fail(tag, 'a 碰 of seat ' + p + ': want its three tiles to fly to the seat\'s last meld: ' + JSON.stringify(f));
+    }
+    // 2. the buttons
+    const got = async (what, o, taps, want) => {
+      await pg.evaluate((x) => { window.__got = 'nothing'; void x; }); await pg.evaluate(landTable, Object.assign({ table: 'mid', own: 2 }, o)); if (o.plans) await pg.evaluate((n) => { U.pending.plans = Array.from({ length: n }, (_, i) => [[12, 13 + i, 14 + i]]); render(); }, o.plans);
+      for (const s of taps) { if (s === 'wait') await shot(mode + '-choose'); else await tapAt(s); } const g = await pg.evaluate('window.__got'); if (!same(g, want)) fail(tag, what + ': the answer is ' + JSON.stringify(g) + ', want ' + JSON.stringify(want));
+    };
+    for (const q of ['hu', 'peng', 'pao']) { await got(q, { p: 1, ask: q }, ['[data-act=' + q + ']'], true); await got(q + ', 过', { p: 1, ask: q }, ['[data-act=pass]'], false); }
+    await got('吃 one way', { p: N - 1, ask: 'chi' }, ['[data-act=chi]'], [[11, 12, 13], [11, 12, 13], [12, 13, 14]]);
+    await got('吃, 过', { p: N - 1, ask: 'chi' }, ['[data-act=pass]'], null);
+    await got('吃 the last of four ways', { p: N - 1, ask: 'chi', plans: 4 }, ['[data-act=chi]', 'wait', '[data-plan="3"]'], [[12, 16, 17]]);
+    await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' });
+    const card = await pg.evaluate("(()=>{const b=[...document.querySelectorAll('.fan button:not(:disabled)')],e=b[Math.floor(b.length/2)];return {sel:'.fan button[data-g=\"'+e.dataset.g+'\"][data-k=\"'+e.dataset.k+'\"]',t:+e.dataset.t}})()");
+    await got('a card, then 打出', { p: null, ask: 'discard' }, [card.sel, '[data-act=play]'], card.t);
+    await got('a card only', { p: null, ask: 'discard' }, [card.sel], 'nothing');
+    await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'");
+    { const at = await pg.evaluate(landPoint, card.sel); await pg.mouse.move(at[0], at[1]); await pg.mouse.down(); await pg.mouse.move(at[0], at[1] - 30, { steps: 3 }); await pg.mouse.move(at[0], at[1] - 60, { steps: 3 }); await pg.mouse.up(); if (await pg.evaluate('window.__got') !== card.t) fail(tag, 'a card swiped up is not played'); }
+    { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard', manual: true }); const lay = () => pg.evaluate('JSON.stringify([...document.querySelectorAll(".fan .s")].map((b)=>[b.dataset.g,b.dataset.t]))'), l0 = await lay();
+      await tapAt(card.sel); await tapAt('[data-act=arr-r]'); const l1 = await lay(); await tapAt('[data-act=arr-l]'); const l2 = await lay(); await tapAt('[data-act=tidy]'); const l3 = await lay();
+      if (l1 === l0 || l2 === l1 || l3 !== l0) fail(tag, '手动理牌: ▶ ' + (l1 !== l0) + ', ◀ ' + (l2 !== l1) + ', 整理一下 back to the first layout ' + (l3 === l0)); await pg.evaluate('setAuto(true); render()'); }
+    { const say = () => pg.evaluate("document.querySelector('[data-act=fast]').textContent"), a = await say(); await tapAt('[data-act=fast]'); if (a === await say()) fail(tag, 'the chip 速度 does not answer'); }
+    // 5. turning the phone in the middle of a question
+    await pg.evaluate(landTable, { table: 'mid', own: 2, p: N - 1, ask: 'chi' });
+    const st = async (cw, ch, cls) => { await pg.setViewportSize({ width: cw, height: ch }); await pg.waitForTimeout(120); const s = await pg.evaluate('(()=>{const s=__app.state();delete s.phone;delete s.flying;return [JSON.stringify(s),document.getElementById("stage").className,scrollX+scrollY]})()'); if (s[1] !== cls || s[2]) fail(tag, 'turned to ' + cw + 'x' + ch + ': the stage is "' + s[1] + '", scrolled by ' + s[2]); return s[0]; };
+    const s1 = await st(w, h, 'ph ld'), s2 = await st(h, w, 'ph'), s3 = await st(w, h, 'ph ld'); if (s1 !== s2 || s1 !== s3) fail(tag, 'turning the phone changed the game');
+    { const r = await pg.evaluate(landRead, LAND_TAP); for (const b of r.bad.slice(0, 4)) fail(tag, 'after turning back: ' + b); }
+    // 3. the pages over the table
+    const panel = async (what, sel) => { for (const b of await pg.evaluate(landPanel, sel)) fail(tag, what + ': ' + b); };
+    const wins = await pg.evaluate(t.COLLECT_WINS, mode);
+    for (const k of Object.keys(wins)) { await pg.evaluate((r) => { U.result = r; U.match = null; U.chooser = false; render(); }, wins[k]); await panel('result, ' + k, '[data-act=next]'); }
+    await shot(mode + '-result');
+    if (N === 3) { await pg.evaluate("setSeats(3);G=new Game(io,{mode:'lengjiang',xingBonus:1})"); await pg.evaluate(t.RESULT_STRESS); await panel('the fullest 冷江 result', '[data-act=next]'); await shot('lengjiang-settle'); }
+    await pg.evaluate("U.match=null;U.result={type:'huang',pays:Array(G.n).fill(0)};render()"); await panel('黄牌', '[data-act=next]');
+    await pg.evaluate(t.MH_PLAY, N === 4 ? { mode, hands: [t.MH.X, t.MH.A, t.MH.K, t.MH.B], from: 0 } : { mode, hands: [t.MH.X3, t.MH.L, t.MH.R], melds: { 2: [3, 4] }, from: 0, opts: { multiHu: true } }); await pg.evaluate('window.__mh'); await panel('一炮多响', '[data-act=next]');
+    await ctx.close();
+    console.log(tag, JSON.stringify(sum));
+  }
+  for (const [w, h] of LAND) {
+    const tag = name + ' landscape ' + w + 'x' + h, { ctx, pg, tapAt, shot } = await open(w, h, tag);
+    const panel = async (what, sel) => { for (const b of await pg.evaluate(landPanel, sel)) fail(tag, what + ': ' + b); };
+    for (const mode of ['qidong', 'lengjiang']) { await tapAt('[data-mode=' + mode + ']'); await panel('the start page, ' + mode, '[data-act=start]'); await panel('the start page, ' + mode, '[data-act=tutorial]'); }
+    await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0"); await shot('start');
+    await tapAt('[data-act=sv-open]'); await panel('存档', '[data-act=sv-close]'); await tapAt('[data-act=sv-close]');
+    // 6. the tutorial
+    await tapAt('[data-act=tutorial]'); const look = async (what) => { for (const b of (await pg.evaluate(landLesson)).slice(0, 3)) fail(tag, 'tutorial, ' + what + ': ' + b); };
+    await look('the list'); await shot('lessons');
+    const n = await pg.evaluate('TUT.lessons.map((l)=>l.steps.map((s)=>({type:s.type,confirm:!!s.confirm,answer:s.answer,target:(s.scene.find((x)=>x.target)||{}).target})))'); let steps = 0;
+    const SN = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
+    for (let i = 0; i < n.length; i++) {
+      await tapAt('#tut [data-tact=lesson][data-i="' + i + '"]');
+      for (let j = 0; j < n[i].length; j++) {
+        const s = n[i][j], what = 'lesson ' + (i + 1) + ' step ' + (j + 1), at = await pg.evaluate('TUT.state()'); if (at.li !== i || at.si !== j) { fail(tag, 'tutorial, want ' + what + ', the page is at ' + (at.li + 1) + '/' + (at.si + 1)); break; }
+        await look(what); steps++; if ((i === 0 && j === 5) || (i === 1 && j === 5) || (i === n.length - 1 && j === 1)) await shot('lesson' + (i + 1) + '-' + (j + 1));
+        if (s.type === 'press' || s.type === 'tap') {
+          const said = async (w2) => { const v = await pg.evaluate("(()=>{const f=document.querySelector('#tut .tfb'),c=document.querySelector('#tut .tcard');if(!f)return false;const r=f.getBoundingClientRect(),b=c.getBoundingClientRect();return r.top>=b.top-1&&r.bottom<=b.bottom+1})()"); if (!v) fail(tag, 'tutorial, ' + what + ': the words after ' + w2 + ' are not in view'); };
+          if (s.type === 'press') { const wrong = await pg.evaluate("[...document.querySelectorAll('#tut [data-tact=press]')].map((b)=>b.dataset.v)"); await tapAt('#tut [data-tact=press][data-v="' + wrong.find((v) => v !== s.answer) + '"]'); await said('a wrong button'); await tapAt('#tut [data-tact=press][data-v="' + s.answer + '"]'); }
+          else { await tapAt('#tut .fan button[data-t="' + SN.indexOf(s.target) + '"]'); if (s.confirm) await tapAt('#tut [data-tact=confirm]'); }
+          await said('the right answer'); if (!(await pg.evaluate('TUT.state().solved'))) { fail(tag, 'tutorial, ' + what + ': the right answer did not solve it'); break; }
+          await look(what + ' solved');
+        }
+        await tapAt('#tut [data-tact=next]');
+      }
+      const done = await pg.evaluate('TUT.state().screen'); if (done === 'done') { await look('the last page'); await tapAt('#tut [data-tact=list]'); } else if (done !== 'list') await tapAt('#tut [data-tact=list]');
+    }
+    await tapAt('#tut [data-tact=exit]'); if (await pg.evaluate("!!document.getElementById('tut')")) fail(tag, 'tutorial: 退出 does not close it');
+    await ctx.close(); console.log(tag, 'tutorial steps', steps);
+  }
+  // 7. whole rounds: every question is answered with a tap, and the table is read each time the player is asked
+  for (const [w, h, mode] of [[844, 390, 'lengjiang'], [640, 360, 'qidong'], [740, 312, 'lengjiang'], [932, 386, 'qidong']]) {
+    const tag = name + ' landscape ' + w + 'x' + h + ' ' + mode + ' round', { ctx, pg, tapAt } = await open(w, h, tag, mode, false); let rounds = 0, asks = 0, steps = 0; await pg.evaluate('U.fast = true');
+    for (; steps < 900 && rounds < 2; steps++) {
+      const s = await pg.evaluate('__app.state()');
+      if (s.screen === 'result') { for (const b of await pg.evaluate(landPanel, '[data-act=next]')) fail(tag, 'the result page: ' + b); rounds++; await tapAt('[data-act=next]'); }
+      else if (s.ask && !s.flying) {
+        asks++; const r = await pg.evaluate(landRead, LAND_TAP); for (const b of r.bad.slice(0, 3)) fail(tag, 'round ' + (rounds + 1) + ', ' + s.ask.type + ': ' + b);
+        if (s.ask.type === 'discard') { const c = s.ask.options[asks % s.ask.options.length]; await tapAt('.fan button[data-t="' + c + '"]:not(:disabled)'); await tapAt('[data-act=play]'); }
+        else { await tapAt('[data-act=' + (s.ask.type === 'peng' && asks % 3 === 0 ? 'pass' : s.ask.type) + ']'); if (await pg.evaluate('!!U.chooser')) await tapAt('[data-plan="0"]'); }
+      }
+      await pg.waitForTimeout(40);
+    }
+    if (rounds < 2) fail(tag, 'only ' + rounds + ' round(s) in ' + steps + ' steps');
+    await ctx.close(); console.log(tag, JSON.stringify({ rounds, asks, steps }));
+  }
+}
+module.exports = { land, LAND, LAND_TAP, landTable, landRead, landTables, landLesson, landPanel };

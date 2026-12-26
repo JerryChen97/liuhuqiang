@@ -58,6 +58,25 @@ async function land(W, D, row, w, h, n0) {
   try { const r = await mod.exports.landTables(ev, fail, '', n0); out.textContent = w + 'x' + h + ' n' + n0 + ' ' + JSON.stringify(r) + ' ' + n + ' problems\n' + Object.values(kinds).sort((a, b) => b[0] - a[0]).slice(0, +g('max', 14)).map((k) => k[0] + '× ' + k[1]).join('\n'); }
   catch (e) { out.textContent = 'stopped: ' + e.stack; }
 }
+// ?tut=1: walks every lesson with landLesson of test/ui-land.js in this frame; shot=<lesson>,<step>: stops there
+async function lessons(W, D, row, w, h) {
+  const mod = { exports: {} }; new Function('module', 'require', await (await fetch('test/ui-land.js')).text())(mod, () => ({}));
+  const out = document.createElement('pre'); out.style.cssText = 'white-space:pre-wrap;margin:0;font:12px monospace;max-width:800px'; row.appendChild(out);
+  const kinds = {}, X = mod.exports; let steps = 0; const look = (what) => { for (const m of W.eval('(' + X.landLesson + ')()')) { const k = m.replace(/-?[\d.]+/g, '#'); (kinds[k] = kinds[k] || [0, what + ': ' + m])[0]++; } };
+  const stop = g('shot', '').split(',').map(Number), $ = (s) => D.querySelector('#tut ' + s), SN = '一二三四五六七八九十壹贰叁肆伍陆柒捌玖拾';
+  try {
+    for (const sel of ['[data-act=start]', '[data-act=tutorial]']) for (const m of W.eval('(' + X.landPanel + ')(' + JSON.stringify(sel) + ')')) kinds['start ' + m] = [1, 'start page: ' + m];
+    W.eval('TUT.open()'); look('list');
+    const L = W.eval('TUT.lessons');
+    for (let i = 0; i < L.length; i++) { $('[data-tact=lesson][data-i="' + i + '"]').click();
+      for (let j = 0; j < L[i].steps.length; j++) { const st = L[i].steps[j]; look((i + 1) + '/' + (j + 1)); steps++; if (stop[0] === i + 1 && stop[1] === j + 1) return;
+        if (st.type === 'press') { $('[data-tact=press][data-v="' + st.answer + '"]').click(); look((i + 1) + '/' + (j + 1) + ' solved'); }
+        if (st.type === 'tap') { $('.fan button[data-t="' + SN.indexOf(st.scene.find((x) => x.target).target) + '"]').click(); if (st.confirm) $('[data-tact=confirm]').click(); look((i + 1) + '/' + (j + 1) + ' solved'); }
+        $('[data-tact=next]').click(); }
+      if (W.eval('TUT.state().screen') === 'done') { look('done'); $('[data-tact=list]').click(); } }
+  } catch (e) { kinds.stop = [1, 'stopped: ' + e.stack]; }
+  out.textContent = w + 'x' + h + ' steps ' + steps + ', kinds of problems ' + Object.keys(kinds).length + '\n' + Object.values(kinds).slice(0, +g('max', 14)).map((k) => k[0] + '× ' + k[1]).join('\n');
+}
 const runs = q.get('all') ? [3, 4].flatMap((m) => [[844, 390], [932, 386], [740, 312], [640, 360]].map((s) => [...s, m, 0])) : seats.map((p) => [w, h, n, p]);
 const label = g('label', '').split(','), one = q.get('one');      // label: a word over each version; one=1: all versions in one row
 let host = document.body; if (one) { host = document.createElement('div'); host.style.cssText = 'display:flex;gap:26px'; document.body.appendChild(host); }
@@ -69,6 +88,7 @@ g('at', '.').split(',').forEach((at, ix) => {
     const f = document.createElement('iframe'); f.width = w; f.height = h; row.appendChild(f); if (q.get('all')) f.style.cssText = 'position:absolute;left:0;top:3000px';
     f.onload = () => setTimeout(() => { const W = f.contentWindow, D = f.contentDocument;
       if (n === 3) D.querySelector('[data-mode=lengjiang]').click();
+      if (q.get('tut')) { lessons(W, D, row, w, h); return; }
       if (q.get('land')) { land(W, D, row, w, h, n); return; }
       if (q.get('auto')) { play(W, D, row); return; }
       W.eval('io.event = () => new Promise(() => {})'); D.querySelector('[data-act=start]').click();
