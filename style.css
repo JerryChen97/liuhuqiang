@@ -158,3 +158,5 @@ button.chip:focus-visible{outline:2px solid #E8B84A;outline-offset:2px}
 .g{display:block;width:1em;height:.94em;overflow:visible;fill:none;stroke:currentColor;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round}
 .t .g{display:inline-block;vertical-align:-.12em}
 .fsm{display:inline-flex;gap:2px;vertical-align:-.15em}.fsm .g{display:inline-block;width:.9em;height:.85em;stroke-width:3.6}
+/* preview: phone held sideways */
+.ld .modes{flex-direction:row}.ld .panel:not(.sp):not(.mr){max-height:calc(100% - 24px);box-sizing:border-box;overflow-y:auto}.ld .res{flex-direction:row}.ld .big{width:auto}
