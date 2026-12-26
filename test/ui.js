@@ -2716,7 +2716,8 @@ const BU_PLAY = ({ mode, dealer, rs, stop }) => {
   io.event = async (type, d) => { await ev(type, d); if (type === 'buzhang') { window.__bu.push(U.msg.replace(/<[^>]*>/g, '')); if (stop) await new Promise(() => {}); } };
   G.playRound();
 };
-const BU_READ = () => { const st = document.getElementById('stage').getBoundingClientRect(), box = document.querySelector('#stage [aria-live=polite]'), b = box.getBoundingClientRect(), at = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === box || box.contains(e)); };
+// (.tgp is the 听牌 box, which is announced too)
+const BU_READ = () => { const st = document.getElementById('stage').getBoundingClientRect(), box = document.querySelector('#stage [aria-live=polite]:not(.tgp)'), b = box.getBoundingClientRect(), at = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === box || box.contains(e)); };
   return { said: window.__bu, text: box.textContent, names: NAMES.slice(), whole: b.left >= st.left - 1 && b.right <= st.right + 1 && b.top >= st.top - 1 && b.bottom <= st.bottom + 1, cut: box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1,
     free: [[b.left + 12, b.top + 4], [b.right - 12, b.top + 4], [b.left + 12, b.bottom - 4], [b.right - 12, b.bottom - 4]].every(([x, y]) => at(x, y)),
     on: [...document.querySelectorAll('#stage .s')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1; }).length }; };
