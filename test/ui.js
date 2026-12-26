@@ -2689,6 +2689,57 @@ async function flyChecks(browser) {
   }
 }
 
+// ---- 起手补张 on the page (ONLY=lengjiang): the table says which card the player drew, and never which one a computer drew ----
+// Real rounds from a stacked deck (test/kit.js stackedDeck; its numbers are worked out here and handed to the page's game), each stopped where the check looks at it. A round is
+// { mode, dealer, hands (short ones are filled up), shown, last: the cards at the far end of the deck, the last one first (冷江 draws there), top: the next cards of the deck (祁东 draws there) }.
+// With 汉字 and with 数字 faces, whose longest name is VIII; the message box, with the question under it, is whole on the stage and touches no card.
+const BU_DP = '一一一一壹壹壹壹六七八陆柒捌三四五叁肆伍', BU_ROUNDS = [
+  { what: '冷江, the player is the dealer and can win on the drawn card', mode: 'lengjiang', dealer: 0, hands: [BU_DP, '', ''], shown: '九', last: '九', until: 'hu', names: ['九'], hint: '可以胡，21 胡息' },
+  { what: '冷江, the player is the dealer and cannot win', mode: 'lengjiang', dealer: 0, hands: [BU_DP, '', ''], shown: '九', last: '捌', until: 'discard', names: ['捌'], hint: '轮到你打牌' },
+  { what: '冷江, three 提: two cards, each named', mode: 'lengjiang', dealer: 0, hands: ['一一一一壹壹壹壹九九九九三四五叁肆伍陆柒', '', ''], shown: '六', last: '捌拾', until: 'discard', names: ['捌', '拾'], hint: '轮到你打牌' },
+  { what: '冷江, a computer is the dealer', mode: 'lengjiang', dealer: 1, hands: ['', BU_DP, ''], shown: '九', last: '玖', until: 'bu', names: [null] },
+  { what: '祁东, the player is no dealer: the next card of the deck', mode: 'qidong', dealer: 1, hands: ['三三三三叁叁叁叁五六七伍陆柒', '', '', ''], shown: '玖', top: '捌', until: 'bu', names: ['捌'] }
+];
+function buDeal(r) {
+  const kit = require('./kit.js'), n = ENGINE_MODES[r.mode].n, deal = ENGINE_MODES[r.mode].deal, left = Array(20).fill(4), hs = r.hands.map(kit.cards), shown = kit.cards(r.shown), top = kit.cards(r.top || ''), last = kit.cards(r.last || '');
+  [].concat(...hs, shown, top, last).forEach((t) => { left[t]--; });
+  // the other hands: no card three times, so nobody else has a 提 or a 坎
+  hs.forEach((h) => { for (let t = 0; h.length < deal; t = (t + 7) % 20) if (left[t] && h.filter((x) => x === t).length < 2) { h.push(t); left[t]--; } });
+  const order = []; for (let k = 0; k < deal; k++) for (let i = 0; i < n; i++) order.push(hs[i][k]);
+  const mid = []; left.forEach((k, t) => { for (let j = 0; j < k; j++) mid.push(t); });
+  const rng = kit.stackedDeck(order.concat(shown, top, mid, last.slice().reverse())); return Array.from({ length: 79 }, () => rng());
+}
+const BU_PLAY = ({ mode, dealer, rs, stop }) => {
+  setSeats(MODES[mode].n); U.started = true; U.result = null; U.match = null; U.pending = null; U.chooser = false; U.sel = null; U.lizhi = null; U.msg = ''; U.fast = true;
+  G = new Game(io, { mode }); G.dealer = dealer; G.rng = () => rs.shift(); window.__bu = [];
+  const ev = window.__buEv = window.__buEv || io.event;
+  io.event = async (type, d) => { await ev(type, d); if (type === 'buzhang') { window.__bu.push(U.msg.replace(/<[^>]*>/g, '')); if (stop) await new Promise(() => {}); } };
+  G.playRound();
+};
+// (.tgp is the 听牌 box, which is announced too)
+const BU_READ = () => { const st = document.getElementById('stage').getBoundingClientRect(), box = document.querySelector('#stage [aria-live=polite]:not(.tgp)'), b = box.getBoundingClientRect(), at = (x, y) => { const e = document.elementFromPoint(x, y); return !!e && (e === box || box.contains(e)); };
+  return { said: window.__bu, text: box.textContent, names: NAMES.slice(), whole: b.left >= st.left - 1 && b.right <= st.right + 1 && b.top >= st.top - 1 && b.bottom <= st.bottom + 1, cut: box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1,
+    free: [[b.left + 12, b.top + 4], [b.right - 12, b.top + 4], [b.left + 12, b.bottom - 4], [b.right - 12, b.bottom - 4]].every(([x, y]) => at(x, y)),
+    on: [...document.querySelectorAll('#stage .s')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1; }).length }; };
+async function buPages(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' 补张', { FACE_LABELS } = require('../faces.js');
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } });
+  for (const face of ['zh', 'intl']) for (const r of BU_ROUNDS) {
+    const what = r.what + (face === 'intl' ? ', 数字' : ''), pg = await ctx.newPage(); pg.on('pageerror', (e) => fail(tag, what + ': page error: ' + e.message));
+    await pg.goto(URL + '&faces=' + face); await pg.waitForTimeout(200);
+    await pg.evaluate(BU_PLAY, { mode: r.mode, dealer: r.dealer, rs: buDeal(r), stop: r.until === 'bu' });
+    const came = await pg.waitForFunction((u) => (u === 'bu' ? window.__bu.length > 0 : !!U.pending && U.pending.type === u), r.until, { timeout: 8000 }).then(() => true, () => false);
+    if (!came) { fail(tag, what + ': the round did not get to "' + r.until + '"'); await pg.close(); continue; }
+    const v = await pg.evaluate(BU_READ), who = v.names[r.names[0] === null ? r.dealer : 0], nm = (c) => (face === 'intl' ? FACE_LABELS[CARD_NAMES.indexOf(c)] : c);
+    const want = r.names.map((c) => who + '补张' + (c === null ? '' : '：' + nm(c)));
+    if (JSON.stringify(v.said) !== JSON.stringify(want)) fail(tag, what + ': the table says ' + JSON.stringify(v.said) + ', want ' + JSON.stringify(want));
+    if (v.text.indexOf(want[want.length - 1] + (r.hint || '')) !== 0) fail(tag, what + ': the message box reads ' + JSON.stringify(v.text) + ', want it to start with ' + JSON.stringify(want[want.length - 1] + (r.hint || '')));
+    if (!v.whole || v.cut || !v.free || v.on) fail(tag, what + ': the message box is not whole and free on the stage: ' + JSON.stringify({ whole: v.whole, cut: v.cut, free: v.free, cardsTouched: v.on }));
+    if (r.until !== 'bu' && face === 'intl') await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-buzhang-' + r.until + '-' + r.names.length + '.png') });
+    await pg.close();
+  }
+  await ctx.close();
+}
 // ---- 一炮多响 (ONLY=multi): the question, the table's line and the result page of a discard that several seats win ----
 // The positions are test/multihu.js's (the card is 三, the 醒 card 四; hands A 9 胡息, K 9 胡息 with 一点红 and two 四, B 15 胡息; 冷江 L 15 胡息, R 20 胡息 红胡 卡胡), played by the
 // page's own engine through its own io: G.react(discarder, 三, 'discard'), so the computers answer as they do in a game and the person is asked on the page.
@@ -3733,6 +3784,7 @@ async function savesChecks(browser) {
     if (part('zimo')) { await zimo(browser, 390, 700, true); await zimo(browser, 1280, 800, false); }
     if (part('results')) { for (const [w, h] of PHONES) await resultPages(browser, name, w, h, true); await resultPages(browser, name, 1280, 800, false); }
     if (part('lengjiang')) for (const mode of MODES_3P) {
+      if (mode === 'lengjiang') { for (const [w, h] of [[320, 568], [360, 640], [375, 620], [430, 932]]) await buPages(browser, name, w, h, true); await buPages(browser, name, 1280, 800, false); }
       for (const [w, h] of PHONES_3P) await phone(browser, name, w, h, mode);
       await desktop(browser, name, mode);
       if (mode === 'lengjiang') { await settleFlow(browser, name, 390, 700); await huangSentence(browser, name); }
