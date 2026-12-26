@@ -42,7 +42,7 @@ const RULE_STATUS = { 'deal-dealer': '未核对', 'win-threshold': '未核对', 
 const sortedStr = (cards) => cards.slice().sort((a, b) => a - b).map(nm).join('');
 
 // 写死的预期 ------------------------------------------------------------------------------------
-const MODES_WANT = { qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true, scoring: 'share' }, lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: false, scoring: 'fangpao' } };
+const MODES_WANT = { qidong: { n: 4, deal: 14, minHu: 6, huDiscard: true, xing: true, mingPao: true, scoring: 'share' }, lengjiang: { n: 3, deal: 20, minHu: 15, huDiscard: true, xing: false, mingPao: true, scoring: 'fangpao' } };
 const HU_WANT = { ti: [9, 12], pao: [6, 9], wei: [3, 6], peng: [1, 3], kan: [3, 6] };
 // 第 4 课（简报里的调研表，没有逐页核对）：表和免责小字在测试里写死一份；课里的表和小字必须和它一样
 const NET_NOTE_WANT = '据网上几个平台和文章的规则页整理，没有和当地的打法核对；同一个玩法各家写的也常对不上。';
@@ -1135,7 +1135,7 @@ Object.assign(CHECKS, {
 Object.assign(CHECKS, {
   async startswitches() {          // 开局页四个开关里的三个：放炮、放炮必胡、打明跑（第四个，跑牌自动进行，在 paochoice 里核对）。引擎按局收这三项；开局页怎么画、怎么传，读 ui.js 核对（浏览器里的点法在 test/ui.js）
     // 各玩法的默认值（写死）：点玩法按钮时三个开关回到这几个值；引擎里的 MODES 要和这里一致
-    const DEF = { qidong: { fang: true, must: false, ming: true }, lengjiang: { fang: true, must: false, ming: false } };
+    const DEF = { qidong: { fang: true, must: false, ming: true }, lengjiang: { fang: true, must: false, ming: true } };
     eq('startswitches: the rule sets this check knows', Object.keys(E.MODES).sort(), Object.keys(DEF).sort());
     for (const mode of Object.keys(DEF)) {
       const M = E.MODES[mode];
@@ -1627,7 +1627,7 @@ function checkFactText() {
     setTo('SWITCHES: modes#3 gives 一炮多响 by name only', ST('modes#3'), 3, sw(four.replace(MULTI, '、一炮多响')), checkSwitchText);
     setTo('SWITCHES: modes#3 gives 跑牌自动进行 by name only', ST('modes#3'), 3, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡，放炮开着才有这个开关）、一炮多响（也是）、打明跑、跑牌自动进行'), checkSwitchText);
     setTo('SPOTS: modes#3 says 放炮必胡 can always be changed', ST('modes#3'), 3, sw('放炮、放炮必胡（别人打出的牌能胡就必须胡，一直能改）、一炮多响（也是）、打明跑、跑牌自动进行（关掉就先问你跑不跑）'), checkSpots);
-    setTo('SPOTS: lengjiang#2 says 这几项 (翻醒 among them) can be changed with the switches', ST('lengjiang#2'), 1, '这几项当地打法也没说到，是暂定的。和你们家的打法不同，就用开局页上的开关改。', checkSpots);
+    setTo('SPOTS: lengjiang#2 says 这几项 (翻醒 among them) can be changed with the switches', ST('lengjiang#2'), 2, '这几项当地打法也没说到，是暂定的。和你们家的打法不同，就用开局页上的开关改。', checkSpots);
     setTo('SPOTS: priority#5 gives only half of the exception', ST('priority#5'), 2, '翻牌的人自己必须偎或提时除外：他不胡，别人就都不问了。', checkSpots);
     setTo('SPOTS: priority#1 first sentence says 吃、碰、跑', ST('priority#1'), 0, '吃、碰、跑是强制的，条件一到就自动进行，不问你；只有一个例外，下一步讲。', checkSpots);
     setTo('SPOTS: priority#1 first sentence says 可选', ST('priority#1'), 0, '偎、提、跑是可选的，条件一到牌桌会问你；只有一个例外，下一步讲。', checkSpots);
@@ -1642,7 +1642,7 @@ function checkFactText() {
     setTo('COUNT: pitfalls#1 has a false sentence in front of the list', ST('pitfalls#1'), 0, '死手还能胡。' + things('五件', five), checkCount);
     setTo('COUNT: a practice step of pitfalls is about something else than what the list says', sb('pitfalls#5'), 'title', '打明跑：放过的胡', checkCount);
     setTo('SWITCHES: modes#3 is the old sentence (这几项在开局页可以自己改)', ST('modes#3'), 3, '这几项在开局页可以自己改：放炮、放炮必胡、打明跑。', checkSwitchText);
-    setTo('SWITCHES: lengjiang#2 points at 放炮 only', ST('lengjiang#2'), 1, '这几项他也没说到，是暂定的。和你们家的打法不同，就在开局页把“放炮”关掉。', checkSwitchText);
+    setTo('SWITCHES: lengjiang#2 points at 放炮 only', ST('lengjiang#2'), 2, '这几项他也没说到，是暂定的。和你们家的打法不同，就在开局页把“放炮”关掉。', checkSwitchText);
     setTo('SWITCHES: the FACT startsw says 翻醒 instead of 放炮必胡', TU.FACTS.startsw, 'text', '放炮、翻醒、打明跑、跑牌自动进行四项，开局页上可以自己开关（放炮必胡只在放炮开着时才有，跑牌自动进行和放炮无关）；选玩法时四项回到该玩法的默认值', checkSwitchText);
     setTo('FACT TEXT: the FACT startsw says 翻醒 instead of 放炮必胡', TU.FACTS.startsw, 'text', '放炮、翻醒、打明跑、跑牌自动进行四项，开局页上可以自己开关（放炮必胡只在放炮开着时才有，跑牌自动进行和放炮无关）；选玩法时四项回到该玩法的默认值', checkFactText);
     setTo('FACT TEXT: the FACT startsw says 三项', TU.FACTS.startsw, 'text', '放炮、放炮必胡、打明跑三项，开局页上可以自己开关（放炮必胡只在放炮开着时才有）；选玩法时三项回到该玩法的默认值', checkFactText);
@@ -1685,7 +1685,7 @@ function checkFactText() {
   // 写死的预期：一种玩法一张卡的每一行 [标签, 值]
   const CARDS_WANT = {
     qidong: [['人数', '4 人'], ['每人', '14 张'], ['庄家', '15 张'], ['起胡线', '6 胡'], ['放炮', '开'], ['翻醒', '开'], ['打明跑', '开']],
-    lengjiang: [['人数', '3 人'], ['每人', '20 张'], ['庄家', '21 张'], ['起胡线', '15 胡'], ['放炮', '开'], ['翻醒', '关'], ['打明跑', '关']]
+    lengjiang: [['人数', '3 人'], ['每人', '20 张'], ['庄家', '21 张'], ['起胡线', '15 胡'], ['放炮', '开'], ['翻醒', '关'], ['打明跑', '开']]
   };
   const checkCards = () => {          // 卡片必须和写死的预期一样；MODES 里有几种玩法就有几张卡
     const cards = TU.modeCards();
@@ -1711,11 +1711,11 @@ function checkFactText() {
       eq('MODES.qidong.minHu = 7: the text token follows', TU.fmt('{minHu:qidong}'), '7');
       if (JSON.stringify(TU.modeCards()) === base.cards) fail('MODES', 'the cards did not change when MODES.qidong.minHu changed');
       if (!red(checkCards)) fail('meta', 'the hard-coded card check did not go red when MODES.qidong.minHu changed to 7'); });
-    // (b) 冷江改成翻醒、打明跑、不能胡打出的牌：开关的值跟着变
-    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
+    // (b) 冷江改成翻醒、不打明跑、不能胡打出的牌：开关的值跟着变
+    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: false, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: true, huDiscard: true }); }, () => {
       const rows = TU.modeCards().find((c) => c.id === 'lengjiang').rows;
-      eq('MODES.lengjiang switches flipped: the cards follow', ['放炮', '翻醒', '打明跑'].map((k) => rows.find((r) => r.label === k).value), ['关', '开', '开']);
-      eq('MODES.lengjiang switches flipped: the text tokens follow', [TU.fmt('{fang:lengjiang}'), TU.fmt('{xing:lengjiang}'), TU.fmt('{mingPao:lengjiang}')], ['不能', '要', '有']);
+      eq('MODES.lengjiang switches flipped: the cards follow', ['放炮', '翻醒', '打明跑'].map((k) => rows.find((r) => r.label === k).value), ['关', '开', '关']);
+      eq('MODES.lengjiang switches flipped: the text tokens follow', [TU.fmt('{fang:lengjiang}'), TU.fmt('{xing:lengjiang}'), TU.fmt('{mingPao:lengjiang}')], ['不能', '要', '没有']);
       if (!red(checkCards)) fail('meta', 'the hard-coded card check did not go red when the MODES.lengjiang switches changed'); });
     // (c) MODES 里多一种玩法：多一张卡，名字和人数都进课文
     withMode(() => { E.MODES.zzmode = { id: 'zzmode', name: '测试玩法', n: 5, deal: 9, minHu: 2, huDiscard: false, xing: true, mingPao: false }; }, () => { delete E.MODES.zzmode; }, () => {
@@ -1770,10 +1770,10 @@ function checkFactText() {
       eq('lesson lengjiang: 满 100 才结算 is the rule pages\' word and the local source\'s too (docs/rules.md), and the lesson and its fact say so (not that the local examples only seem to)', [/网上规则页这样写，当地打法也这样说/.test(t3[3]), /当地打法也这样说/.test(TU.FACTS.lj_match.text), /像是|没有明说/.test(t3[3] + TU.FACTS.lj_match.text), ['lj-rule-pages', 'lj-local'].map((rl) => [].concat(TU.FACTS.lj_match.rule).indexOf(rl) >= 0)], [true, true, false, [true, true]]); }
     // 课文跟着 MODES：冷江的开关翻过来，话也变；祁东的打明跑关掉，话也变
     const withMode = (mutate, undo, f) => { mutate(); try { f(); } finally { undo(); } };
-    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: true, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: false, huDiscard: true }); }, () => {
+    withMode(() => { Object.assign(E.MODES.lengjiang, { xing: true, mingPao: false, huDiscard: false }); }, () => { Object.assign(E.MODES.lengjiang, { xing: false, mingPao: true, huDiscard: true }); }, () => {
       const t = text(lesson('lengjiang'));
-      if (t.indexOf('不翻醒') >= 0 || t.indexOf('没有打明跑') >= 0 || t.indexOf('能胡') >= 0 && t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text did not follow MODES.lengjiang (xing, mingPao and huDiscard flipped): ' + t.replace(/\n/g, ' '));
-      if (t.indexOf('要翻醒') < 0 || t.indexOf('有打明跑') < 0 || t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text should now say 要翻醒, 有打明跑 and 不能胡'); });
+      if (t.indexOf('不翻醒') >= 0 || /(?<!没)有打明跑/.test(t) || t.indexOf('能胡') >= 0 && t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text did not follow MODES.lengjiang (xing, mingPao and huDiscard flipped): ' + t.replace(/\n/g, ' '));
+      if (t.indexOf('要翻醒') < 0 || t.indexOf('没有打明跑') < 0 || t.indexOf('不能胡') < 0) fail('lesson lengjiang', 'the text should now say 要翻醒, 没有打明跑 and 不能胡'); });
     withMode(() => { E.MODES.qidong.mingPao = false; E.MODES.qidong.xing = false; }, () => { E.MODES.qidong.mingPao = true; E.MODES.qidong.xing = true; }, () => {
       const t = text(lesson('qidong'));
       if (t.indexOf('没有打明跑') < 0 || t.indexOf('不翻醒') < 0 || t.indexOf('有打明跑') >= 0 && t.indexOf('没有打明跑') < 0) fail('lesson qidong', 'the text did not follow MODES.qidong (mingPao and xing off): ' + t.replace(/\n/g, ' ')); });

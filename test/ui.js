@@ -717,11 +717,11 @@ const SW_KEYS = ['fang', 'must', 'multi', 'ming', 'pao'];                       
 const SW_ACT = { fang: 'fang', must: 'must', multi: 'multi', ming: 'ming', pao: 'paoauto' };           // the data-act of each
 // per rule set: the switches as the rule set has them (放炮, 放炮必胡, 打明跑, 跑牌自动进行) and its 起胡 line, as shown in the sentence about 胡息
 // multi: 一炮多响, on in 祁东 and off in 冷江; like 放炮必胡 its switch is on the page only while 放炮 is on, and its sentence follows the 放炮 sentence
-const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: false, pao: true, multi: false }, minHu: 15 } };
+const SW_MODES = { qidong: { start: { fang: true, must: false, ming: true, pao: true, multi: true }, minHu: 6 }, lengjiang: { start: { fang: true, must: false, ming: true, pao: true, multi: false }, minHu: 15 } };
 const SW_SAY = {
   multiOn: '一张打出的牌几家都能胡，就一起胡（一炮多响）。',
   fangOn: '，别人打出的牌也能胡（放炮）。', mustOn: '；别人打出的牌能胡就必须胡（放炮必胡）。', fangOff: '，只能胡牌墩翻出来的牌。',
-  mingOn: '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。', mingOff: '不打明跑。',
+  mingOn: '打出别人已经偎了的牌（让对方成跑）之后，本局不能再吃、碰（打明跑）。', mingOnLj: '打出别人已经偎了的牌之后，本局不能再吃、碰（打明跑）。', mingOff: '不打明跑。',
   // the third sentence, four ways. 跑牌自动进行 on: 偎、提、跑 happen by itself; off: only 偎、提, and 跑 is asked. With 放炮必胡 on (and so 放炮 on) a discard that wins wins
   // without a question, so 胡 is not left to the player there (whatever 跑牌自动进行 says)
   askAuto: '偎、提、跑自动进行；吃、碰、胡由你决定。', askAutoNoHu: '偎、提、跑自动进行；吃、碰由你决定。',
@@ -747,7 +747,7 @@ function swCheck(tag, where, mode, st, got) {
   }
   if (!st.fang && got.text.indexOf('放炮必胡') >= 0) fail(tag, where + ': 放炮 is off but the page still says 放炮必胡');
   if (!st.fang && got.text.indexOf('一炮多响') >= 0) fail(tag, where + ': 放炮 is off but the page still says 一炮多响');
-  const l1 = '胡息满 ' + M.minHu + ' 且全部成牌就能胡' + (st.fang ? (st.must ? SW_SAY.mustOn : SW_SAY.fangOn) + (st.multi ? SW_SAY.multiOn : '') : SW_SAY.fangOff), l3 = st.ming ? SW_SAY.mingOn : SW_SAY.mingOff;
+  const l1 = '胡息满 ' + M.minHu + ' 且全部成牌就能胡' + (st.fang ? (st.must ? SW_SAY.mustOn : SW_SAY.fangOn) + (st.multi ? SW_SAY.multiOn : '') : SW_SAY.fangOff), l3 = st.ming ? (mode === 'lengjiang' ? SW_SAY.mingOnLj : SW_SAY.mingOn) : SW_SAY.mingOff;
   // the sentence about what the player decides: 跑牌自动进行 on: 偎、提、跑 by itself, off: 偎、提 by itself and 跑 asked; and 吃、碰、胡 (放炮 off, or 放炮 on and 放炮必胡 off) or
   // 吃、碰 (both on; 放炮必胡 keeps its value while 放炮 is off, and is then no reason to drop 胡)
   const noHu = st.fang && st.must, l2 = st.pao ? (noHu ? SW_SAY.askAutoNoHu : SW_SAY.askAuto) : (noHu ? SW_SAY.askPaoNoHu : SW_SAY.askPao);
@@ -1110,7 +1110,9 @@ async function paoStep(browser, w, h, isPhone, mode) {
       : { res: ['draw', (by + 1) % N], drawn: cs.own === 'kan' ? [] : [[cs.own === 'wei' ? '偎' : '碰', 3, cs.own === 'wei' ? 2 : 0]], melds: cs.own === 'kan' ? [] : [[cs.own, 3, cs.own === 'wei' ? 3 : 1]], five: cs.own === 'kan' ? 3 : 0, discards: Array.from({ length: N }, (_, i) => (i === by ? [4] : [])) };
     for (const k of Object.keys(want)) if (JSON.stringify(r[k]) !== JSON.stringify(want[k])) fail(tag, what + ': after the answer ' + k + ' is ' + JSON.stringify(r[k]) + ', want ' + JSON.stringify(want[k]));
     if (r.pending) fail(tag, what + ': a ' + r.pending + ' question is still open after the answer');
-    if (r.mingpao.some(Boolean) || r.noChi.length || r.noPeng.length || r.passedHu) fail(tag, what + ': the answer left marks behind (打明跑 ' + JSON.stringify(r.mingpao) + ', 臭牌 ' + JSON.stringify(r.noChi) + ' ' + JSON.stringify(r.noPeng) + ', 过胡 ' + r.passedHu + ')');
+    // 打明跑: in 冷江 the seat that put out the 偎'd card is barred even when the player says no to the 跑 (the discard bars); nothing else in these cases bars anybody
+    const barred = Array.from({ length: N }, (_, i) => mode === 'lengjiang' && cs.own === 'wei' && cs.src === 'discard' && i === by);
+    if (JSON.stringify(r.mingpao) !== JSON.stringify(barred) || r.noChi.length || r.noPeng.length || r.passedHu) fail(tag, what + ': the marks after the answer are not the ones wanted (打明跑 ' + JSON.stringify(r.mingpao) + ', want ' + JSON.stringify(barred) + ', 臭牌 ' + JSON.stringify(r.noChi) + ' ' + JSON.stringify(r.noPeng) + ', 过胡 ' + r.passedHu + ')');
     if (r.msg.indexOf(cs.yes ? '跑' : '没人要') < 0) fail(tag, what + ': the table says ' + JSON.stringify(r.msg));
   }
   // the worst board (every meld row full, 20 discards each, a full hand) with the question on it
