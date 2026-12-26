@@ -1,35 +1,41 @@
 name: CI
-# Scratch branch only (not for main): the 冷江 match settlement check of Dec 20 on ui/settle-seed, with a seed that deals seven drawn hands, before and after the per-hand step count.
+# Scratch branch only (not for main): the build half of pages.yml (from infra/pages-after-ci) on main's f544b60, compared file by file with what Pages
+# serves now from that same commit, and .github/pages-gate.sh on real pairs of main's commits. Deploys nothing.
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  settle:
-    name: settle (${{ matrix.name }})
+  pages-build:
     runs-on: ubuntu-latest
-    container:
-      image: mcr.microsoft.com/playwright:v1.65.2-noble
-      options: --user 1001
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: seeded-old-budget-5261, ref: 5237a62b04e65fc9fc4c536270e9f784766b6732, seed: '5261' }
-          - { name: fixed-5261, ref: ef0f41d7b633f9686dcc5f94ed2d40419fd1eb55, seed: '5261' }
-          - { name: fixed-default, ref: ef0f41d7b633f9686dcc5f94ed2d40419fd1eb55, seed: '' }
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ matrix.ref }}
-      - uses: actions/setup-node@v7
+          ref: f544b60da43ded5aaa34d23db003d2abad2b4b5b
+          fetch-depth: 0
+      - name: the gate on real commits of main
+        run: |
+          git fetch -q origin dc696fcf020e8fcc8be4af3e724c76c78886512f
+          git show dc696fcf020e8fcc8be4af3e724c76c78886512f:.github/pages-gate.sh > /tmp/gate.sh
+          echo "newest = tip:            $(sh /tmp/gate.sh f544b60da43ded5aaa34d23db003d2abad2b4b5b f544b60da43ded5aaa34d23db003d2abad2b4b5b)"
+          echo "older, code after it:    $(sh /tmp/gate.sh 24f95c33f7e7e452054ea92d30876b512a48b8f7 f544b60da43ded5aaa34d23db003d2abad2b4b5b)"
+          echo "docs-only commit after:  $(sh /tmp/gate.sh c5aad3e2f6b71f84e7af66816ca51605bc4b268f 6e9215f9a4ceb67dfa53fb2d896f3a555508350a)"
+          echo "not an ancestor:         $(sh /tmp/gate.sh dc696fcf020e8fcc8be4af3e724c76c78886512f f544b60da43ded5aaa34d23db003d2abad2b4b5b)"
+      - uses: actions/jekyll-build-pages@v1
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: node test/ui.js
-        env:
-          ONLY: lengjiang
-          BROWSERS: chromium
-          SETTLE_SEED: ${{ matrix.seed }}
+          source: ./
+          destination: ./_site
+          build_revision: f544b60da43ded5aaa34d23db003d2abad2b4b5b
+      - uses: actions/upload-pages-artifact@v5
+      - name: the build against the live site (Pages publishes main's f544b60 now)
+        run: |
+          cd _site && sudo chown -R "$(id -u)" . 2>/dev/null || true
+          find . -type f | sort | sed 's|^\./||' > /tmp/files.txt; wc -l < /tmp/files.txt; head -40 /tmp/files.txt
+          same=0; diff=0; gone=0
+          for f in index.html $(ls *.js *.css 2>/dev/null) README.html CLAUDE.html docs/rules.html docs/development.html; do
+            [ -f "$f" ] || { echo "not built: $f"; continue; }
+            code=$(curl -s -o /tmp/live -w '%{http_code}' "https://jerrychen97.github.io/liuhuqiang/$f")
+            if [ "$code" != 200 ]; then echo "live $code: $f"; gone=$((gone+1)); elif cmp -s "$f" /tmp/live; then same=$((same+1)); else echo "differs: $f"; diff=$((diff+1)); fi
+          done
+          echo "same $same, differ $diff, not live $gone"
