@@ -33,6 +33,7 @@ eq('index.html', tiers(['index.html']), PAGE);
 eq('lizhi.js (a page file at the top level)', tiers(['lizhi.js']), PAGE);
 eq('ui.js (also read by test/tutorial.js)', tiers(['ui.js']), BOTH);
 eq('engine.js (rules, and the page shows them)', tiers(['engine.js']), BOTH);
+eq('levels.js (the computers, also played without a browser)', tiers(['levels.js']), BOTH);
 eq('tutorial.js', tiers(['tutorial.js']), BOTH);
 // a browser check of its own: Chromium runs it; the geometry check is the page's, not the test's
 eq('test/ui.js', tiers(['test/ui.js']), { lint: 'true', parts: '[]', browsers: '["chromium"]', webkit_geom: 'false' });

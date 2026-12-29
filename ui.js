@@ -30,6 +30,11 @@ U.speed = (() => {
 function setSpeed(s) { U.speed = speedOf(s); try { localStorage.setItem(SPEED_KEY, U.speed); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 const speedLabel = () => (U.fast ? '最快' : SPEED_NAME[U.speed]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SPEEDS[U.speed]));
+// 电脑难度: levels.js (loaded before this file). Chosen on the start page, not a rule (choosing a rule set leaves it alone) and not part of a save: a saved game goes on with
+// the level that is chosen now. Remembered in localStorage like the speed; anything there that is not a level, and a new player: LEVEL_DEFAULT.
+const LEVEL_KEY = 'hnzp.level.v1';
+U.level = (() => { let raw = null; try { raw = localStorage.getItem(LEVEL_KEY); } catch (e) { /* 当作没选过 */ } return levelOf(raw); })();
+function setLevel(s) { U.level = levelOf(s); try { localStorage.setItem(LEVEL_KEY, U.level); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
 // ---- 自动理牌 / 手动理牌: arrange.js (loaded before this file). Its state on U is set up here, where U is ----
 U.auto = (() => { let raw = null; try { raw = localStorage.getItem(ARR_KEY); } catch (e) { /* 当作没选过 */ } return raw !== 'manual'; })();
 U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
@@ -264,6 +269,8 @@ function startHtml() {
     '<button class="chip tog" data-act="paoauto" role="switch" aria-checked="' + U.pao + '">跑牌自动进行：' + (U.pao ? '开' : '关') + '</button></div>' +
     // 电脑出牌速度: one of three, not a rule (choosing a rule set leaves it alone). Each button has its own data-act so that render() gives the focus back to the one that was pressed
     '<div class="spd" role="group" aria-label="电脑出牌速度"><span>电脑出牌速度</span>' + Object.keys(SPEEDS).map((k) => '<button class="chip tog" data-act="spd-' + k + '" data-speed="' + k + '" aria-pressed="' + (U.speed === k) + '">' + SPEED_NAME[k] + '</button>').join('') + '</div>' +
+    // 电脑难度: not a rule either (levels.js)
+    '<div class="spd lvl" role="group" aria-label="电脑难度"><span>电脑难度</span>' + Object.keys(LEVELS).map((k) => '<button class="chip tog" data-act="lvl-' + k + '" data-level="' + k + '" aria-pressed="' + (U.level === k) + '">' + LEVELS[k].name + '</button>').join('') + '</div>' +
     // 牌面: not a rule either (faces.js). 汉字 or 数字, the international faces: 1..10 for the small cards, I..X for the big ones
     '<div class="spd fcs" role="group" aria-label="牌面"><span>牌面</span>' + Object.keys(FACES).map((k) => '<button class="chip tog" data-act="face-' + k + '" data-face="' + k + '" aria-pressed="' + (FACE === k) + '">' + FACES[k] + (k === 'intl' ? ' <span class="fsm">' + faceSvg(0) + faceSvg(10) + '</span>' : '') + '</button>').join('') + '</div>' +
     // 自动理牌: not a rule either. Off: the player moves the hand cards between the stacks
@@ -543,11 +550,11 @@ function ask(pending) {
 }
 const io = {
   askHu: (p, h, c, also) => p ? Promise.resolve(true) : U.lizhi && U.lizhi.auto ? lzHu(c, h, also) : ask({ type: 'hu', h, c, also }),      // 立直中 with 自动胡 on: 胡, as the 胡 button answers. also: 一炮多响, the seats that already said 胡 to this card
-  askPeng: (p, c) => p ? Promise.resolve(true) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
+  askPeng: (p, c) => p ? Promise.resolve(LEVELS[U.level].peng(G, p, c)) : U.lizhi ? lzPass('碰', c, false) : ask({ type: 'peng', c }),      // 立直中: 过, as the 过 button answers
   lz2: (p) => p !== 0 || !!(U.lizhi && U.lizhi.early),      // 两立直 (engine.js Game.lz2): the computers have it by their wait alone, the player also needs 立直 said in time and kept
   askPao: (p, c, kind) => p ? Promise.resolve(true) : ask({ type: 'pao', c, kind }), // only when the game has paoAuto false; the computers always 跑
-  askChi: (p, c, plans) => p ? Promise.resolve(AI.chi(G.players[p], c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
-  askDiscard: (p, opts) => p ? Promise.resolve(AI.discard(G.players[p], opts, null, G.tableFor(p))) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
+  askChi: (p, c, plans) => p ? Promise.resolve(LEVELS[U.level].chi(G, p, c, plans)) : U.lizhi ? lzPass('吃', c, null) : ask({ type: 'chi', c, plans }),
+  askDiscard: (p, opts) => p ? Promise.resolve(LEVELS[U.level].discard(G, p, opts)) : (svAuto({ type: 'discard', p: 0 }), ask({ type: 'discard', opts })),      // 本地存档: the game is saved each time the player is asked for a card
   event: async (type, d) => {
     const n = d.p != null ? NAMES[d.p] : '';
     // the card the player drew (起手补张): the one the hand has more of than at the event before (U.hand0). The event does not say which card it was, so that no computer's card is ever told
@@ -611,7 +618,7 @@ document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); r
 // while they play (速度, 换玩法, 立直, 理牌 ...) is ever thrown away between pointerdown and pointerup, the browser sends the click to the stage, not to a button, and the
 // press did nothing. So on pointerup,
 // if the button that was pressed is gone, the button now under the pointer is clicked instead, if it is the same control (same data-act / data-plan / data-mode /
-// data-speed / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
+// data-speed / data-level / data-face) and is not disabled. The hand cards are left out: the fan has its own pointer handling below. A trusted click on the same control that the
 // browser may still send right after (a tap: Chromium hit-tests the tap after the touchend, by when the click above has redrawn the stage again, so it lands on yet
 // another copy of the button) is dropped (rescue, until the next pointerdown), so that one press never counts twice.
 // A question that comes under the finger. A question (吃 碰 过 胡 跑, ask) redraws the buttons at the bottom right: 吃 and 碰 take the place of the 立直 button, and 过 and 胡 turn on
@@ -624,7 +631,7 @@ document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); r
 //    "Before" includes the same moment: WebKit (Safari) gives the page its times to the millisecond only, so a press and a question a millisecond or less apart read as one
 //    time, and nobody answers a question in the millisecond it appears.
 let press = null, rescue = null, tap = null;
-const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
+const pressKey = (b) => ['act', 'plan', 'mode', 'speed', 'level', 'face'].map((k) => (b.dataset[k] == null ? '' : k + '=' + b.dataset[k])).join(' ').trim();
 const evAt = (e) => { const now = performance.now(), t = e.timeStamp; return t > 0 && t <= now ? t : now; };      // when the event happened (some browsers give no usable time: then now)
 const inBox = (r, x, y) => !!r && x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
 const askBtn = (b) => !b.closest('.fan') && (b.dataset.plan != null || ['chi', 'peng', 'pass', 'hu', 'pao'].indexOf(b.dataset.act) >= 0);
@@ -667,6 +674,7 @@ document.addEventListener('click', (e) => {
   }
   if (act === 'next') { if (U.next) U.next(); return; }
   if (b.dataset.speed) { setSpeed(b.dataset.speed); render(); return; }
+  if (b.dataset.level) { setLevel(b.dataset.level); render(); return; }
   if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }

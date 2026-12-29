@@ -18,7 +18,7 @@ case "$1" in
         eslint.config.js|tsconfig.json) lint=true ;;
         package-lock.json|.github/workflows/ci.yml|.github/ci-tiers.sh)   # a new Playwright, or the CI itself: what main will run (full, with WebKit) has to pass before the merge
           lint=true engine=true ui=true full=true ;;
-        engine.js|tutorial.js|stacks.js|view.js|saves.js|ui.js)    # rules, and page code that also has a no-browser check (test/tutorial.js reads ui.js)
+        engine.js|levels.js|tutorial.js|stacks.js|view.js|saves.js|ui.js)    # rules, and page code that also has a no-browser check (test/tutorial.js reads ui.js)
           lint=true engine=true ui=true geom=true ;;
         test/ui*.js|test/notrim.js|test/offline.js|test/fonts/*)   # browser checks (test/ui-shards.js too: every Chromium job starts with its check that no part is left out)
           lint=true ui=true ;;

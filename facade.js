@@ -14,6 +14,7 @@
 //              without it
 //   rules      at the table: what the game was started with, { huDiscard, mustHuDiscard, mingPao, paoAuto, multiHu, paoCap, minHu }; null on the start page
 //   speed      'slow', 'mid' or 'fast' (慢 中 快); fastest: true when the table's 速度 chip is on 最快
+//   level      the computers' level: 'easy', 'normal' or 'hard' (简单 普通 困难)
 //   autoArrange  true when the hand is laid out automatically (自动理牌), false for 手动理牌
 //   round, dealer   the hand's number (第 N 局) and the dealer's seat; null on the start page
 //   deck       cards left in the deck (剩 N 张); null on the start page
@@ -71,6 +72,7 @@
       rules: on ? { huDiscard: !!G.huDiscard, mustHuDiscard: !!G.mustHuDiscard, mingPao: !!G.mingPao, paoAuto: !!G.paoAuto, multiHu: !!G.multiHu, paoCap: G.paoCap, minHu: G.minHu } : null,
       speed: U.speed,
       fastest: !!U.fast,
+      level: U.level,
       autoArrange: !!U.auto,
       round: on ? G.round : null,
       dealer: on ? G.dealer : null,
