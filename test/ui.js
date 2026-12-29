@@ -1767,7 +1767,60 @@ async function speedPage(browser, name, w, h, isPhone, full) {          // full:
   await ctx.close();
   console.log(tag, JSON.stringify(Object.assign({ smallestHitArea: Math.min(...info.areas) }, info.waits ? { waits: info.waits } : {})));
 }
+// ---- 电脑难度: 简单 / 普通 / 困难 (levels.js), the row under the speed row; part of ONLY=speed --------------------------------
+// On 320×568, two phones and the desktop: a new player has 普通 and nothing is stored; the row is one line inside the panel, as high as the speed buttons, and every button can be hit as well as
+// they can; a tap chooses and stores; a rule set, the speed and loading the page again leave the choice alone; rubbish in the storage reads as 普通; and at the table the computers
+// (and only they) are asked on the level that is chosen.
+const LVL_KEY = 'hnzp.level.v1', LVL_WANT = 'easy 简单,normal 普通,hard 困难';          // LEVEL_KEY in ui.js
+const LVL_READ = `(()=>{const row=document.querySelector('#stage .panel .lvl'),sb=row.closest('.spb'),R=(e)=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,h:r.height}},bs=[...row.querySelectorAll('button')];
+return {level:U.level,state:__app.state().level,stored:localStorage.getItem(${JSON.stringify(LVL_KEY)}),label:row.getAttribute('aria-label'),words:row.firstElementChild.textContent,list:bs.map((b)=>b.dataset.level+' '+b.textContent).join(),on:bs.filter((b)=>b.getAttribute('aria-pressed')==='true').map((b)=>b.dataset.level).join(),
+area:R(sb),boxes:[R(row.firstElementChild)].concat(bs.map(R)),spd:R(document.querySelector('#stage .panel [data-speed]')).h,wraps:row.scrollWidth>row.clientWidth+1||sb.scrollWidth>sb.clientWidth+1,above:R(row.previousElementSibling).b,below:R(row.nextElementSibling).t}})()`;
+async function levelRow(browser, name, w, h, isPhone) {
+  const tag = name + ' ' + (isPhone ? w + 'x' + h : 'desktop') + ' level';
+  const ctx = await browser.newContext(isPhone ? { viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 } : { viewport: { width: w, height: h } }), pg = await ctx.newPage();
+  pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message));
+  await pg.goto(URL_PLAIN); await pg.waitForTimeout(300);
+  const check = async (where, want, stored) => {
+    const r = await pg.evaluate(LVL_READ), bad = [];
+    if (r.level !== want || r.state !== want || r.on !== want || r.stored !== stored) bad.push('level ' + r.level + ', __app ' + r.state + ', pressed ' + r.on + ', stored ' + JSON.stringify(r.stored) + ', want ' + want + ' and ' + JSON.stringify(stored));
+    if (r.label !== '电脑难度' || r.words !== '电脑难度' || r.list !== LVL_WANT) bad.push('the row reads ' + r.label + ' / ' + r.words + ' / ' + r.list);
+    if (r.wraps) bad.push('the row does not fit its line');
+    r.boxes.forEach((a, i) => {
+      if (a.l < r.area.l - 0.5 || a.r > r.area.r + 0.5 || a.l < -0.5 || a.r > w + 0.5) bad.push('box ' + i + ' leaves the panel sideways');
+      if (a.t < r.above - 0.5 || a.b > r.below + 0.5) bad.push('box ' + i + ' lies over the row above or below');
+      if (i && a.l - r.boxes[i - 1].r < SW_MINGAP) bad.push('boxes ' + (i - 1) + ' and ' + i + ' are ' + (a.l - r.boxes[i - 1].r).toFixed(1) + ' px apart');
+      if (i && Math.abs(a.h - r.spd) > 0.6) bad.push('button ' + i + ' is ' + a.h.toFixed(1) + ' px high, the speed buttons ' + r.spd.toFixed(1));
+    });
+    for (const b of bad) fail(tag, where + ': ' + b);
+  };
+  const min = isPhone && w < 360 ? SPD_MIN_320 : SPD_MIN;
+  const choose = async (k) => { const r = await swPress(pg, isPhone, tag, 'choose ' + k, '[data-level=' + k + ']'); if (r && r.area < min.hit) fail(tag, k + ': only ' + Math.round(r.area) + ' px² of the button can be hit, want ' + min.hit); };
+  await check('first look, nothing chosen', 'normal', null);
+  for (const k of ['easy', 'normal', 'hard']) { await choose(k); await check('after choosing ' + k, k, k); }
+  await swPress(pg, isPhone, tag, 'choose lengjiang', '[data-mode=lengjiang]'); await check('冷江 chosen', 'hard', 'hard');
+  await swPress(pg, isPhone, tag, 'choose fast', '[data-speed=fast]'); await check('another speed chosen', 'hard', 'hard');
+  await pg.evaluate(() => document.querySelector('#stage .panel .lvl').scrollIntoView({ block: 'center' }));
+  await pg.screenshot({ path: path.join(OUT, name + '-' + (isPhone ? w + 'x' + h : 'desktop') + '-level-row.png') });
+  await pg.reload(); await pg.waitForTimeout(300); await check('after loading the page again', 'hard', 'hard');
+  for (const raw of ['HARD', '', 'constructor', '__proto__']) { await pg.evaluate(([k, v]) => localStorage.setItem(k, v), [LVL_KEY, raw]); await pg.reload(); await pg.waitForTimeout(200); await check('with ' + JSON.stringify(raw) + ' stored', 'normal', raw); }
+  // at the table: who answers for a computer. Every level is given a mark of its own; the player (seat 0) is never answered for
+  await choose('hard'); await swPress(pg, isPhone, tag, 'start', '[data-act=start]');
+  const asked = await pg.evaluate(async () => {
+    const out = [], real = {};
+    for (const k of Object.keys(LEVELS)) { real[k] = Object.assign({}, LEVELS[k]); for (const q of ['discard', 'chi', 'peng']) LEVELS[k][q] = (g, p) => k + ' ' + q + ' ' + p; }
+    const was = U.level;
+    for (const k of Object.keys(LEVELS)) { U.level = k; out.push(await io.askDiscard(1, [0]), await io.askChi(2, 0, []), await io.askPeng(1, 0)); }
+    U.level = was; for (const k of Object.keys(LEVELS)) Object.assign(LEVELS[k], real[k]);
+    return { out: out.join(), was };
+  });
+  const want = ['easy', 'normal', 'hard'].map((k) => k + ' discard 1,' + k + ' chi 2,' + k + ' peng 1').join();
+  if (asked.was !== 'hard') fail(tag, 'at the table the level is ' + asked.was + ', want hard');
+  if (asked.out !== want) fail(tag, 'the computers were asked ' + asked.out + ', want ' + want);
+  await ctx.close();
+}
 async function speedChecks(browser, name) {
+  for (const [w, h] of [[320, 568], [360, 640], [390, 700]]) await levelRow(browser, name, w, h, true);
+  await levelRow(browser, name, 1280, 800, false);
   // the other tests' pages (URL, with ?speed=fast): 快, nothing stored, and the wait is the one they were timed on
   const c0 = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: name !== 'firefox', hasTouch: true }), p0 = await c0.newPage(), tag0 = name + ' speed (address)';
   p0.on('pageerror', (e) => fail(tag0, 'page error: ' + e.message));
