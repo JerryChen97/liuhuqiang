@@ -24,7 +24,7 @@ const flyCalm = () => FLY_OFF || !!(window.matchMedia && matchMedia('(prefers-re
 // .fly comes off once the tile has landed, unless a newer flight of the same tile is on (a redraw keeps a tile's node, morph.js, and cancels its flight: the redraw's own
 // flight may start on that node before the cancelled one has said so)
 const flyLand = (el, a) => { if (!el.getAnimations().some((x) => x !== a && !('animationName' in x) && x.playState === 'running')) el.classList.remove('fly'); };
-const flyAt = (e) => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
+const flyAt = (e) => { const r = boxOf(e); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2, w: e.offsetWidth }; };
 // before the redraw: where the card on the table is, and (the player's own meld) where each hand card is
 function flySnap(type, d) {
   const st = document.getElementById('stage');
@@ -51,7 +51,7 @@ function flyGo(type, d, snap, wait) {
   // the hand of seat p: the upper middle of the player's fan, a computer's card backs (phone: its name pill)
   const home = (p) => {
     const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
-    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
+    const at = flyAt(e); if (p === 0) at.y = boxOf(e).top + 110 * k; at.w = 0; return at;
   };
   let n = 0;
   const fly = (el, from) => {
@@ -100,7 +100,7 @@ function flyGo2(type, d, snap, wait) {
   const dkNow = () => { const e = flyDeck(st); return e ? flyAt(e) : null; };
   const home = (p) => {
     const e = p === 0 ? st.querySelector('.fan') : st.querySelectorAll(U.phone ? '.pill' : '.of')[seats.indexOf(p)]; if (!e) return null;
-    const at = flyAt(e); if (p === 0) at.y = e.getBoundingClientRect().top + 110 * k; at.w = 0; return at;
+    const at = flyAt(e); if (p === 0) at.y = boxOf(e).top + 110 * k; at.w = 0; return at;
   };
   let n = 0, end = 0;
   // a tile of the fan turns about a point far below it (transform-origin in style.css), where a scale would also move it: tiles of the fan fly at their own size

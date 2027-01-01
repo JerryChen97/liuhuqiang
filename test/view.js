@@ -3,11 +3,22 @@
 //   1. VIEW.tingCells: which cells the 听牌 box shows, in which order, with which tag and look, and the "+N" place when they do not fit
 //   2. VIEW.huWhy: the short reason under a 吃 / 碰 / 跑 question why the card on the table does not win (祁东 起胡 6, 冷江 起胡 15)
 //   3. VIEW.svClean: what a saved result may hold (numbers, booleans, null, short plain strings, lists and plain objects; limits on depth, length, width, keys)
+//   4. VIEW.turnPt, VIEW.turnBox: a place on the screen as the table sees it while the 横屏 button has turned it
 // Usage: node test/view.js. Exits 1 on any failure.
 'use strict';
 const { check } = require('./kit.js');
 const VIEW = require('../view.js');
 const { eq, ok, done } = check();
+
+// ---- 4. the turned table ----
+// an upright screen 390 wide and 700 high; the phone is then held with its left edge up: the table's top left corner is the screen's bottom left one
+{
+  eq('turn: the corner at the bottom left is the table\'s top left', VIEW.turnPt(0, 700, 700), { x: 0, y: 0 });
+  eq('turn: the corner at the top left is the table\'s top right', VIEW.turnPt(0, 0, 700), { x: 700, y: 0 });
+  eq('turn: the corner at the bottom right is the table\'s bottom left', VIEW.turnPt(390, 700, 700), { x: 0, y: 390 });
+  eq('turn: a point', VIEW.turnPt(300, 200, 700), { x: 500, y: 300 });
+  eq('turn: a box, 40 wide and 90 high on the screen, is 90 wide and 40 high on the table', VIEW.turnBox({ left: 300, top: 200, right: 340, bottom: 290 }, 700), { left: 410, top: 300, right: 500, bottom: 340 });
+}
 
 // ---- 1. tingCells ----
 // a wait: card c, copies left, the ways that win (ok), all: ok covers every way the rule set has; lack / passed when ok is empty

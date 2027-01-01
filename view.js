@@ -32,6 +32,12 @@ const VIEW = {
     return reach && h.hu <= s.passedHu ? '过胡了，这张胡不了' : !h && s.shown >= s.minHu ? '胡息够了，但这张凑不成牌' : '这张胡不了';
   },
 
+  // ---- the table turned by the 横屏 button (ui.js, fit) ----
+  // The table lies a quarter turn to the left on an upright screen: its top is the left edge of the screen, its left end the bottom. A point or a box of the screen (clientX / clientY,
+  // getBoundingClientRect), as the table sees it: x to the right and y down for somebody who holds the phone sideways. h: the height of the screen.
+  turnPt: (x, y, h) => ({ x: h - y, y: x }),
+  turnBox: (r, h) => ({ left: h - r.bottom, top: r.left, right: h - r.top, bottom: r.right }),
+
   // ---- saved games ----
   // A deep copy of v with nothing in it that could be markup or a trap: numbers, booleans, null, short plain strings, lists and plain objects.
   // undefined becomes null. Throws when v holds anything else, or is too deep, too long or too wide. depth: 0 at the top.

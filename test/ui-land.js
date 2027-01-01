@@ -11,8 +11,20 @@
 //  5. Turning the phone (turn): portrait, landscape and back in the middle of a question: the same question, hand and table, the right stage each time.
 //  6. The tutorial (lessons): every step of every lesson: the text and the scene can be read whole (each scrolls by itself when it is too tall), the buttons never move out of view.
 //  7. Whole rounds through real taps (rounds).
+// The part `turned` (ONLY=turned node test/ui.js) is all of this on an upright phone whose table the 横屏 button has turned (TURNED), and the button itself (turnedButton).
 'use strict';
 const LAND = [[844, 390], [932, 386], [740, 312], [640, 360]], LAND_TAP = 600;          // LAND_TAP: the bar of the deep stack gate (DEEP_MIN in test/ui.js)
+const TURNED = [[640, 360], [700, 390]];          // the part `turned`: the phone is 360x640 or 390x700 and upright, the table turned by the 横屏 button
+// A check of this file reads the page as somebody who holds the phone sideways sees it. On the turned table the page's own numbers are those of the upright screen, so the same check runs
+// with these in their place (inTurned): __r a box, __at and __ats what lies at a point, __vw and __vh the size. Written out here, not taken from ui.js. The table's top is the screen's left
+// edge, its left end the screen's bottom.
+const TURN_INIT = () => {
+  Element.prototype.__r = function () { const r = this.getBoundingClientRect(), h = innerHeight; return { left: h - r.bottom, right: h - r.top, top: r.left, bottom: r.right, width: r.height, height: r.width }; };
+  window.__at = (x, y) => document.elementFromPoint(y, innerHeight - x); window.__ats = (x, y) => document.elementsFromPoint(y, innerHeight - x);
+  window.__vw = () => innerHeight; window.__vh = () => innerWidth;
+};
+const turnSrc = (s) => s.replace(/\.getBoundingClientRect\(\)/g, '.__r()').replace(/document\.elementFromPoint\(/g, '__at(').replace(/document\.elementsFromPoint\(/g, '__ats(').replace(/\binnerWidth\b/g, '__vw()').replace(/\binnerHeight\b/g, '__vh()');
+const inTurned = (f) => (typeof f === 'string' ? turnSrc(f) : new Function('return (' + turnSrc(f.toString()) + ')')());
 // ---- in the page ----
 function landTable(o) {
   const N = G.n, me = G.players[0], full = o.table === 'full', M = N === 3 ? 7 : 5;
@@ -154,19 +166,45 @@ function landPoint(sel) {
   for (let y = r.top + 3; y < Math.min(r.bottom, innerHeight - 6); y += 3) for (let x = Math.max(3, r.left + 3); x < r.right; x += 3) if (on(x, y) && on(x + 5, y + 5)) return [x + 2, y + 2];
   return null;
 }
+// The 横屏 button, in the middle of a question. An upright phone w high and h wide, its table turned, for raw (pg.evaluate as it is, without inTurned). The heading is read for how the table lies:
+// 'up' upright, 'side' turned. The question, the hand and the table are the same all the way; the button is there only while the screen is upright.
+async function turnedButton(pg, raw, fail, tag, w, h, N) {
+  await raw(landTable, { table: 'mid', own: 2, p: N - 1, ask: 'chi' });
+  const read = () => raw(() => { const s = __app.state(), r = document.querySelector('#stage h1').getBoundingClientRect(), b = document.querySelector('#stage [data-act=side]'), q = b && b.getBoundingClientRect(); delete s.phone; delete s.flying;
+    return { game: JSON.stringify(s), cls: document.getElementById('stage').className, lies: r.width > r.height ? 'up' : 'side', says: b ? b.textContent : '', at: q && [(q.left + q.right) / 2, (q.top + q.bottom) / 2], kept: localStorage.getItem('hnzp.side.v1'), scrolled: scrollX + scrollY }; });
+  const first = await read();
+  const want = async (what, cls, lies, says, kept) => {
+    const off = (s) => s.cls !== cls || s.lies !== lies || s.says !== says || s.kept !== kept || s.scrolled;      // the page has a second to follow, as in part 5 of land
+    let s = await read(); for (let ms = 0; ms < 1000 && off(s); ms += 100) { await pg.waitForTimeout(100); s = await read(); }
+    if (off(s)) fail(tag, what + ': want the stage "' + cls + '" ' + lies + ', the button "' + says + '", ' + kept + ' kept, nothing scrolled: ' + JSON.stringify(Object.assign({}, s, { game: undefined })));
+    if (s.game !== first.game) fail(tag, what + ': the game changed');
+    return s;
+  };
+  const size = (a, b) => pg.setViewportSize({ width: a, height: b }), press = async () => { const s = await read(); if (!s.at) return fail(tag, 'there is no button to press'); await pg.touchscreen.tap(s.at[0], s.at[1]); await pg.waitForTimeout(60); };
+  await want('the table turned by the button', 'ph ld', 'side', '竖屏', 'on');
+  await size(w, h); await want('on, the phone itself turned', 'ph ld', 'up', '', 'on');
+  await size(h, w); await want('on, the phone turned back', 'ph ld', 'side', '竖屏', 'on');
+  await press(); await want('竖屏 pressed', 'ph', 'up', '横屏', 'off');
+  await size(w, h); await want('off, the phone itself turned', 'ph ld', 'up', '', 'off');
+  await size(h, w); await want('off, the phone turned back', 'ph', 'up', '横屏', 'off');
+  await press(); await want('横屏 pressed', 'ph ld', 'side', '竖屏', 'on');
+}
 const SEED = '(()=>{let s=20261226;Math.random=()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return ((t^(t>>>14))>>>0)/4294967296}})()';
 // t: { URL, OUT, fail, COLLECT_WINS, MH, MH_PLAY, RESULT_STRESS } of test/ui.js
-async function land(browser, name, t) {
-  const { fail } = t, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+async function land(browser, name, t, turned) {
+  const SIZES = turned ? TURNED : LAND, kind = turned ? ' turned ' : ' landscape ', { fail } = t, same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const open = async (w, h, tag, mode, frozen) => {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 }), pg = await ctx.newPage();
-    pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message)); await pg.addInitScript(SEED); await pg.goto(t.URL); await pg.waitForTimeout(300);
-    const tapAt = async (sel) => { const at = await pg.evaluate(landPoint, sel); if (!at) return fail(tag, 'nothing to tap at ' + sel); await pg.touchscreen.tap(at[0], at[1]); await pg.waitForTimeout(40); };
+    const ctx = await browser.newContext({ viewport: turned ? { width: h, height: w } : { width: w, height: h }, isMobile: name !== 'firefox', hasTouch: true, deviceScaleFactor: 2 }), pg = await ctx.newPage();
+    pg.on('pageerror', (e) => fail(tag, 'page error: ' + e.message)); await pg.addInitScript(SEED); if (turned) await pg.addInitScript(TURN_INIT); await pg.goto(t.URL); await pg.waitForTimeout(300);
+    // pt: the point of the screen that lies at (x, y) of the table as it is seen
+    const raw = pg.evaluate.bind(pg), pt = (x, y) => (turned ? [y, w - x] : [x, y]);
+    if (turned) { const b = await raw("(()=>{const b=document.querySelector('#stage [data-act=side]');if(!b)return null;const r=b.getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]})()"); if (!b) fail(tag, 'there is no 横屏 button on the start page'); else await pg.touchscreen.tap(b[0], b[1]); await pg.waitForTimeout(60); pg.evaluate = (f, a) => raw(inTurned(f), a); }
+    const tapAt = async (sel) => { const at = await pg.evaluate(landPoint, sel); if (!at) return fail(tag, 'nothing to tap at ' + sel); await pg.touchscreen.tap(...pt(at[0], at[1])); await pg.waitForTimeout(40); };
     if (mode) { await tapAt('[data-mode=' + mode + ']'); if (frozen) await pg.evaluate('window.__ev = io.event; io.event = () => new Promise(() => {})'); await tapAt('[data-act=start]'); }
-    return { ctx, pg, tapAt, shot: (what) => pg.screenshot({ path: t.OUT + '/' + name + '-land-' + w + 'x' + h + '-' + what + '.png' }) };
+    return { ctx, pg, tapAt, raw, pt, shot: (what) => pg.screenshot({ path: t.OUT + '/' + name + (turned ? '-turned-' : '-land-') + w + 'x' + h + '-' + what + '.png' }) };
   };
-  for (const [w, h] of LAND) for (const mode of ['qidong', 'lengjiang']) {
-    const N = mode === 'qidong' ? 4 : 3, tag = name + ' landscape ' + w + 'x' + h + ' ' + mode, { ctx, pg, tapAt, shot } = await open(w, h, tag, mode, true);
+  for (const [w, h] of SIZES) for (const mode of ['qidong', 'lengjiang']) {
+    const N = mode === 'qidong' ? 4 : 3, tag = name + kind + w + 'x' + h + ' ' + mode, { ctx, pg, tapAt, raw, pt, shot } = await open(w, h, tag, mode, true);
     // 1. the table
     const sum = await landTables((f, a) => pg.evaluate(f, a), fail, tag, N);
     await pg.evaluate(landTable, { table: 'mid', own: 2, p: N - 1, hint: true }); await shot(mode + '-table');
@@ -193,13 +231,37 @@ async function land(browser, name, t) {
     await got('a card, then 打出', { p: null, ask: 'discard' }, [card.sel, '[data-act=play]'], card.t);
     await got('a card only', { p: null, ask: 'discard' }, [card.sel], 'nothing');
     await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'");
-    { const at = await pg.evaluate(landPoint, card.sel); await pg.mouse.move(at[0], at[1]); await pg.mouse.down(); await pg.mouse.move(at[0], at[1] - 30, { steps: 3 }); await pg.mouse.move(at[0], at[1] - 60, { steps: 3 }); await pg.mouse.up(); if (await pg.evaluate('window.__got') !== card.t) fail(tag, 'a card swiped up is not played'); }
+    { const at = await pg.evaluate(landPoint, card.sel); await pg.mouse.move(...pt(at[0], at[1])); await pg.mouse.down(); await pg.mouse.move(...pt(at[0], at[1] - 30), { steps: 3 }); await pg.mouse.move(...pt(at[0], at[1] - 60), { steps: 3 }); await pg.mouse.up(); if (await pg.evaluate('window.__got') !== card.t) fail(tag, 'a card swiped up is not played'); }
     { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard', manual: true }); const lay = () => pg.evaluate('JSON.stringify([...document.querySelectorAll(".fan .s")].map((b)=>[b.dataset.g,b.dataset.t]))'), l0 = await lay();
       await tapAt(card.sel); await tapAt('[data-act=arr-r]'); const l1 = await lay(); await tapAt('[data-act=arr-l]'); const l2 = await lay(); await tapAt('[data-act=tidy]'); const l3 = await lay();
       if (l1 === l0 || l2 === l1 || l3 !== l0) fail(tag, '手动理牌: ▶ ' + (l1 !== l0) + ', ◀ ' + (l2 !== l1) + ', 整理一下 back to the first layout ' + (l3 === l0)); await pg.evaluate('setAuto(true); render()'); }
+    // the same with a finger (Chromium)
+    if (name === 'chromium') {
+      await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'"); const at = await pg.evaluate(landPoint, card.sel), cdp = await ctx.newCDPSession(pg);
+      const touch = (type, up) => { const p = pt(at[0], at[1] - up); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0], y: p[1] }] }); };
+      await touch('touchStart', 0); for (let up = 10; up <= 60; up += 10) await touch('touchMove', up); await touch('touchEnd'); await pg.waitForTimeout(40);
+      if (await pg.evaluate('window.__got') !== card.t) fail(tag, 'a card swiped up with a finger is not played');
+    }
+    // a swipe along the screen's other direction plays nothing
+    { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'"); const at = await pg.evaluate(landPoint, card.sel);
+      await pg.mouse.move(...pt(at[0], at[1])); await pg.mouse.down(); await pg.mouse.move(...pt(at[0] + 60, at[1]), { steps: 4 }); await pg.mouse.up(); if (await pg.evaluate('window.__got') !== 'nothing') fail(tag, 'a card moved sideways is played'); }
+    // 手动理牌: a card dragged onto another stack follows the finger and lands there
+    { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard', manual: true });
+      const to = await pg.evaluate("(()=>{const i=U.lay.findIndex((g,i)=>g.length<3&&i>0&&i<U.lay.length-1),j=U.lay.length-1;return {from:'.fan button[data-g=\"'+j+'\"][data-k=\"0\"]',on:'.fan button[data-g=\"'+i+'\"][data-k=\"0\"]',t:U.lay[j][0],s:U.lay[i][0],n:U.lay[i].length,i}})()");
+      const mid = (s) => pg.evaluate((q) => { const r = document.querySelector(q).getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }, s), a = await pg.evaluate(landPoint, to.from), b = to.i < 0 ? null : await mid(to.on);      // the middle of the card is on the line of its stack
+      if (to.i < 0 || !a || !b) fail(tag, '手动理牌: no stack to drag a card to ' + JSON.stringify(to)); else {
+        const m0 = await mid(to.from); await pg.mouse.move(...pt(a[0], a[1])); await pg.mouse.down(); await pg.mouse.move(...pt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), { steps: 4 }); await pg.mouse.move(...pt(b[0], b[1]), { steps: 4 });
+        const m1 = await mid(to.from), off = [m1[0] - m0[0] - b[0] + a[0], m1[1] - m0[1] - b[1] + a[1]]; if (Math.hypot(...off) > 2) fail(tag, '手动理牌: the dragged card is off the finger by ' + off.map(Math.round));
+        await pg.mouse.up(); const lay = await pg.evaluate('U.lay'); if (!lay.some((g) => g.length === to.n + 1 && g.includes(to.t) && g.includes(to.s))) fail(tag, '手动理牌: the card ' + to.t + ' dragged onto the stack of ' + to.s + ' is not there: ' + JSON.stringify(lay)); }
+      await pg.evaluate('setAuto(true); render()'); }
+    // the card on the table flies to the discards from where it lay
+    { await pg.evaluate(landTable, { table: 'mid', own: 2, p: 1 });
+      const d = await pg.evaluate("(()=>{const at=(e)=>{const r=e.getBoundingClientRect();return [(r.left+r.right)/2,(r.top+r.bottom)/2]},a=at(document.querySelector('#stage .s.cur'));G.players[1].discards.push(12);G.cur=null;window.__ev('drop',{p:1,c:12});const e=document.querySelector('#stage .ds2 .new'),f=e&&e.getAnimations()[0];if(!f)return null;f.pause();f.currentTime=0;const b=at(e);f.finish();return [b[0]-a[0],b[1]-a[1]]})()");
+      if (!d || Math.hypot(...d) > 3) fail(tag, 'the card nobody wanted does not fly from where it lay, but from ' + JSON.stringify(d) + ' beside it'); }
     { const say = () => pg.evaluate("document.querySelector('[data-act=fast]').textContent"), a = await say(); await tapAt('[data-act=fast]'); if (a === await say()) fail(tag, 'the chip 速度 does not answer'); }
     // 5. turning the phone in the middle of a question
     const turns = [];
+    if (turned) await turnedButton(pg, raw, fail, tag, w, h, N); else {
     await pg.evaluate(landTable, { table: 'mid', own: 2, p: N - 1, ask: 'chi' });
     // the page has a second to follow: the browser tells it about the new size in its own time. Every size event is kept, with the size the page read at it, and the fail line has them
     await pg.evaluate("window.__sz=[];for(const o of [window,window.visualViewport])if(o)o.addEventListener('resize',()=>__sz.push([Math.round(performance.now()-window.__turn),innerWidth,innerHeight]))");
@@ -211,6 +273,7 @@ async function land(browser, name, t) {
       return s[0];
     };
     const s1 = await st(w, h, 'ph ld'), s2 = await st(h, w, 'ph'), s3 = await st(w, h, 'ph ld'); if (s1 !== s2 || s1 !== s3) fail(tag, 'turning the phone changed the game');
+    }
     { const r = await pg.evaluate(landRead, LAND_TAP); for (const b of r.bad.slice(0, 4)) fail(tag, 'after turning back: ' + b); }
     // 3. the pages over the table
     const panel = async (what, sel) => { for (const b of await pg.evaluate(landPanel, sel)) fail(tag, what + ': ' + b); };
@@ -224,11 +287,20 @@ async function land(browser, name, t) {
     await ctx.close();
     console.log(tag, JSON.stringify(Object.assign(sum, { turns })));
   }
-  for (const [w, h] of LAND) {
-    const tag = name + ' landscape ' + w + 'x' + h, { ctx, pg, tapAt, shot } = await open(w, h, tag);
+  for (const [w, h] of SIZES) {
+    const tag = name + kind + w + 'x' + h, { ctx, pg, tapAt, pt, shot } = await open(w, h, tag);
     const panel = async (what, sel) => { for (const b of await pg.evaluate(landPanel, sel)) fail(tag, what + ': ' + b); };
     for (const mode of ['qidong', 'lengjiang']) { await tapAt('[data-mode=' + mode + ']'); await panel('the start page, ' + mode, '[data-act=start]'); await panel('the start page, ' + mode, '[data-act=tutorial]'); }
     await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0"); await shot('start');
+    // a finger that moves up the page, as it is seen, scrolls it down (Chromium: only there can a test make a touch that scrolls)
+    if (name === 'chromium') {
+      const cdp = await ctx.newCDPSession(pg), touch = (type, up) => { const p = pt(w / 2, h * 0.6 - up); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0], y: p[1] }] }); };
+      const state = () => pg.evaluate('JSON.stringify(__app.state())'), was = await state();
+      await touch('touchStart', 0); for (let up = 10; up <= 120; up += 10) { await touch('touchMove', up); await pg.waitForTimeout(16); } await touch('touchEnd');
+      let s = null; for (let ms = 0; ms < 1000 && !(s && s[0] >= 30); ms += 100) { await pg.waitForTimeout(100); s = await pg.evaluate("(()=>{const e=document.querySelector('#stage .spb');return [e.scrollTop,e.clientHeight,e.scrollHeight]})()"); }
+      if (s[0] < 30) fail(tag, 'the start page does not scroll under a finger that moves up: [scrollTop, clientHeight, scrollHeight] ' + s); if (await state() !== was) fail(tag, 'a finger that scrolls the start page also presses something on it');
+      await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0");
+    }
     // a new browser has no saved game: one is started and saved at the player's first turn, then the list is filled up with copies of it
     await tapAt('[data-act=start]'); await pg.evaluate('U.fast = true');
     for (let i = 0; i < 300 && !(await pg.evaluate('svRead().slots.length')); i++) { await pg.evaluate("(()=>{const a=__app.state().ask;if(a&&a.type!=='discard')__app.answer(a.type==='chi'?null:false)})()"); await pg.waitForTimeout(50); }
@@ -260,8 +332,8 @@ async function land(browser, name, t) {
     await ctx.close(); console.log(tag, 'tutorial steps', steps);
   }
   // 7. whole rounds: every question is answered with a tap, and the table is read each time the player is asked
-  for (const [w, h, mode] of [[844, 390, 'lengjiang'], [640, 360, 'qidong'], [740, 312, 'lengjiang'], [932, 386, 'qidong']]) {
-    const tag = name + ' landscape ' + w + 'x' + h + ' ' + mode + ' round', { ctx, pg, tapAt } = await open(w, h, tag, mode, false); let rounds = 0, asks = 0, steps = 0; await pg.evaluate('U.fast = true');
+  for (const [w, h, mode] of turned ? [[700, 390, 'qidong'], [640, 360, 'lengjiang']] : [[844, 390, 'lengjiang'], [640, 360, 'qidong'], [740, 312, 'lengjiang'], [932, 386, 'qidong']]) {
+    const tag = name + kind + w + 'x' + h + ' ' + mode + ' round', { ctx, pg, tapAt } = await open(w, h, tag, mode, false); let rounds = 0, asks = 0, steps = 0; await pg.evaluate('U.fast = true');
     for (; steps < 1500 && rounds < 2; steps++) {
       const s = await pg.evaluate('__app.state()');
       if (s.screen === 'result') { for (const b of await pg.evaluate(landPanel, '[data-act=next]')) fail(tag, 'the result page: ' + b); rounds++; await tapAt('[data-act=next]'); }
@@ -276,4 +348,4 @@ async function land(browser, name, t) {
     await ctx.close(); console.log(tag, JSON.stringify({ rounds, asks, steps }));
   }
 }
-module.exports = { land, LAND, LAND_TAP, landTable, landRead, landTables, landLesson, landPanel };
+module.exports = { land, LAND, TURNED, LAND_TAP, landTable, landRead, landTables, landLesson, landPanel };
