@@ -769,6 +769,7 @@ function fit() {
   const W = land ? Math.max(900, Math.min(1100, Math.round(440 * iw / ih))) : phone ? 480 : 1280, H = land ? Math.max(440, Math.min(540, Math.round(W * ih / iw))) : phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
   const k = Math.min(iw / W, ih / H), w = document.getElementById('wrap'), st = document.getElementById('stage');
   w.style.width = st.style.width = W + 'px'; w.style.height = st.style.height = H + 'px';
+  w.classList.toggle('trn', turned);
   // a quarter turn to the left: the hand lies along the right edge of the screen, because a swipe from the left edge, which would be the swipe that plays a card, goes back a page on iPhones
   w.style.transform = (turned ? 'rotate(-90deg) ' : '') + 'translate(' + (-W / 2 * k) + 'px,' + (-H / 2 * k) + 'px) scale(' + k + ')';
   const changed = U.phone !== phone || U.H !== H || U.land !== land || U.W !== W || U.port !== port || U.turned !== turned;
@@ -776,4 +777,30 @@ function fit() {
   if (changed && U.fitted) render();
   U.fitted = true;
 }
+// Scrolling the pages over the turned table (start page, 存档, result, tutorial) with a finger. Chromium picks what a finger scrolls by the direction it moves on the screen, not on the turned
+// page: a finger that moves up the page as it is seen moves sideways on the screen, the page cannot scroll sideways, and nothing moves. So while the table is turned the browser's own
+// scrolling is off (.trn in style.css) and the page follows the finger here, and runs on a little when it is let go. A finger that moved that far is no tap, so the browser sends no click.
+// Listens in the capture phase: the tutorial keeps its pointer events to itself.
+let pan = null, panRun = 0;
+const PAN_FROM = 12;      // screen px before the page moves; less is a tap (the tutorial's limit for a card, too)
+document.addEventListener('pointerdown', (e) => {
+  cancelAnimationFrame(panRun); pan = null; if (!U.turned || e.pointerType === 'mouse' || !e.isPrimary || !e.target.closest) return;
+  let el = e.target; const wrap = document.getElementById('wrap'), can = (x) => x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY);
+  while (el && el !== wrap && !can(el)) el = el.parentElement;
+  if (el && el !== wrap) pan = { el, id: e.pointerId, y: ptOf(e).y, top: el.scrollTop, on: false, last: [] };
+}, true);
+document.addEventListener('pointermove', (e) => {
+  if (!pan || e.pointerId !== pan.id) return;
+  const y = ptOf(e).y; if (!pan.on) { if (Math.abs(y - pan.y) < PAN_FROM) return; pan.on = true; pan.y = y; }
+  pan.el.scrollTop = pan.top - (y - pan.y) / U.k;
+  pan.last.push([performance.now(), y]); if (pan.last.length > 5) pan.last.shift();
+}, true);
+document.addEventListener('pointerup', (e) => {
+  const p = pan; if (!p || e.pointerId !== p.id) return; pan = null;
+  const now = performance.now(), a = p.last[0], b = p.last[p.last.length - 1]; if (!p.on || p.last.length < 2 || now - b[0] > 60 || b[0] === a[0]) return;
+  let v = -(b[1] - a[1]) / (b[0] - a[0]) / U.k, at = p.el.scrollTop, t = now;      // v: stage px a ms
+  const step = (n) => { const d = Math.max(0, Math.min(50, n - t)); t = n; at += v * d; v *= Math.exp(-d / 325); p.el.scrollTop = at; if (Math.abs(v) > 0.03 && Math.abs(p.el.scrollTop - at) < 2) panRun = requestAnimationFrame(step); };
+  panRun = requestAnimationFrame(step);
+}, true);
+document.addEventListener('pointercancel', () => { pan = null; }, true);
 addEventListener('resize', fit); if (window.visualViewport) visualViewport.addEventListener('resize', fit); fit(); render();

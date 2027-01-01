@@ -235,6 +235,13 @@ async function land(browser, name, t, turned) {
     { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard', manual: true }); const lay = () => pg.evaluate('JSON.stringify([...document.querySelectorAll(".fan .s")].map((b)=>[b.dataset.g,b.dataset.t]))'), l0 = await lay();
       await tapAt(card.sel); await tapAt('[data-act=arr-r]'); const l1 = await lay(); await tapAt('[data-act=arr-l]'); const l2 = await lay(); await tapAt('[data-act=tidy]'); const l3 = await lay();
       if (l1 === l0 || l2 === l1 || l3 !== l0) fail(tag, '手动理牌: ▶ ' + (l1 !== l0) + ', ◀ ' + (l2 !== l1) + ', 整理一下 back to the first layout ' + (l3 === l0)); await pg.evaluate('setAuto(true); render()'); }
+    // the same with a finger (Chromium)
+    if (name === 'chromium') {
+      await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'"); const at = await pg.evaluate(landPoint, card.sel), cdp = await ctx.newCDPSession(pg);
+      const touch = (type, up) => { const p = pt(at[0], at[1] - up); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0], y: p[1] }] }); };
+      await touch('touchStart', 0); for (let up = 10; up <= 60; up += 10) await touch('touchMove', up); await touch('touchEnd'); await pg.waitForTimeout(40);
+      if (await pg.evaluate('window.__got') !== card.t) fail(tag, 'a card swiped up with a finger is not played');
+    }
     // a swipe along the screen's other direction plays nothing
     { await pg.evaluate(landTable, { table: 'mid', own: 2, p: null, ask: 'discard' }); await pg.evaluate("window.__got='nothing'"); const at = await pg.evaluate(landPoint, card.sel);
       await pg.mouse.move(...pt(at[0], at[1])); await pg.mouse.down(); await pg.mouse.move(...pt(at[0] + 60, at[1]), { steps: 4 }); await pg.mouse.up(); if (await pg.evaluate('window.__got') !== 'nothing') fail(tag, 'a card moved sideways is played'); }
@@ -288,9 +295,10 @@ async function land(browser, name, t, turned) {
     // a finger that moves up the page, as it is seen, scrolls it down (Chromium: only there can a test make a touch that scrolls)
     if (name === 'chromium') {
       const cdp = await ctx.newCDPSession(pg), touch = (type, up) => { const p = pt(w / 2, h * 0.6 - up); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0], y: p[1] }] }); };
+      const state = () => pg.evaluate('JSON.stringify(__app.state())'), was = await state();
       await touch('touchStart', 0); for (let up = 10; up <= 120; up += 10) { await touch('touchMove', up); await pg.waitForTimeout(16); } await touch('touchEnd');
       let s = null; for (let ms = 0; ms < 1000 && !(s && s[0] >= 30); ms += 100) { await pg.waitForTimeout(100); s = await pg.evaluate("(()=>{const e=document.querySelector('#stage .spb');return [e.scrollTop,e.clientHeight,e.scrollHeight]})()"); }
-      if (s[0] < 30) fail(tag, 'the start page does not scroll under a finger that moves up: [scrollTop, clientHeight, scrollHeight] ' + s);
+      if (s[0] < 30) fail(tag, 'the start page does not scroll under a finger that moves up: [scrollTop, clientHeight, scrollHeight] ' + s); if (await state() !== was) fail(tag, 'a finger that scrolls the start page also presses something on it');
       await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0");
     }
     // a new browser has no saved game: one is started and saved at the player's first turn, then the list is filled up with copies of it
