@@ -35,6 +35,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, U.fast ? ms / 3 : ms * SP
 const LEVEL_KEY = 'hnzp.level.v1';
 U.level = (() => { let raw = null; try { raw = localStorage.getItem(LEVEL_KEY); } catch (e) { /* 当作没选过 */ } return levelOf(raw); })();
 function setLevel(s) { U.level = levelOf(s); try { localStorage.setItem(LEVEL_KEY, U.level); } catch (e) { /* 不可用就只在本次页面里记着 */ } }
+// ---- 横屏 / 竖屏: the button that lays the table sideways on a phone held upright, for a phone whose own turning is off (and for 微信, where a page cannot ask for it) ----
+// U.side: what the player chose with it (on the start page or at the table), remembered in localStorage like the speed (not available: only for this page; anything else there: off).
+// U.port: the screen is an upright phone's, the only one that has the button: a screen that is wide itself gives the sideways layout without it, whatever was chosen.
+// U.turned: both, so the table is the sideways one (U.land) and fit() turns it. Everything that compares places on the screen with places on the table goes through ptOf and boxOf.
+const SIDE_KEY = 'hnzp.side.v1';
+U.side = (() => { let raw = null; try { raw = localStorage.getItem(SIDE_KEY); } catch (e) { /* 当作没选过 */ } return raw === 'on'; })();
+function setSide(on) { U.side = !!on; try { localStorage.setItem(SIDE_KEY, U.side ? 'on' : 'off'); } catch (e) { /* 不可用就只在本次页面里记着 */ } fit(); }
+// where a pointer event is, and the box of an element, as the table sees them (VIEW.turnPt, view.js): the screen's own numbers unless the table is turned
+const ptOf = (e) => (U.turned ? VIEW.turnPt(e.clientX, e.clientY, innerHeight) : { x: e.clientX, y: e.clientY });
+const boxOf = (el) => { const r = el.getBoundingClientRect(); return U.turned ? VIEW.turnBox(r, innerHeight) : r; };
+const sideBtn = (style) => (!U.port ? '' : '<button class="chip sdb" data-act="side" aria-label="' + (U.side ? '竖屏：把牌桌转回来' : '横屏：把牌桌横过来，不用开手机的自动旋转') + '" style="' + style + '">' +
+  '<svg aria-hidden="true" width="20" height="16" viewBox="0 0 20 16"><rect ' + (U.side ? 'x="5.5" y="1" width="9" height="14"' : 'x="2" y="3.5" width="16" height="9"') + ' rx="2"/></svg>' + (U.side ? '竖屏' : '横屏') + '</button>');
 // ---- 自动理牌 / 手动理牌: arrange.js (loaded before this file). Its state on U is set up here, where U is ----
 U.auto = (() => { let raw = null; try { raw = localStorage.getItem(ARR_KEY); } catch (e) { /* 当作没选过 */ } return raw !== 'manual'; })();
 U.lay = null; U.mv = null; U.gone = null; U.arrNote = '';
@@ -254,7 +266,7 @@ function startHtml() {
   // The buttons are not position:sticky: in the scaled stage WebKit puts a sticky bar in the wrong place (test/ui.js, start switches).
   // The sentences follow the switches. With 放炮必胡 on a discard that wins wins without a question, so the third one leaves 胡 out of what the player decides;
   // with 跑牌自动进行 off a 跑 is asked, so the third one moves 跑 from what happens by itself to what the player decides.
-  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' + svRow() +
+  return '<div class="ov"><div class="panel sp" style="max-width:640px;max-height:' + (U.H - (U.phone ? 46 : 64)) + 'px"><div class="spb"><h1 style="margin:0 0 6px;font:900 44px \'Noto Serif SC\',\'Songti SC\',\'STSong\',\'SimSun\',serif;letter-spacing:6px">湖南字牌</h1><p class="mut" style="margin:0 0 16px">你对电脑 · 先选一种玩法 · v0.2</p>' + sideBtn('right:8px;top:6px') + svRow() +
     '<div class="modes">' + modes + '</div>' +
     '<ul style="margin:0 0 14px;padding-left:20px;line-height:1.9;font-size:15px"><li>' + m.n + ' 人，每人 ' + m.deal + ' 张，庄家 ' + (m.deal + 1) + ' 张；牌只能打出，翻出的牌不进手。</li><li>胡息满 <b class="gold">' + m.minHu + '</b> 且全部成牌就能胡' + (U.fang ? (U.must ? '；别人打出的牌能胡就必须胡（放炮必胡）。' : '，别人打出的牌也能胡（放炮）。') + (U.fang && U.multi ? '一张打出的牌几家都能胡，就一起胡（一炮多响）。' : '') : '，只能胡牌墩翻出来的牌。') + '</li><li>' + (U.pao ? '偎、提、跑自动进行；吃、碰' : '偎、提自动进行；跑、吃、碰') + (U.fang && U.must ? '' : '、胡') + '由你决定。</li><li>' + (U.ming ? '打出别人已经偎了的牌' + (m.mingPaoOnDiscard ? '' : '（让对方成跑）') + '之后，本局不能再吃、碰（打明跑）。' : '不打明跑。') + '</li><li>打牌：' + (U.phone ? '点一张牌选中，再按「打出」，或把牌往上划。' : '点一张牌选中，再点一次打出。') + '</li><li>算分：' + SCORE_VIEW[m.scoring].rules(m) + '</li></ul>' +
     '<div class="togs"><button class="chip tog" data-act="fang" role="switch" aria-checked="' + U.fang + '">别人打出的牌也能胡（放炮）：' + (U.fang ? '开' : '关') + '</button>' +
@@ -390,7 +402,7 @@ function phoneHtml(P, me, t, hu, pct, hint) {
     '<div style="position:absolute;left:' + (side === 'right' ? 206 : 280) + 'px;top:' + (cTop + 8) + 'px;width:192px"><div style="background:rgba(0,0,0,.3);border-radius:12px;padding:8px 10px;font-size:13px;line-height:1.55;min-height:20px" aria-live="polite">' + U.msg + lzNote(t) + arrNote() + svNote() + (hint ? '<br>' + hint : '') + '</div></div>' +
     '<div style="position:absolute;left:8px;bottom:300px;display:flex;gap:' + (me.melds.length > 5 ? 3 : 6) + 'px;align-items:flex-end">' + me.melds.map((m) => meldT(m, true, 'col')).join('') + '</div>' +
     '<div style="position:absolute;right:8px;bottom:296px">' + discT(0, 230, true, 2) + '</div>' +
-    '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' + arrBar() +
+    '<div class="fan" style="top:' + (H - 293) + 'px">' + fanHtml() + '</div>' + arrBar() + sideBtn('right:4px;bottom:168px') +      // above the place of ▶ (手动理牌)
     '<div aria-hidden="true" style="position:absolute;left:0;bottom:0;width:480px;height:108px;background:#1E3B35;box-shadow:0 -1px 0 rgba(239,234,219,.15);z-index:5"></div>' +
     '<div style="position:absolute;left:10px;bottom:18px;width:160px;z-index:6;font-size:13px"><div>胡息 <b class="gold" style="font-size:20px">' + hu + '</b> ' + (lzAuto('position:absolute;right:0;top:2px;z-index:1') || '<span class="mut">/ 起胡 ' + G.minHu + '</span>') + '</div>' +
     '<div role="img" aria-label="已有胡息 ' + hu + '，起胡线 ' + G.minHu + '" style="position:relative;height:6px;border-radius:3px;background:rgba(239,234,219,.15);margin:4px 0 6px"><div style="position:absolute;left:0;top:0;height:6px;width:' + pct + '%;border-radius:3px;background:#E8B84A"></div><div style="position:absolute;left:50%;top:-3px;width:2px;height:12px;background:#EFEADB"></div></div>' +
@@ -427,7 +439,7 @@ function landHtml(P, me, t, hu, pct, hint) {
   const acts = phoneActs(t);
   const deck = '<div class="dkp" aria-hidden="true" style="position:absolute;left:' + (top ? cx - 36 - bw + 50 : cx - 48) + 'px;top:' + (top ? boxY + 14 : 4) + 'px;width:96px;height:36px">' + (G.deck.length ? '<div class="s bk" style="width:84px;height:24px;left:0;top:10px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:3px;top:5px;border-radius:5px"></div><div class="s bk" style="width:84px;height:24px;left:6px;top:0;border-radius:5px"></div>' : '') + '</div>';
   return '<div style="position:absolute;left:6px;top:0;height:36px;display:flex;align-items:center;gap:8px"><h1 style="margin:0;font:900 15px \'Noto Serif SC\',\'Songti SC\',serif;white-space:nowrap">' + G.mode.name + '</h1><span class="mut" style="font-size:12px;white-space:nowrap">第 ' + G.round + ' 局</span><span class="mut dk" style="font-size:12px;white-space:nowrap">剩 <b class="gold" style="font-size:16px">' + G.deck.length + '</b> 张</span></div>' + laneHtml(lane) +
-    '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) +
+    '<div style="position:absolute;right:6px;top:2px;height:32px;display:flex;align-items:center;gap:6px">' + arrChip(32) + '<button class="chip" data-act="fast" aria-label="电脑出牌速度：' + speedLabel() + '，点一下换一档" style="border:0;cursor:pointer;height:32px">速度：' + speedLabel() + '</button>' + menuChip(32) + '</div>' + menuDrop(38, 6, 32) + sideBtn('left:' + (slot + 4) + 'px;top:40px') +      // between 上家 and 对家, above the place of 上家's card
     sideSeat(N - 1, false) + topSeat + sideSeat(1, true) +
     tingBox('left:' + (cx - 36 - bw) + 'px;top:' + boxY + 'px;width:' + bw + 'px', Math.max(2, Math.floor((bw - 12) / 45)), top ? deck : '') + (top ? '' : deck) +
     (at ? curHtml(at[0], at[1], 'width:52px;height:118px;font-size:34px;padding:6px 0;') : '') +
@@ -610,7 +622,7 @@ async function loop(at) {
 function ringIn(el) {
   const sb = el && el.closest && el.closest('#stage .spb'); if (!sb) return;
   try { if (!el.matches(':focus-visible')) return; } catch (e) { /* 不认 :focus-visible 的浏览器：照样处理 */ }      // keyboard only: a tap or click does not scroll
-  const g = 6 * U.k, r = el.getBoundingClientRect(), s = sb.getBoundingClientRect();
+  const g = 6 * U.k, r = boxOf(el), s = boxOf(sb);
   if (r.top - g < s.top) sb.scrollTop -= (s.top - (r.top - g)) / U.k; else if (r.bottom + g > s.bottom) sb.scrollTop += (r.bottom + g - s.bottom) / U.k;
 }
 document.addEventListener('focusin', (e) => { const el = e.target; ringIn(el); requestAnimationFrame(() => { if (document.activeElement === el) ringIn(el); }); });
@@ -678,6 +690,7 @@ document.addEventListener('click', (e) => {
   if (b.dataset.face) { setFace(b.dataset.face); render(); return; }
   // the table's 速度 chip goes round 慢 → 中 → 快 → 最快 (U.fast) → 慢; the wait that is running ends as it began, the next one follows the new choice
   if (act === 'fast') { if (U.fast) { U.fast = false; setSpeed('slow'); } else if (U.speed === 'fast') U.fast = true; else setSpeed(U.speed === 'slow' ? 'mid' : 'fast'); render(); return; }
+  if (act === 'side') { setSide(!U.side); return; }
   if (act === 'lizhi') { lzPress(false); return; }
   if (act === 'lzauto') { if (U.lizhi) U.lizhi.auto = !U.lizhi.auto; render(); return; }
   if (act === 'back') { U.chooser = false; render(); return; }
@@ -711,24 +724,26 @@ function pickCard(b) {
 let drag = null, swallowUntil = 0;
 const cardAt = (x, y) => { const h = document.elementFromPoint(x, y); return h && h.closest ? h.closest('.fan button:not(:disabled)') : null; };
 document.addEventListener('pointerdown', (e) => {
+  const q = ptOf(e);
   if (!U.auto && U.started) {      // 手动理牌: every hand card can be taken hold of, at any time
     const h = document.elementFromPoint(e.clientX, e.clientY), c = h && h.closest ? h.closest('#stage .fan button') : null;
-    drag = c && U.lay ? { man: true, el: c, t: +c.dataset.t, g: +c.dataset.g, k: +c.dataset.k, x: e.clientX, y: e.clientY, base: c.style.transform, dx: 0, dy2: 0, mode: '', finger: e.pointerType !== 'mouse', t0: performance.now() } : null;
+    drag = c && U.lay ? { man: true, el: c, t: +c.dataset.t, g: +c.dataset.g, k: +c.dataset.k, x: q.x, y: q.y, base: c.style.transform, dx: 0, dy2: 0, mode: '', finger: e.pointerType !== 'mouse', t0: performance.now() } : null;
     return;
   }
   const b = U.pending && U.pending.type === 'discard' ? cardAt(e.clientX, e.clientY) : null;
-  drag = b ? { el: b, t: +b.dataset.t, y: e.clientY, base: b.style.transform, dy: 0 } : null;
+  drag = b ? { el: b, t: +b.dataset.t, y: q.y, base: b.style.transform, dy: 0 } : null;
 });
 document.addEventListener('pointermove', (e) => {
   if (!drag) return;
+  const q = ptOf(e);
   if (drag.man) {
     // the card follows the finger once it has moved 8 px; what letting go will do is decided there and then (arrFate), and shown (arrShow)
-    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    const dx = q.x - drag.x, dy = q.y - drag.y;
     if (!drag.mode) { if (Math.hypot(dx, dy) < 8) return; drag.mode = 'arr'; }
     drag.dx = dx; drag.dy2 = dy; drag.el.classList.add('drg'); drag.el.style.transform = 'translate(' + (dx / U.k) + 'px,' + (dy / U.k) + 'px) ' + drag.base;
-    arrShow(drag, e.clientX, e.clientY); return;
+    arrShow(drag, q.x, q.y); return;
   }
-  drag.dy = Math.min(0, e.clientY - drag.y);
+  drag.dy = Math.min(0, q.y - drag.y);
   if (drag.dy < -6) { drag.el.style.transition = 'none'; drag.el.style.transform = drag.base + ' translateY(' + (drag.dy / U.k) + 'px)'; }
 });
 const endDrag = (e) => {
@@ -736,7 +751,7 @@ const endDrag = (e) => {
   const d = drag, p = U.pending; drag = null; swallowUntil = Date.now() + 500;
   if (d.man) {
     if (e.type !== 'pointerup') { render(); return; }
-    const f = arrFate(d, e.clientX, e.clientY);
+    const q = ptOf(e), f = arrFate(d, q.x, q.y);
     if (f.act === 'tap') { if (d.mode) { d.el.classList.remove('drg'); d.el.style.transform = d.base; } arrTap(d.el); return; }
     if (f.act === 'play') { U.gone = { g: d.g, k: d.k }; p.resolve(d.t); return; }
     if (f.act === 'move') arrDone(f.r, false);
@@ -749,13 +764,15 @@ const endDrag = (e) => {
 };
 document.addEventListener('pointerup', endDrag); document.addEventListener('pointercancel', endDrag);
 function fit() {
-  const iw = innerWidth, ih = innerHeight, land = iw > ih && ih < 500, phone = land || (iw < ih && iw < 720);      // land: a phone held sideways
+  const port = innerWidth < innerHeight && innerWidth < 720, turned = port && U.side;      // port: a phone held upright; turned: the 横屏 button is on, so the table is laid out for the screen as it is when the phone is held sideways
+  const iw = turned ? innerHeight : innerWidth, ih = turned ? innerWidth : innerHeight, land = turned || (iw > ih && ih < 500), phone = land || port;      // land: a phone held sideways
   const W = land ? Math.max(900, Math.min(1100, Math.round(440 * iw / ih))) : phone ? 480 : 1280, H = land ? Math.max(440, Math.min(540, Math.round(W * ih / iw))) : phone ? Math.max(836, Math.min(1100, Math.round(480 * ih / iw))) : 800;
   const k = Math.min(iw / W, ih / H), w = document.getElementById('wrap'), st = document.getElementById('stage');
   w.style.width = st.style.width = W + 'px'; w.style.height = st.style.height = H + 'px';
-  w.style.transform = 'translate(' + (-W / 2 * k) + 'px,' + (-H / 2 * k) + 'px) scale(' + k + ')';
-  const changed = U.phone !== phone || U.H !== H || U.land !== land || U.W !== W;
-  U.k = k; U.phone = phone; U.land = land; U.W = W; U.H = H; st.className = land ? 'ph ld' : phone ? 'ph' : '';
+  // a quarter turn to the left: the hand lies along the right edge of the screen, because a swipe from the left edge, which would be the swipe that plays a card, goes back a page on iPhones
+  w.style.transform = (turned ? 'rotate(-90deg) ' : '') + 'translate(' + (-W / 2 * k) + 'px,' + (-H / 2 * k) + 'px) scale(' + k + ')';
+  const changed = U.phone !== phone || U.H !== H || U.land !== land || U.W !== W || U.port !== port || U.turned !== turned;
+  U.k = k; U.port = port; U.turned = turned; U.phone = phone; U.land = land; U.W = W; U.H = H; st.className = land ? 'ph ld' : phone ? 'ph' : '';
   if (changed && U.fitted) render();
   U.fitted = true;
 }

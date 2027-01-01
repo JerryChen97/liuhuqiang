@@ -75,7 +75,7 @@ function arrStep(dir) {
 // The cards' heads are 320 from the pivot (a lifted stack of 4 on the phone: higher by its lift), and a card can be dropped up to 12 px above them.
 function arrDropAt(x, y) {
   const fan = document.querySelector('#stage .fan'); if (!fan || !U.lay) return null;
-  const r = fan.getBoundingClientRect(), n = U.lay.length, step = fanStep(n) || 9.5;
+  const r = boxOf(fan), n = U.lay.length, step = fanStep(n) || 9.5;
   const vx = (x - r.left) / U.k - 300, vy = (U.phone ? 330 : 364) - (y - r.top) / U.k, rad = Math.hypot(vx, vy);
   if (vy <= 0 || rad < 110) return null;
   const f = Math.atan2(vx, vy) * 180 / Math.PI / step + (n - 1) / 2, j = Math.round(f), on = j >= 0 && j < n && Math.abs(f - j) < 0.3;

@@ -691,7 +691,7 @@
     const pick = (q) => { const e = q && el.querySelector(q); return e && !e.disabled ? e : null; };
     const e = pick(want) || pick(key) || pick('[data-tact="next"]') || pick('.tlesson:not(.done)') || pick('.tlesson') || pick('.fan button') || pick('[data-tact="finish"]') || pick('[data-tact="press"]') || pick('.tb');
     if (e) e.focus({ preventScroll: true });
-    if (e && newList && newList.contains(e)) { const lr = newList.getBoundingClientRect(), er = e.getBoundingClientRect(); if (er.top < lr.top || er.bottom > lr.bottom) e.scrollIntoView({ block: 'nearest' }); }      // 焦点在屏幕外的那一行时，滚到看得见
+    if (e && newList && newList.contains(e)) { const lr = boxOf(newList), er = boxOf(e); if (er.top < lr.top || er.bottom > lr.bottom) e.scrollIntoView({ block: 'nearest' }); }      // 焦点在屏幕外的那一行时，滚到看得见
   }
   // 要点的牌在手牌里的位置（和 sceneHtml 里高亮的是同一张）
   function targetAt(step) {
