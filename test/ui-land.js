@@ -174,8 +174,9 @@ async function turnedButton(pg, raw, fail, tag, w, h, N) {
     return { game: JSON.stringify(s), cls: document.getElementById('stage').className, lies: r.width > r.height ? 'up' : 'side', says: b ? b.textContent : '', at: q && [(q.left + q.right) / 2, (q.top + q.bottom) / 2], kept: localStorage.getItem('hnzp.side.v1'), scrolled: scrollX + scrollY }; });
   const first = await read();
   const want = async (what, cls, lies, says, kept) => {
-    let s = await read(); for (let ms = 0; ms < 1000 && s.cls !== cls; ms += 100) { await pg.waitForTimeout(100); s = await read(); }
-    if (s.cls !== cls || s.lies !== lies || s.says !== says || s.kept !== kept || s.scrolled) fail(tag, what + ': want the stage "' + cls + '" ' + lies + ', the button "' + says + '", ' + kept + ' kept, nothing scrolled: ' + JSON.stringify(Object.assign({}, s, { game: undefined })));
+    const off = (s) => s.cls !== cls || s.lies !== lies || s.says !== says || s.kept !== kept || s.scrolled;      // the page has a second to follow, as in part 5 of land
+    let s = await read(); for (let ms = 0; ms < 1000 && off(s); ms += 100) { await pg.waitForTimeout(100); s = await read(); }
+    if (off(s)) fail(tag, what + ': want the stage "' + cls + '" ' + lies + ', the button "' + says + '", ' + kept + ' kept, nothing scrolled: ' + JSON.stringify(Object.assign({}, s, { game: undefined })));
     if (s.game !== first.game) fail(tag, what + ': the game changed');
     return s;
   };
@@ -286,9 +287,10 @@ async function land(browser, name, t, turned) {
     await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0"); await shot('start');
     // a finger that moves up the page, as it is seen, scrolls it down (Chromium: only there can a test make a touch that scrolls)
     if (name === 'chromium') {
-      const at = pt(w / 2, h / 2), by = pt(w / 2, h / 2 - 80), cdp = await ctx.newCDPSession(pg);
-      await cdp.send('Input.synthesizeScrollGesture', { x: at[0], y: at[1], xDistance: by[0] - at[0], yDistance: by[1] - at[1], gestureSourceType: 'touch', speed: 400 }); await pg.waitForTimeout(150);
-      const top = await pg.evaluate("document.querySelector('#stage .spb').scrollTop"); if (top < 30) fail(tag, 'the start page does not scroll under a finger that moves up: ' + top);
+      const cdp = await ctx.newCDPSession(pg), touch = (type, up) => { const p = pt(w / 2, h * 0.6 - up); return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: p[0], y: p[1] }] }); };
+      await touch('touchStart', 0); for (let up = 10; up <= 120; up += 10) { await touch('touchMove', up); await pg.waitForTimeout(16); } await touch('touchEnd');
+      let s = null; for (let ms = 0; ms < 1000 && !(s && s[0] >= 30); ms += 100) { await pg.waitForTimeout(100); s = await pg.evaluate("(()=>{const e=document.querySelector('#stage .spb');return [e.scrollTop,e.clientHeight,e.scrollHeight]})()"); }
+      if (s[0] < 30) fail(tag, 'the start page does not scroll under a finger that moves up: [scrollTop, clientHeight, scrollHeight] ' + s);
       await pg.evaluate("document.querySelector('#stage .spb').scrollTop=0");
     }
     // a new browser has no saved game: one is started and saved at the player's first turn, then the list is filled up with copies of it
